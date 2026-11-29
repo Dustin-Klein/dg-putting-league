@@ -1,5 +1,6 @@
 import 'server-only';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, notExists, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Executor } from '@/lib/db/tx';
 import { event_players, events, league_admins, player_profiles, players, qualification_frames, qualification_rounds, team_member_substitutions, team_members, teams } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
@@ -336,6 +337,33 @@ export async function getEventScoringConfig(
 export async function getEventAccessCode(ex: Executor, eventId: string): Promise<string | null> {
   const rows = await ex.select({ access_code: events.access_code }).from(events).where(eq(events.id, eventId)).limit(1);
   return rows[0]?.access_code ?? null;
+}
+
+/**
+ * Entries whose player has no entry in an earlier-dated event of the same league. Linked
+ * events share their parent's date, so a first-timer is new at both.
+ */
+export async function getNewEventPlayerIds(ex: Executor, eventId: string): Promise<string[]> {
+  const thisEvent = alias(events, 'new_check_event');
+  const priorEvent = alias(events, 'new_check_prior_event');
+  const priorEntry = alias(event_players, 'new_check_prior_entry');
+  const rows = await ex
+    .select({ id: event_players.id })
+    .from(event_players)
+    .innerJoin(thisEvent, eq(thisEvent.id, event_players.event_id))
+    .where(and(
+      eq(event_players.event_id, eventId),
+      notExists(ex
+        .select({ one: sql`1` })
+        .from(priorEntry)
+        .innerJoin(priorEvent, eq(priorEvent.id, priorEntry.event_id))
+        .where(and(
+          eq(priorEntry.player_id, event_players.player_id),
+          eq(priorEvent.league_id, thisEvent.league_id),
+          lt(priorEvent.event_date, thisEvent.event_date),
+        ))),
+    ));
+  return rows.map((row) => row.id);
 }
 
 export async function isAccessCodeUnique(ex: Executor, accessCode: string): Promise<boolean> {

@@ -11,6 +11,7 @@ export interface RosterRow {
   name: string;
   zone: number | null;
   distanceFt: number | null;
+  isNew: boolean;
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -34,6 +35,7 @@ export function rosterRows(players: readonly EventPlayer[]): RosterRow[] {
         name: duplicate ? `${name} #${player.player.player_number}` : name,
         zone: player.zone ?? null,
         distanceFt: player.zone != null ? player.putt_distance_ft ?? null : null,
+        isNew: player.is_new === true,
       };
     })
     .sort((a, b) => collator.compare(a.name, b.name) || a.eventPlayerId.localeCompare(b.eventPlayerId));

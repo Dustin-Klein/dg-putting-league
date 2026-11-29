@@ -265,13 +265,17 @@ function StatCell({
   switch (stat) {
     case 'players': {
       const unpaid = players.filter((player) => player.payment_type === null).length;
+      const newCount = players.filter((player) => player.is_new).length;
       return (
         <Stat label="Players" first={first}>
           <span className={big}>{players.length}</span>
           {isAdmin && players.length > 0 && (
-            unpaid > 0
-              ? <span className="text-[13px] font-semibold text-warning">{unpaid} unpaid</span>
-              : <span className="text-[13px] text-muted-foreground">all paid</span>
+            <span className="text-[13px]">
+              {unpaid > 0
+                ? <span className="font-semibold text-warning">{unpaid} unpaid</span>
+                : <span className="text-muted-foreground">all paid</span>}
+              {newCount > 0 && <span className="text-muted-foreground"> · {newCount} new</span>}
+            </span>
           )}
         </Stat>
       );

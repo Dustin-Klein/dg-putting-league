@@ -151,6 +151,7 @@ export function RosterScreen({ eventId }: { eventId: string }) {
             >
               <span className="truncate font-medium" style={{ fontSize: layout.fontPx }}>
                 {row.name}
+                {row.isNew && <span className="text-gold" aria-label=" (first league night)">*</span>}
               </span>
               {showZones && <ZoneBadge zone={row.zone} distanceFt={row.distanceFt} size="lg" className="flex-none" />}
               {showZones && row.zone == null && (
@@ -175,6 +176,7 @@ export function RosterScreen({ eventId }: { eventId: string }) {
             <p className="text-[17px] text-muted-foreground">
               Teams are drawn when registration closes.
               {layout.pages.length > 1 && ` Page ${(page % layout.pages.length) + 1} of ${layout.pages.length}.`}
+              {rows.some((row) => row.isNew) && <> <span className="text-gold">*</span> First league night, welcome!</>}
             </p>
           </div>
         </div>

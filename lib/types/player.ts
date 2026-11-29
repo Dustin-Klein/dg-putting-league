@@ -37,6 +37,8 @@ export interface EventPlayer {
   handicap_note?: string | null;
   /** Admin-only: the distance was set by hand for this entry. */
   distance_override?: boolean;
+  /** Admin-only: the player's first event in this league (no earlier-dated entry). */
+  is_new?: boolean;
   created_at: string;
   player: Player;
 }
