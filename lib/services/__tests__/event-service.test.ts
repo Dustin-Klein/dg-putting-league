@@ -7,7 +7,7 @@ jest.mock('@/lib/services/auth', () => ({
   authorizeLeagueAdmin: jest.fn(),
 }));
 jest.mock('@/lib/repositories/event-repository.db', () => ({
-  getEventWithPlayers: jest.fn(), getEventAccessCode: jest.fn(), getReopenedTeamDraft: jest.fn(), getEventsByLeagueId: jest.fn(),
+  getEventWithPlayers: jest.fn(), getEventAccessCode: jest.fn(), getReopenedTeamDraft: jest.fn(), getNewEventPlayerIds: jest.fn(async () => []), getEventsByLeagueId: jest.fn(),
   isAccessCodeUnique: jest.fn(), getEventLeagueId: jest.fn(), createEvent: jest.fn(),
   copyEventPlayers: jest.fn(), deleteEvent: jest.fn(), getQualificationRound: jest.fn(),
   getQualificationFrameCounts: jest.fn(), getEventById: jest.fn(), updateEvent: jest.fn(),
@@ -106,6 +106,21 @@ describe('event service Drizzle port', () => {
     await expect(getEventForViewer('event-1')).resolves.toMatchObject({ access_code: 'secret1', viewer_is_admin: true });
     expect(authorizeEventView).toHaveBeenCalledTimes(1);
     expect(eventDb.getEventWithPlayers).toHaveBeenCalledWith(pg, 'event-1', { includePaymentType: true });
+  });
+
+  it('flags first-time league players for admins only', async () => {
+    const players = createMockEventPlayers(2, 'event-1');
+    (authorizeEventView as jest.Mock).mockResolvedValue({ user, event: {}, isAdmin: true, pg });
+    (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: 'event-1' }, players));
+    (eventDb.getNewEventPlayerIds as jest.Mock).mockResolvedValue([players[1].id]);
+    const result = await getEventForViewer('event-1');
+    expect(result.players.map((player) => player.is_new)).toEqual([false, true]);
+
+    (authorizeEventView as jest.Mock).mockResolvedValue({ user, event: {}, isAdmin: false, pg });
+    (eventDb.getNewEventPlayerIds as jest.Mock).mockClear();
+    const publicResult = await getEventForViewer('event-1');
+    expect(eventDb.getNewEventPlayerIds).not.toHaveBeenCalled();
+    expect(publicResult.players.every((player) => player.is_new === undefined)).toBe(true);
   });
 
   it('gives admins the kept teams while registration is reopened', async () => {
