@@ -29,6 +29,7 @@ interface MatchCardProps {
   isCorrectionMode?: boolean;
   framesCompleted?: number;
   totalFrames?: number;
+  isOvertime?: boolean;
 }
 
 function getTeamName(team?: Team): string {
@@ -160,6 +161,7 @@ export function MatchCard({
   isCorrectionMode = false,
   framesCompleted,
   totalFrames,
+  isOvertime = false,
 }: MatchCardProps) {
   const opponent1 = match.opponent1 as OpponentData | null;
   const opponent2 = match.opponent2 as OpponentData | null;
@@ -264,7 +266,7 @@ export function MatchCard({
           </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col divide-y divide-muted">
+      <div className="relative flex min-w-0 flex-1 flex-col divide-y divide-muted">
         <OpponentRow
           opponent={opponent1}
           team={team1}
@@ -281,6 +283,14 @@ export function MatchCard({
           showScore={showScore}
           placeholder={opponent2Placeholder}
         />
+        {isOvertime && showScore && (
+          <abbr
+            title="Overtime"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-input bg-card px-1 font-score text-[10px] leading-[12px] font-bold tracking-wide text-foreground no-underline"
+          >
+            OT
+          </abbr>
+        )}
       </div>
     </div>
   );

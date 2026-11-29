@@ -391,8 +391,10 @@ export function BracketView({
     laneMap = {},
     bracketFrameCount,
     frameCountMap = {},
+    overtimeMatchIds,
     progressionSourceMap = {},
   } = data;
+  const overtimeSet = useMemo(() => new Set(overtimeMatchIds ?? []), [overtimeMatchIds]);
   const format = stageFormat(bracket.stage?.type);
   const [ownHideFinished, setHideFinished] = useHideFinished();
   const isControlled = controlledHideFinished !== undefined;
@@ -687,6 +689,7 @@ export function BracketView({
                           }
                           framesCompleted={frameCountMap[match.id as number]}
                           totalFrames={bracketFrameCount}
+                          isOvertime={overtimeSet.has(match.id as number)}
                         />
                       </div>
                     )

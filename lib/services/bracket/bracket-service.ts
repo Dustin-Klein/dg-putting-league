@@ -21,7 +21,7 @@ import {
   releaseMatchLanes,
   resetOccupiedLanesToIdle,
 } from '@/lib/repositories/lane-repository.db';
-import { getFrameCountsForMatches } from '@/lib/repositories/frame-repository.db';
+import { getFrameCountsForMatches, getOvertimeMatchIds } from '@/lib/repositories/frame-repository.db';
 import { getEventAccessCode, getEventBracketConfig, getEventById } from '@/lib/repositories/event-repository.db';
 import { clearScoreOverrides } from '@/lib/repositories/match-scores-repository.db';
 import { setScoreOverride } from '@/lib/repositories/match-scores-repository.db';
@@ -555,7 +555,10 @@ export async function getPublicBracket(eventId: string): Promise<BracketWithTeam
   const runningMatchIds = (effectiveMatches as Array<{ id: number; status: number }>)
     .filter((m) => m.status === Status.Running)
     .map((m) => m.id);
-  const frameCountMap = await getFrameCountsForMatches(pg, runningMatchIds);
+  const [frameCountMap, overtimeMatchIds] = await Promise.all([
+    getFrameCountsForMatches(pg, runningMatchIds),
+    getOvertimeMatchIds(pg, (effectiveMatches as Array<{ id: number }>).map((m) => m.id)),
+  ]);
 
   // Build participant to team mapping
   const participantTeamMap: Record<number, Team> = {};
@@ -596,6 +599,7 @@ export async function getPublicBracket(eventId: string): Promise<BracketWithTeam
     eventStatus: event.status,
     bracketFrameCount: event.bracket_frame_count ?? undefined,
     frameCountMap,
+    overtimeMatchIds,
     progressionSourceMap,
   };
 }
@@ -633,6 +637,7 @@ export async function getBracketWithTeams(eventId: string): Promise<{
   accessCode?: string;
   bracketFrameCount?: number;
   frameCountMap: Record<number, number>;
+  overtimeMatchIds: number[];
   progressionSourceMap: Record<number, MatchProgressionSources>;
   lanes: Lane[];
   laneMap: Record<string, string>;
@@ -679,7 +684,10 @@ export async function getBracketWithTeams(eventId: string): Promise<{
   const runningMatchIds = effectiveBracket.matches
     .filter((m) => m.status === Status.Running)
     .map((m) => m.id as number);
-  const frameCountMap = await getFrameCountsForMatches(pg, runningMatchIds);
+  const [frameCountMap, overtimeMatchIds] = await Promise.all([
+    getFrameCountsForMatches(pg, runningMatchIds),
+    getOvertimeMatchIds(pg, effectiveBracket.matches.map((m) => m.id as number)),
+  ]);
   const progressionSourceMap = await buildProgressionSourceMap(
     {
       stage: effectiveBracket.stage,
@@ -711,6 +719,7 @@ export async function getBracketWithTeams(eventId: string): Promise<{
     // A lane lent after its match is still in `lanes` until that match leaves it.
     lentLanes: lentOut.filter((lane) => !lane.after_match).map(({ id, label, status }) => ({ id, label, status })),
     frameCountMap,
+    overtimeMatchIds,
     progressionSourceMap,
   };
 }
