@@ -47,6 +47,15 @@ export async function getFrameCountsForMatches(
   );
 }
 
+export async function getOvertimeMatchIds(ex: Executor, matchIds: number[]): Promise<number[]> {
+  if (matchIds.length === 0) return [];
+  const rows = await ex
+    .selectDistinct({ bracket_match_id: match_frames.bracket_match_id })
+    .from(match_frames)
+    .where(and(inArray(match_frames.bracket_match_id, matchIds), eq(match_frames.is_overtime, true)));
+  return rows.flatMap((row) => (row.bracket_match_id === null ? [] : [row.bracket_match_id]));
+}
+
 export async function getMatchFrame(ex: Executor, frameId: string): Promise<MatchFrame> {
   const [frame] = await ex
     .select({

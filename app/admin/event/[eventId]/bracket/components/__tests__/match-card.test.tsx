@@ -36,3 +36,16 @@ it('shows a steady on-deck indicator in the match-number column and removes it w
   expect(container.querySelector('[data-state="idle"]')).toBeInTheDocument();
   expect(container.querySelector('.border-destructive.animate-pulse-ring-fast')).toBeInTheDocument();
 });
+
+it('marks overtime matches between the scores once scores are shown', () => {
+  const scored: Match = { ...match, status: Status.Completed,
+    opponent1: { id: 0, score: 48, result: 'win' }, opponent2: { id: 2, score: 45, result: 'loss' } };
+  const { rerender } = render(<MatchCard match={scored} matchNumber={1} isOvertime />);
+  expect(screen.getByTitle('Overtime')).toHaveTextContent('OT');
+  rerender(<MatchCard match={{ ...scored, status: Status.Running }} matchNumber={1} isOvertime />);
+  expect(screen.getByTitle('Overtime')).toBeInTheDocument();
+  rerender(<MatchCard match={scored} matchNumber={1} />);
+  expect(screen.queryByTitle('Overtime')).toBeNull();
+  rerender(<MatchCard match={match} matchNumber={1} isOvertime />);
+  expect(screen.queryByTitle('Overtime')).toBeNull();
+});

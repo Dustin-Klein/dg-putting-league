@@ -47,6 +47,7 @@ jest.mock('@/lib/repositories/bracket-repository.db', () => ({
 
 jest.mock('@/lib/repositories/frame-repository.db', () => ({
   getFrameCountsForMatches: jest.fn().mockResolvedValue({}),
+  getOvertimeMatchIds: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/repositories/event-repository.db', () => ({
@@ -107,6 +108,7 @@ import {
 } from '../bracket/bracket-service';
 import { getPublicTeamsForEvent } from '@/lib/repositories/team-repository.db';
 import { getLanesForEvent } from '@/lib/repositories/lane-repository.db';
+import { getOvertimeMatchIds } from '@/lib/repositories/frame-repository.db';
 
 describe('Bracket Service', () => {
   let mockSupabase: MockSupabaseClient;
@@ -211,6 +213,7 @@ describe('Bracket Service', () => {
       (getLanesForEvent as jest.Mock).mockResolvedValue([
         { id: 'lane-1', event_id: eventId, label: 'Lane 1', status: 'idle' },
       ]);
+      (getOvertimeMatchIds as jest.Mock).mockResolvedValueOnce([1]);
 
       const result = await getPublicBracket(eventId);
 
@@ -218,6 +221,8 @@ describe('Bracket Service', () => {
       expect(result.participantTeamMap[10]?.id).toBe('team-1');
       expect(result.laneMap['lane-1']).toBe('Lane 1');
       expect(result.eventStatus).toBe('bracket');
+      expect(getOvertimeMatchIds).toHaveBeenCalledWith(mockSupabase, [1]);
+      expect(result.overtimeMatchIds).toEqual([1]);
     });
 
     it('should filter out the reset round and its matches when double_grand_final is false', async () => {
@@ -255,6 +260,7 @@ describe('Bracket Service', () => {
       expect(result.bracket.rounds[0].id).toBe(gfRound1Id);
       expect(result.bracket.matches).toHaveLength(1);
       expect(result.bracket.matches[0].id).toBe(1);
+      expect(getOvertimeMatchIds).toHaveBeenLastCalledWith(mockSupabase, [1]);
     });
   });
 

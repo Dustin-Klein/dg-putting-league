@@ -1,6 +1,7 @@
 import { frame_results } from '@/lib/db/schema';
 import {
   getFrameCountsForMatches,
+  getOvertimeMatchIds,
   entryZoneStamp,
   getFrameResultsForMatch,
   getOrCreateFrameWithResults,
@@ -38,6 +39,10 @@ describe('frame repository (Drizzle)', () => {
         expect.objectContaining({ match_frame_id: first.id, event_player_id: eventPlayerId, putts_made: 2 }),
       ]);
       expect(await getFrameCountsForMatches(tx, [match.id])).toEqual({ [match.id]: 1 });
+      expect(await getOvertimeMatchIds(tx, [match.id])).toEqual([]);
+      await getOrCreateFrameWithResults(tx, match.id, 6, true);
+      await getOrCreateFrameWithResults(tx, match.id, 7, true);
+      expect(await getOvertimeMatchIds(tx, [match.id])).toEqual([match.id]);
     });
   });
 });

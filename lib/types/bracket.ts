@@ -61,6 +61,8 @@ export interface BracketWithTeams {
   accessCode?: string;
   bracketFrameCount?: number;
   frameCountMap?: Record<number, number>;
+  /** Matches with at least one overtime frame. */
+  overtimeMatchIds?: number[];
   progressionSourceMap?: Record<number, MatchProgressionSources>;
 }
 
