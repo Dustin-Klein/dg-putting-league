@@ -372,6 +372,8 @@ export interface TeamMemberRow {
   slot: number;
   role: string | null;
   pool: 'A' | 'B' | null;
+  payment_type: PaymentType | null;
+  counts_toward_payout: boolean;
 }
 
 /** Members of one of the event's teams, in slot order. */
@@ -384,6 +386,8 @@ export async function getTeamMembersInEvent(ex: Executor, eventId: string, teamI
       slot: team_members.slot,
       role: team_members.role,
       pool: event_players.pool,
+      payment_type: sql<PaymentType | null>`${event_players.payment_type}`,
+      counts_toward_payout: event_players.counts_toward_payout,
     })
     .from(team_members)
     .innerJoin(teams, eq(teams.id, team_members.team_id))

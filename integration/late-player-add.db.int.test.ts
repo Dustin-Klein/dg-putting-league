@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   bracket_stage,
   event_players,
@@ -35,6 +35,17 @@ async function newPlayers(ex: Executor, count: number): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
+/** Entries toward the payout and the payment on each, which a substitution must leave alone. */
+async function payoutLedger(ex: Executor, eventId: string) {
+  const rows = await ex
+    .select({ payment_type: event_players.payment_type })
+    .from(event_players)
+    .where(and(eq(event_players.event_id, eventId), eq(event_players.counts_toward_payout, true)));
+  const ledger: Record<string, number> = {};
+  for (const row of rows) ledger[row.payment_type ?? 'unpaid'] = (ledger[row.payment_type ?? 'unpaid'] ?? 0) + 1;
+  return { entries: rows.length, ledger };
+}
+
 function numbersOf(snapshot: BracketSnapshot) {
   const groups = [...new Map(snapshot.matches.map((m) => [m.group_id, { id: m.group_id, number: m.group_number }])).values()];
   const rounds = [...new Map(snapshot.matches.map((m) => [m.round_id, { id: m.round_id, group_id: m.group_id, number: m.round_number }])).values()];
@@ -57,12 +68,13 @@ describe('substituting a player during bracket play', () => {
       const { teamId, members } = await teamOfParticipant(tx, snapshot, opponentId(waiting.opponent1)!);
       const [incoming] = await newPlayers(tx, 1);
       const outgoing = members[1];
+      await tx.update(event_players).set({ payment_type: 'electronic' }).where(eq(event_players.id, outgoing.event_player_id));
       const [outEntry] = await tx.select().from(event_players).where(eq(event_players.id, outgoing.event_player_id));
+      const before = await payoutLedger(tx, event.eventId);
 
       const result = await substituteTeamMemberDb(tx, event.eventId, teamId, null, {
         outEventPlayerId: outgoing.event_player_id,
         playerId: incoming,
-        paymentType: 'cash',
         reason: 'missed_registration',
       });
 
@@ -71,8 +83,9 @@ describe('substituting a player during bracket play', () => {
       expect(after.map((m) => m.event_player_id).sort()).toEqual([members[0].event_player_id, result.inEventPlayerId].sort());
       expect(after.find((m) => m.event_player_id === result.inEventPlayerId)!.slot).toBe(outgoing.slot);
       const [inEntry] = await tx.select().from(event_players).where(eq(event_players.id, result.inEventPlayerId));
-      expect(inEntry).toMatchObject({ player_id: incoming, pool: outEntry.pool, payment_type: 'cash', zone: null });
+      expect(inEntry).toMatchObject({ player_id: incoming, pool: outEntry.pool, payment_type: 'electronic', counts_toward_payout: true, zone: null });
       expect(await tx.select().from(event_players).where(eq(event_players.id, outgoing.event_player_id))).toHaveLength(0);
+      expect(await payoutLedger(tx, event.eventId)).toEqual(before);
       const [team] = await tx.select({ name: teams.pool_combo }).from(teams).where(eq(teams.id, teamId));
       const [incomingName] = await tx.select({ name: players.full_name }).from(players).where(eq(players.id, incoming));
       expect(team.name).toContain(incomingName.name);
@@ -103,32 +116,71 @@ describe('substituting a player during bracket play', () => {
       await expect(substituteTeamMemberDb(tx, event.eventId, teamId, null, {
         outEventPlayerId: members[0].event_player_id,
         playerId: incoming,
-        paymentType: null,
         reason: 'injury',
       })).rejects.toMatchObject({ name: 'ConflictError' });
 
       await playMatch(tx, event.eventId, first.id, 'opponent1');
+      const before = await payoutLedger(tx, event.eventId);
       const result = await substituteTeamMemberDb(tx, event.eventId, teamId, null, {
         outEventPlayerId: members[0].event_player_id,
         playerId: incoming,
-        paymentType: null,
         reason: 'left_early',
       });
       expect(result.outEntryRemoved).toBe(false);
       expect(await tx.select().from(event_players).where(eq(event_players.id, members[0].event_player_id))).toHaveLength(1);
+      // The outgoing entry keeps the fee; the substitute plays free and adds no payout entry.
+      const [inEntry] = await tx.select().from(event_players).where(eq(event_players.id, result.inEventPlayerId));
+      expect(inEntry).toMatchObject({ payment_type: 'waived', counts_toward_payout: false });
+      expect(await payoutLedger(tx, event.eventId)).toEqual(before);
 
       // The player who left can't come back in.
       const [outEntry] = await tx.select().from(event_players).where(eq(event_players.id, members[0].event_player_id));
       await expect(substituteTeamMemberDb(tx, event.eventId, teamId, null, {
         outEventPlayerId: result.inEventPlayerId,
         playerId: outEntry.player_id,
-        paymentType: null,
         reason: 'wrong_player',
       })).rejects.toMatchObject({ name: 'BadRequestError' });
 
+      // Replacing the substitute before they putt passes their free place on.
+      const [third] = await newPlayers(tx, 1);
+      const second = await substituteTeamMemberDb(tx, event.eventId, teamId, null, {
+        outEventPlayerId: result.inEventPlayerId,
+        playerId: third,
+        reason: 'wrong_player',
+      });
+      expect(second.outEntryRemoved).toBe(true);
+      const [thirdEntry] = await tx.select().from(event_players).where(eq(event_players.id, second.inEventPlayerId));
+      expect(thirdEntry).toMatchObject({ payment_type: 'waived', counts_toward_payout: false });
+      expect(await payoutLedger(tx, event.eventId)).toEqual(before);
+
       // The incoming player's next match is scored with their entry.
       await playOutBracket(tx, event.eventId, higherSeedWins);
-      expect(await getParticipantPlayers(tx, event.eventId, participant)).toContain(result.inEventPlayerId);
+      expect(await getParticipantPlayers(tx, event.eventId, participant)).toContain(second.inEventPlayerId);
+    });
+  });
+
+  it('leaves a substitute’s existing entry and the outgoing entry as they are', async () => {
+    await withRollback(db, async (tx) => {
+      const event = await seedBracket(tx, { teams: 4, laneCount: 2 });
+      const snapshot = await getBracketSnapshot(tx, event.eventId);
+      const [first] = playableMatches(snapshot);
+      const { teamId, members } = await teamOfParticipant(tx, snapshot, opponentId(first.opponent1)!);
+      const [incoming] = await newPlayers(tx, 1);
+      const [ownEntry] = await tx.insert(event_players)
+        .values({ event_id: event.eventId, player_id: incoming, putt_distance_ft: '15', payment_type: 'cash' })
+        .returning();
+      const before = await payoutLedger(tx, event.eventId);
+
+      const result = await substituteTeamMemberDb(tx, event.eventId, teamId, null, {
+        outEventPlayerId: members[0].event_player_id,
+        playerId: incoming,
+        reason: 'missed_registration',
+      });
+
+      expect(result).toEqual({ inEventPlayerId: ownEntry.id, outEntryRemoved: false });
+      const [inEntry] = await tx.select().from(event_players).where(eq(event_players.id, ownEntry.id));
+      expect(inEntry).toMatchObject({ payment_type: 'cash', counts_toward_payout: true });
+      expect(await payoutLedger(tx, event.eventId)).toEqual(before);
     });
   });
 });

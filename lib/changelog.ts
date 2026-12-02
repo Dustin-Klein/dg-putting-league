@@ -13,6 +13,18 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.10.2',
+    date: '2026-12-01',
+    sections: [
+      {
+        title: 'Improved',
+        items: [
+          'A substitute takes the place of the player they replace: no extra entry fee and the payout stays the same. If the player leaving already putted, the substitute plays as waived; if not, the substitute takes over their entry and payment.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.10.1',
     date: '2026-11-25',
     sections: [

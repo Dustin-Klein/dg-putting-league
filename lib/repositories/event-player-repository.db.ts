@@ -114,6 +114,7 @@ export async function insertLateEventPlayer(
     pfa_score: number;
     scoring_method: 'qualification' | 'pfa' | 'default';
     payment_type: PaymentType | null;
+    counts_toward_payout?: boolean;
   }
 ): Promise<string> {
   const [row] = await ex.insert(event_players)
@@ -125,6 +126,7 @@ export async function insertLateEventPlayer(
       pfa_score: String(entrant.pfa_score),
       scoring_method: entrant.scoring_method,
       payment_type: entrant.payment_type,
+      counts_toward_payout: entrant.counts_toward_payout ?? true,
     })
     .returning({ id: event_players.id });
   if (!row) throw new InternalError('Failed to add player to event');

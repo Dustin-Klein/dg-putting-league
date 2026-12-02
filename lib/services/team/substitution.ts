@@ -10,7 +10,6 @@ import * as teamDb from '@/lib/repositories/team-repository.db';
 import * as bracketDb from '@/lib/repositories/bracket-repository.db';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/utils/logger';
-import type { PaymentType } from '@/lib/types/player';
 import type { SubstitutionReason } from '@/lib/repositories/team-repository.db';
 
 export type { SubstitutionReason };
@@ -19,13 +18,12 @@ export interface SubstituteInput {
   outEventPlayerId: string;
   /** The player coming in (players.id). */
   playerId: string;
-  paymentType: PaymentType | null;
   reason: SubstitutionReason;
 }
 
 export interface SubstituteResult {
   inEventPlayerId: string;
-  /** The outgoing entry had no frames, so it was removed and no longer counts toward payouts. */
+  /** The outgoing entry had no frames, so the incoming entry took it over (payment included). */
   outEntryRemoved: boolean;
 }
 
@@ -33,8 +31,9 @@ export interface SubstituteResult {
  * Swap a player onto a team during bracket play, between the team's matches. The
  * incoming player gets an event entry of their own (their own zone and distance), in the
  * outgoing player's slot and pool. The outgoing entry stays when it has frames (its
- * putts still count for matches already played); otherwise it is removed, so the entry
- * count behind the payouts reflects who actually played.
+ * putts still count for matches already played); otherwise the incoming entry replaces
+ * it. Either way the substitute takes the outgoing player's place: no new entry fee and
+ * the same number of entries toward the payout.
  */
 export async function substituteTeamMember(
   eventId: string,
@@ -97,6 +96,8 @@ export function substituteTeamMemberDb(
       throw new BadRequestError('That player is already on a team in this event');
     }
 
+    // Payout entries never change: a new entry takes over a frameless outgoing one, else plays free beside it.
+    const outEntryRemoved = !existing && (await teamDb.countEntryFrames(tx, outgoing.event_player_id)) === 0;
     const pfa = (await computePfaScores(tx, [input.playerId])).get(input.playerId)!;
     let inEventPlayerId: string;
     if (existing) {
@@ -107,7 +108,6 @@ export function substituteTeamMemberDb(
         pfa_score: pfa.score,
         scoring_method: pfa.scoringMethod,
       }]);
-      await eventPlayerDb.updateEventPlayerPayment(tx, eventId, input.playerId, input.paymentType);
     } else {
       inEventPlayerId = await eventPlayerDb.insertLateEventPlayer(tx, eventId, {
         player_id: input.playerId,
@@ -115,14 +115,14 @@ export function substituteTeamMemberDb(
         pool: outgoing.pool,
         pfa_score: pfa.score,
         scoring_method: pfa.scoringMethod,
-        payment_type: input.paymentType,
+        payment_type: outEntryRemoved ? outgoing.payment_type : 'waived',
+        counts_toward_payout: outEntryRemoved ? outgoing.counts_toward_payout : false,
       });
     }
 
     await teamDb.replaceTeamMember(tx, teamId, outgoing.event_player_id, inEventPlayerId);
     await teamDb.renameTeamFromMembers(tx, eventId, teamId);
 
-    const outEntryRemoved = (await teamDb.countEntryFrames(tx, outgoing.event_player_id)) === 0;
     if (outEntryRemoved) {
       await eventPlayerDb.deleteEventPlayer(tx, eventId, outgoing.event_player_id);
     }

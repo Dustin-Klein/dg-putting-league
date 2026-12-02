@@ -37,6 +37,8 @@ export interface EventPlayer {
   handicap_note?: string | null;
   /** Admin-only: the distance was set by hand for this entry. */
   distance_override?: boolean;
+  /** False for a substitute who took the place of an entry that still carries the fee. */
+  counts_toward_payout?: boolean;
   /** Admin-only: the player's first event in this league (no earlier-dated entry). */
   is_new?: boolean;
   created_at: string;

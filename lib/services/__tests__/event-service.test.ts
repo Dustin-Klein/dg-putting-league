@@ -56,7 +56,7 @@ import * as laneDb from '@/lib/repositories/lane-repository.db';
 import { lockEvents, lockLeagueHandicap } from '@/lib/db/tx';
 import { returnAllLanesTx } from '@/lib/services/lane';
 import {
-  createEvent, deleteEvent, getEventForViewer, getEventsByLeagueId, getEventWithPlayers,
+  createEvent, deleteEvent, getEventForViewer, getEventPayouts, getEventsByLeagueId, getEventWithPlayers,
   previewTeams, requireEventAdmin, updateEvent, updateEventSettings, validateEventStatusTransition,
 } from '../event/event-service';
 
@@ -121,6 +121,17 @@ describe('event service Drizzle port', () => {
     const publicResult = await getEventForViewer('event-1');
     expect(eventDb.getNewEventPlayerIds).not.toHaveBeenCalled();
     expect(publicResult.players.every((player) => player.is_new === undefined)).toBe(true);
+  });
+
+  it('leaves substitutes who took a player’s place out of the payout count and per-player fees', async () => {
+    const players = createMockEventPlayers(5, 'event-1');
+    Object.assign(players[4], { payment_type: 'waived', counts_toward_payout: false });
+    (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(
+      createMockEventWithDetails({ id: 'event-1', entry_fee_per_player: 10, admin_fee_per_player: 1 } as never, players)
+    );
+    const payouts = await getEventPayouts('event-1');
+    expect(payouts).toMatchObject({ player_count: 4, total_pot: 40 });
+    expect(payouts!.payouts.reduce((sum, p) => sum + p.amount, 0)).toBe(36);
   });
 
   it('gives admins the kept teams while registration is reopened', async () => {
