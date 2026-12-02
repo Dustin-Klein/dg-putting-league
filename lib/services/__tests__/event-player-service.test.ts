@@ -42,6 +42,10 @@ jest.mock('@/lib/services/handicap/snapshot', () => ({
   refreshEntrySnapshots: jest.fn(),
 }));
 
+jest.mock('@/lib/repositories/event-repository.db', () => ({
+  getNewEventPlayerIds: jest.fn(),
+}));
+
 jest.mock('@/lib/repositories/event-player-repository.db', () => ({
   getEventPlayerByPlayerAndEvent: jest.fn(),
   insertEventPlayer: jest.fn(),
@@ -57,6 +61,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
+import { getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
 import {
   addPlayerToEvent,
   removePlayerFromEvent,
@@ -94,10 +99,12 @@ describe('Event Player Service', () => {
         player_id: playerId,
       });
       (eventPlayerRepo.getEventPlayer as jest.Mock).mockResolvedValue(mockEventPlayer);
+      (getNewEventPlayerIds as jest.Mock).mockResolvedValue(['ep-123']);
 
       const result = await addPlayerToEvent(eventId, playerId);
 
-      expect(result).toEqual(mockEventPlayer);
+      expect(result).toEqual({ ...mockEventPlayer, is_new: true });
+      expect(getNewEventPlayerIds).toHaveBeenCalledWith(mockSupabase, eventId, ['ep-123']);
       expect(eventPlayerRepo.insertEventPlayer).toHaveBeenCalledWith(
         mockSupabase,
         eventId,

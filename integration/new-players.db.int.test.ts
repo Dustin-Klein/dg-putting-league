@@ -32,6 +32,8 @@ describe('getNewEventPlayerIds', () => {
       expect(ids.sort()).toEqual(tonight.eventPlayerIds.slice(1).sort());
       expect(await getNewEventPlayerIds(tx, earlier.eventId)).toHaveLength(1);
       expect(await getNewEventPlayerIds(tx, later.eventId)).toHaveLength(0);
+      expect(await getNewEventPlayerIds(tx, tonight.eventId, [tonight.eventPlayerIds[0], tonight.eventPlayerIds[1]]))
+        .toEqual([tonight.eventPlayerIds[1]]);
     });
   });
 });

@@ -343,7 +343,7 @@ export async function getEventAccessCode(ex: Executor, eventId: string): Promise
  * Entries whose player has no entry in an earlier-dated event of the same league. Linked
  * events share their parent's date, so a first-timer is new at both.
  */
-export async function getNewEventPlayerIds(ex: Executor, eventId: string): Promise<string[]> {
+export async function getNewEventPlayerIds(ex: Executor, eventId: string, onlyIds?: string[]): Promise<string[]> {
   const thisEvent = alias(events, 'new_check_event');
   const priorEvent = alias(events, 'new_check_prior_event');
   const priorEntry = alias(event_players, 'new_check_prior_entry');
@@ -353,6 +353,7 @@ export async function getNewEventPlayerIds(ex: Executor, eventId: string): Promi
     .innerJoin(thisEvent, eq(thisEvent.id, event_players.event_id))
     .where(and(
       eq(event_players.event_id, eventId),
+      onlyIds ? inArray(event_players.id, onlyIds) : undefined,
       notExists(ex
         .select({ one: sql`1` })
         .from(priorEntry)
