@@ -8,6 +8,7 @@ import { PaymentType } from '@/lib/types/player';
 import { EventWithDetails } from '@/lib/types/event';
 import { withTransaction, type Executor } from '@/lib/db/tx';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
+import { getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
 import { previewEntryZones, refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 
 /** Number of months of historical frame data used for PFA scoring */
@@ -58,7 +59,11 @@ export async function addPlayerToEvent(eventId: string, playerId: string) {
     const insertedId = await eventPlayerRepo.insertEventPlayer(tx, eventId, playerId, event.putt_distance_ft);
     // A handicap entry gets the player's zone (opening their first period if needed).
     await refreshEntrySnapshots(tx, eventId, { entryIds: [insertedId] });
-    return eventPlayerRepo.getEventPlayer(tx, eventId, insertedId);
+    const [entry, newIds] = await Promise.all([
+      eventPlayerRepo.getEventPlayer(tx, eventId, insertedId),
+      getNewEventPlayerIds(tx, eventId, [insertedId]),
+    ]);
+    return { ...entry, is_new: newIds.includes(insertedId) };
   });
 }
 
