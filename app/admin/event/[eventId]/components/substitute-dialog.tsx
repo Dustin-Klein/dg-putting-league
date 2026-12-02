@@ -128,7 +128,6 @@ export function SubstituteDialog({
   const [incoming, setIncoming] = useState<PickedPlayer | null>(null);
   const [incomingZone, setIncomingZone] = useState<ZonePreview | null>(null);
   const [reason, setReason] = useState<Reason>('missed_registration');
-  const [payment, setPayment] = useState<PaymentType | null>('cash');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -138,7 +137,6 @@ export function SubstituteDialog({
     setIncoming(null);
     setIncomingZone(null);
     setReason('missed_registration');
-    setPayment('cash');
   }, [open, team]);
 
   useEffect(() => {
@@ -170,7 +168,7 @@ export function SubstituteDialog({
   const teamLine = members
     .map((m) => (m.event_player_id === outId && incoming ? `${m.event_player.player.full_name} → ${inName}` : m.event_player.player.full_name))
     .join(', ');
-  const entries = event.players.length;
+  const entries = event.players.filter((player) => player.counts_toward_payout !== false).length;
 
   const submit = async () => {
     if (!selectedTeam || !outgoing || !incoming) return;
@@ -182,7 +180,6 @@ export function SubstituteDialog({
         body: JSON.stringify({
           out_event_player_id: outgoing.event_player_id,
           player_id: incoming.id,
-          payment_type: payment,
           reason,
         }),
       });
@@ -191,8 +188,8 @@ export function SubstituteDialog({
       toast({
         title: `${inName} is on seed ${selectedTeam.seed}`,
         description: data.outEntryRemoved
-          ? `${outName} hadn't putted, so their entry was removed.`
-          : `${outName}'s frames stay on their record.`,
+          ? `${outName} hadn't putted, so ${inName} took over their entry and payment.`
+          : `${inName} plays in ${outName}'s place with no entry fee. ${outName}'s frames stay on their record.`,
       });
       onOpenChange(false);
       onDone();
@@ -288,28 +285,25 @@ export function SubstituteDialog({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[13px] font-semibold" htmlFor="sub-reason">Reason</label>
-              <Select value={reason} onValueChange={(value) => setReason(value as Reason)}>
-                <SelectTrigger id="sub-reason"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <PaymentToggle value={payment} onChange={setPayment} legend={incoming ? `${firstName(inName)} paid` : 'Paid'} />
+          <div className="flex flex-col gap-1.5 sm:max-w-[50%]">
+            <label className="text-[13px] font-semibold" htmlFor="sub-reason">Reason</label>
+            <Select value={reason} onValueChange={(value) => setReason(value as Reason)}>
+              <SelectTrigger id="sub-reason"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {REASONS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
 
           {outgoing && incoming && (
             <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-[1.45] text-muted-foreground">
               {next?.played || event.qualification_round_enabled ? (
                 <>
-                  <li>{firstName(outName)}&apos;s frames already recorded stay on {firstName(outName)}&apos;s record and still count for the team&apos;s results.</li>
-                  <li>If {firstName(outName)} putted, their entry stays: {entries + 1} entries count toward the payout. Otherwise it is removed.</li>
+                  <li>If {firstName(outName)} putted, those frames stay on {firstName(outName)}&apos;s record and {firstName(inName)} plays with no entry fee. Otherwise {firstName(inName)} takes over {firstName(outName)}&apos;s entry and payment.</li>
+                  <li>Either way, still {entries} entries toward the payout.</li>
                 </>
               ) : (
-                <li>{firstName(outName)} hasn&apos;t putted, so their entry is removed: still {entries} entries toward the payout.</li>
+                <li>{firstName(outName)} hasn&apos;t putted, so {firstName(inName)} takes over {firstName(outName)}&apos;s entry and payment: still {entries} entries toward the payout.</li>
               )}
               <li>Teams show &ldquo;{teamLine}&rdquo;.</li>
             </ul>

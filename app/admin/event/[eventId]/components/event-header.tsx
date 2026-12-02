@@ -282,9 +282,10 @@ function StatCell({
     }
     case 'pot': {
       const fee = Number(event.entry_fee_per_player ?? 0);
-      const cash = players.filter((player) => player.payment_type === 'cash').length * fee;
-      const electronic = players.filter((player) => player.payment_type === 'electronic').length * fee;
-      const waived = players.filter((player) => player.payment_type === 'waived').length * fee;
+      const paying = players.filter((player) => player.counts_toward_payout !== false);
+      const cash = paying.filter((player) => player.payment_type === 'cash').length * fee;
+      const electronic = paying.filter((player) => player.payment_type === 'electronic').length * fee;
+      const waived = paying.filter((player) => player.payment_type === 'waived').length * fee;
       return (
         <Stat label={`Pot · ${formatMoney(fee)} entry`} first={first}>
           <span className={big}>{formatMoney(cash + electronic + waived)}</span>

@@ -1000,7 +1000,7 @@ export async function getEventPayouts(eventId: string): Promise<EventPayoutInfo 
   const adminFees = Number(event.admin_fees ?? 0);
   const adminFeePerPlayer = Number(event.admin_fee_per_player ?? 0);
   const payoutPoolOverride = event.payout_pool_override != null ? Number(event.payout_pool_override) : null;
-  const playerCount = event.players?.length ?? 0;
+  const playerCount = (event.players ?? []).filter((player) => player.counts_toward_payout !== false).length;
   const teamCount = event.teams?.length ?? 0;
   const totalPot = entryFee * playerCount;
 
