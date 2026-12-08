@@ -6,7 +6,7 @@ import type { Match } from 'brackets-model';
 import { Status } from 'brackets-model';
 import type { Team } from '@/lib/types/team';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchScoringDialog, PresentationOverlay, useHideFinished, type BracketCanvasHandle } from './components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchScoringDialog, PresentationLegend, PresentationOverlay, useHideFinished, type BracketCanvasHandle } from './components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -261,7 +261,7 @@ export default function BracketPage({
 
   if (isPresentationMode) {
     return (
-      <div className="fixed inset-0 z-40 bg-background">
+      <div className="fixed inset-0 z-40 flex flex-col bg-background">
         <PresentationOverlay
           stageName={bracketData.bracket.stage.name}
           scale={effectiveScale}
@@ -276,7 +276,7 @@ export default function BracketPage({
         />
         <div
           ref={containerRef}
-          className="w-full h-full overflow-hidden flex items-center justify-center"
+          className="min-h-0 w-full flex-1 overflow-hidden flex items-center justify-center"
         >
           <div
             ref={contentRef}
@@ -295,6 +295,7 @@ export default function BracketPage({
             />
           </div>
         </div>
+        <PresentationLegend />
         {eventId && (
           <MatchScoringDialog
             match={selectedMatch}
