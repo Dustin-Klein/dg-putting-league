@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { PresentationOverlay } from '../presentation-overlay';
+import { PresentationLegend, PresentationOverlay } from '../presentation-overlay';
 
 const baseProps = {
   stageName: 'Bracket',
@@ -13,8 +13,14 @@ const baseProps = {
 };
 
 describe('PresentationOverlay', () => {
-  it('shows the bracket key without the admin correction hint', () => {
+  it('leaves the bracket key to PresentationLegend so it cannot cover matches', () => {
     render(<PresentationOverlay {...baseProps} accessCode="ABC123" />);
+
+    expect(screen.queryByText('Playing')).not.toBeInTheDocument();
+  });
+
+  it('shows the bracket key without the admin correction hint', () => {
+    render(<PresentationLegend />);
 
     expect(screen.getByText('Playing')).toBeInTheDocument();
     expect(screen.getByText('On deck')).toBeInTheDocument();
@@ -34,6 +40,5 @@ describe('PresentationOverlay', () => {
 
     expect(screen.queryByRole('img', { name: 'Scan to keep score' })).not.toBeInTheDocument();
     expect(screen.queryByText(/submit scores at/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Playing')).toBeInTheDocument();
   });
 });
