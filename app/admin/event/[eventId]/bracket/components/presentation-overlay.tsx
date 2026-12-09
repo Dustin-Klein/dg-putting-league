@@ -136,7 +136,7 @@ export function PresentationOverlay({
       )}
 
       {/* Always visible exit hint in corner */}
-      <div className="fixed bottom-4 right-4 z-50">
+      <div className="fixed bottom-2 right-4 z-50">
         <Button
           variant="secondary"
           size="sm"
@@ -154,9 +154,9 @@ export function PresentationOverlay({
 /** Rendered in flow below the bracket (not overlaid) so the auto-fit leaves room for it. */
 export function PresentationLegend() {
   return (
-    <div className="shrink-0 px-4 pb-4">
+    <div className="shrink-0 px-4 pb-2">
       {/* Leaves room for the fixed Exit button in the bottom-right corner. */}
-      <div className="dark bg-board text-foreground w-fit max-w-[calc(100vw-10rem)] rounded-[18px] border px-4 py-3">
+      <div className="dark bg-board text-foreground w-fit max-w-[calc(100vw-10rem)] rounded-xl border px-3 py-1.5">
         <BracketLegend showAdminEdits={false} />
       </div>
     </div>
