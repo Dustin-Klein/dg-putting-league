@@ -716,10 +716,16 @@ export async function updateEvent(
  */
 export async function previewTeams(eventId: string): Promise<TeamPreview> {
   const { pg } = await requireEventAdmin(eventId);
-  const event = await getEventWithPlayersForAdmin(pg, eventId);
-  if (event.status !== 'pre-bracket') {
+  const registered = await getEventWithPlayersForAdmin(pg, eventId);
+  if (registered.status !== 'pre-bracket') {
     throw new BadRequestError('Team preview is only available for events in pre-bracket status');
   }
+  // Starting the bracket still requires everyone paid; the preview shows only who has.
+  const paidPlayers = (registered.players ?? []).filter((player) => player.payment_type != null);
+  if (paidPlayers.length === 0) {
+    throw new BadRequestError('No players have been marked as paid yet');
+  }
+  const event = { ...registered, players: paidPlayers };
 
   const format: TeamFormat = { teamSize: event.team_size, teamAssignment: event.team_assignment };
   const playerScores = await computePlayerScoresDb(pg, eventId, event);

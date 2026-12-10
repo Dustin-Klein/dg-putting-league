@@ -171,6 +171,25 @@ describe('event service Drizzle port', () => {
     });
   });
 
+  describe('previewTeams payment', () => {
+    function eventWithPayments(...payments: Array<'cash' | null>) {
+      const players = createMockEventPlayers(payments.length, 'event-1').map((player, i) => ({ ...player, payment_type: payments[i] }));
+      return createMockEventWithDetails({ status: 'pre-bracket', team_size: 2, team_assignment: 'manual' }, players);
+    }
+
+    it('previews only paid players', async () => {
+      (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(eventWithPayments('cash', null, 'cash'));
+      (eventDb.getReopenedTeamDraft as jest.Mock).mockResolvedValue(null);
+      const preview = await previewTeams('event-1');
+      expect(preview.players.map((p) => p.eventPlayerId)).toEqual(['event-player-1', 'event-player-3']);
+    });
+
+    it('rejects the preview when nobody has paid', async () => {
+      (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(eventWithPayments(null, null));
+      await expect(previewTeams('event-1')).rejects.toThrow('No players have been marked as paid yet');
+    });
+  });
+
   it('hides access code and payment type from a public viewer', async () => {
     (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: 'event-1' }));
     await expect(getEventForViewer('event-1')).resolves.toMatchObject({ access_code: null, viewer_is_admin: false, kept_teams: null });
