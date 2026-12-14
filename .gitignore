@@ -66,10 +66,9 @@ tmpclaude*
 
 scripts/*
 supabase/snippets/
-# `next dev` (Next 16.3+) scaffolds a CLAUDE.md containing only @AGENTS.md when
-# no agent-rules block exists; AGENTS.md is committed with that block, so this
-# should no longer be generated, but keep it ignored in case it is.
+# Keep the shared root instructions and ignore generated copies elsewhere.
 CLAUDE.md
+!/CLAUDE.md
 .codex/drizzle/
 
 # playwright visual tests
