@@ -1,5 +1,37 @@
 # Agent Instructions
 
+## Default workflow for code changes
+
+Follow the user's scope and platform permissions. Use this workflow for code
+changes only. Skip it for questions and standalone reviews.
+
+1. **Coordinate.** The lead orchestrates only. Announce assignments, delegate
+   implementation, verification and independent review to focused subagents,
+   inspect their results and report progress. Subagents stay within their
+   assignments and do not delegate further. Prefer Codex Astra or Claude Opus 5.5
+   at medium effort when available. Prefer Claude for UI work and follow the
+   frontend templates and mockups linked from the relevant plan in `docs/plans/`.
+2. **Isolate each feature.** Start one fresh branch and worktree from updated
+   `origin/main`. Check `git status` and `git log origin/main..HEAD` before editing.
+   Share that worktree within the feature, assigning non-overlapping files to
+   concurrent writers. Install dependencies there with `npm ci`.
+3. **Verify locally.** Run targeted checks from Project context below. Use the
+   installed `supabase` CLI when needed. Exercise affected flows with Playwright
+   against the hydrated dev server (`npm run dev -- --port 3100` at
+   `http://localhost:3100`). Check each relevant event status and perform the UI
+   actions that change data or status. Verify the result immediately and after
+   reload. Seeded page loads alone can miss stale UI state.
+4. **Review and retest.** Have a fresh reviewer inspect the combined diff against
+   the request and the review guidance below. Prefer Codex and scale review depth
+   to risk. Send confirmed findings back to implementers and repeat affected
+   checks and review before opening the PR.
+5. **Deliver.** When authorized, commit, push and open a PR with verification
+   results. Omit AI attribution from commits, PR titles and bodies. Check CI on
+   the latest revision and address failures. Use reviewed Visual workflow
+   baselines for intentional screenshot changes. Report pending approval gates
+   such as **Migrate preview DB** (PR → **Review deployments**) separately,
+   without waiting indefinitely. Disclose any steps that could not run.
+
 ## Project context
 
 DG Putting League is a Next.js (App Router) + Supabase (Postgres, Auth) app for
