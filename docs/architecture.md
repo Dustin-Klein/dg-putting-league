@@ -70,6 +70,45 @@ Dependencies flow **downward only**. No upward or sideways dependencies.
 - Never trust client-provided user IDs
 - Derive user identity from Supabase auth context
 
+### Site administration and recovery
+
+Site access is an explicit grant to a Supabase Auth UUID. It confers no league rights or private event access. League roles, signup, account metadata and player identities confer no site access. The application can look up a public player by UUID and correct the current full name or nickname. A correction compares both original strings under a row lock and leaves player numbers, team labels, results and account data intact. Views that resolve current player names can show the correction immediately or after cache expiry.
+
+- `getSiteAdminAccess()` reveals only the caller's own membership and MFA readiness for navigation and setup. All site data and mutations require `authorizeSiteAdmin()`, a live non-anonymous Auth user, verified AAL2 claims for that same user, a currently verified TOTP factor and current membership. The signed JWT must include `totp` or `mfa/totp` in `amr` as a string or the entry’s `method`, including after token refresh. Other MFA methods alone cannot authorize site operations. Reads recheck membership in the same repeatable-read snapshot as the data.
+- Site writes take the transaction advisory lock on `hashtextextended('site-admin', 0)`, recheck membership, then lock the player when applicable. These operations take no event or league locks. No operator can change their own grant. Each successful change appends one audit row in the same transaction. The dashboard shows the latest 50 in descending sequence order. History retains actor and target UUIDs, time, action, controlled reason and changed column names only. The server cannot edit or erase that history. Privileged database operators remain trusted.
+- Local TOTP enrollment and verification are enabled in `supabase/config.toml`. Before rollout confirm both are enabled separately in the intended hosted project's Auth MFA settings. The migration changes no hosted Auth settings and provisions nobody. Keep preview and production identities separate.
+
+#### Bootstrap the first operator
+
+1. Have an independent project custodian verify the intended operator in person or on an established trusted channel. Confirm control of the signed-in account in a live session. Obtain its **Auth user UUID** from the selected project's Supabase Authentication user record and match it to the operator's signed-in user ID. Use only the UUID. Never collect session cookies, tokens or authenticator secrets. A player UUID, display name or claimed contact address is insufficient proof.
+2. After the migration, use a privileged project database session in the verified environment. Replace the placeholder below with that exact UUID. Expect one returned audit row. Zero rows means there was already a grant or the account was ineligible. Investigate before proceeding.
+
+```sql
+BEGIN;
+SELECT pg_advisory_xact_lock(hashtextextended('site-admin', 0));
+WITH added AS (
+  INSERT INTO putting_league.site_admins (user_id)
+  SELECT id FROM auth.users
+  WHERE id = '<verified-auth-uuid>'::uuid
+    AND deleted_at IS NULL AND NOT is_anonymous
+    AND (banned_until IS NULL OR banned_until <= now())
+    AND NOT EXISTS (SELECT FROM putting_league.site_admins)
+  RETURNING user_id
+)
+INSERT INTO putting_league.site_admin_audit (action, target_id, reason)
+SELECT 'bootstrap', user_id, 'onboarding' FROM added
+RETURNING id, target_id, created_at;
+COMMIT;
+```
+
+3. Stay with the operator while they immediately open `/admin/site`, enroll their own authenticator if needed, verify the code and check the bootstrap record. Supervise this first enrollment because a password holder could enroll an unprotected account. Add a second trusted operator for recovery when available. For every normal grant repeat the live verification above, confirm the account is active, and use the authenticated site UI with its exact UUID and reason. The grant's FK only confirms that the UUID exists.
+
+#### Lost authenticator or disputed access
+
+Have a different verified operator revoke the affected grant immediately. Suspend suspected compromised accounts through the project's Auth administrator. Verify identity independently before recovering the factor through the project's Auth recovery procedure, re-enrolling and regranting access. Keep a separate incident record with the approving custodian and audit IDs. Avoid recording secrets. The affected operator cannot adjudicate their own dispute.
+
+If no other operator can sign in, a trusted project custodian independent of the case must confirm the incident and verify a different active operator using the same live process. Run the bootstrap transaction above with the new UUID, replacing the `NOT EXISTS (...)` condition with `EXISTS (SELECT FROM putting_league.site_admins WHERE user_id = '<affected-auth-uuid>'::uuid)` and the reason with `'security'`. Check that exactly one new grant was logged. The new operator must verify MFA and revoke the affected UUID using the site UI. Resolve the dispute before restoring access. Revoke grants before deleting Auth accounts. The emergency rollback archives each membership snapshot and audit history in a restricted `site_admin_archive_<transaction id>` schema and restores no grants automatically.
+
 ### Database Access
 
 - All queries live in `lib/repositories/*.db.ts` (Drizzle); there are no `supabase.from(...)` or `.rpc(...)` calls in `lib/`

@@ -696,6 +696,29 @@ export const rate_limits = putting_league.table("rate_limits", {
 	index("idx_rate_limits_reset_at").using("btree", table.reset_at.asc().nullsLast().op("timestamptz_ops")),
 ]);
 
+export const site_admin_audit = putting_league.table("site_admin_audit", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity({ name: "putting_league.site_admin_audit_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
+	created_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+	actor_id: uuid(),
+	target_id: uuid().notNull(),
+	action: text().notNull(),
+	reason: text().notNull(),
+	changed_fields: text().array().default([""]).notNull(),
+}, (table) => [
+	check("site_admin_audit_valid", sql`((action = 'bootstrap'::text) AND (actor_id IS NULL) AND (reason = ANY (ARRAY['onboarding'::text, 'security'::text])) AND (changed_fields = '{}'::text[])) OR ((action = ANY (ARRAY['grant'::text, 'revoke'::text])) AND (actor_id IS NOT NULL) AND (actor_id <> target_id) AND (reason = ANY (ARRAY['onboarding'::text, 'offboarding'::text, 'security'::text, 'coverage'::text])) AND (changed_fields = '{}'::text[])) OR ((action = 'correct_player'::text) AND (actor_id IS NOT NULL) AND (reason = ANY (ARRAY['typo'::text, 'player_request'::text, 'duplicate_name'::text])) AND (((changed_fields = '{full_name}'::text[]) OR (changed_fields = '{nickname}'::text[])) OR (changed_fields = '{full_name,nickname}'::text[])))`),
+]);
+
+export const site_admins = putting_league.table("site_admins", {
+	user_id: uuid().primaryKey().notNull(),
+	granted_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.user_id],
+			foreignColumns: [users.id],
+			name: "site_admins_user_id_fkey"
+		}).onDelete("restrict"),
+]);
+
 export const team_member_substitutions = putting_league.table("team_member_substitutions", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	event_id: uuid().notNull(),

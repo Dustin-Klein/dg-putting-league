@@ -12,6 +12,8 @@ import {
 } from '@/lib/repositories/event-repository.db';
 import { normalizeAccessCode } from '@/lib/utils/access-code';
 import { isUuid } from '@/lib/utils/uuid';
+import { isSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
+import type { SiteAdminAccess } from '@/lib/types/site-admin';
 import { isPubliclyVisible, type EventVisibilityScope } from './visibility';
 
 export type { Db } from '@/lib/db/client';
@@ -228,4 +230,40 @@ export async function authorizeAccessCode(
     }
 
     return { event, pg };
+}
+
+/** This check never grants league rights. AAL must come from a verified JWT
+ * for the live Auth user, never metadata or the session object in a cookie. */
+async function siteAdminSession() {
+    const { auth } = await createClient();
+    const { data: { user }, error } = await auth.getUser();
+    if (error || !user || user.is_anonymous) return null;
+
+    const pg = _getDb();
+    if (!await isSiteAdmin(pg, user.id)) return { user, pg, isSiteAdmin: false, aal2: false };
+
+    const { data, error: claimsError } = await auth.getClaims();
+    // Other methods can also reach AAL2. Require both a current authenticator
+    // and evidence of its use in this session, including after token refresh.
+    const claims = data?.claims;
+    const aal2 = !claimsError && claims?.sub === user.id && claims.aal === 'aal2'
+        && user.factors?.some(f => f.factor_type === 'totp' && f.status === 'verified') === true
+        && Array.isArray(claims.amr) && claims.amr.some(entry => {
+            const method = typeof entry === 'string' ? entry : entry?.method;
+            return method === 'totp' || method === 'mfa/totp';
+        });
+    return { user, pg, isSiteAdmin: true, aal2 };
+}
+
+/** For navigation and MFA setup only. Never expose a Db or another account here. */
+export async function getSiteAdminAccess(): Promise<SiteAdminAccess> {
+    const session = await siteAdminSession();
+    return { isSiteAdmin: session?.isSiteAdmin ?? false, aal2: session?.aal2 ?? false };
+}
+
+export async function authorizeSiteAdmin(): Promise<{ user: User; pg: Db }> {
+    const session = await siteAdminSession();
+    if (!session) throw new UnauthorizedError();
+    if (!session.isSiteAdmin || !session.aal2) throw new ForbiddenError();
+    return { user: session.user, pg: session.pg };
 }

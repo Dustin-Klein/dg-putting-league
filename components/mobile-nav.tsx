@@ -8,6 +8,7 @@ import { Menu, Sun, Moon, Laptop, LogOut } from "lucide-react";
 import { useTheme } from "next-themes";
 import { createClient } from "@/lib/supabase/client";
 import { PUBLIC_NAV_LINKS } from "@/components/nav-links";
+import { SITE_ADMIN_HREF, useSiteAdminLink } from "@/components/use-site-admin-link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ export function MobileNav() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const showSiteAdmin = useSiteAdminLink(user?.id);
 
   useEffect(() => {
     setMounted(true);
@@ -76,6 +78,11 @@ export function MobileNav() {
             <DropdownMenuItem asChild>
               <Link href="/admin/leagues">My Leagues</Link>
             </DropdownMenuItem>
+            {showSiteAdmin && (
+              <DropdownMenuItem asChild>
+                <Link href={SITE_ADMIN_HREF}>Site admin</Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="font-normal text-xs text-muted-foreground truncate">
               {user.email}
