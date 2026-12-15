@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   try {
     const { leagueId, playerId } = paramsSchema.parse(await params);
-    return NextResponse.json(await getPlayerHandicap(playerId, leagueId));
+    return NextResponse.json(await getPlayerHandicap(playerId, leagueId), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

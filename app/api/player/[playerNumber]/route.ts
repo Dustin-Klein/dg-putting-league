@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     const profile = await getPlayerProfile(parsed.data);
 
-    return NextResponse.json(profile);
+    return NextResponse.json(profile, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

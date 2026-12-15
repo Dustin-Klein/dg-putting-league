@@ -94,22 +94,69 @@ function EventContent({
   return <PlayerManagement event={event} isAdmin={isAdmin} onPlayersUpdate={onPlayersUpdate} />;
 }
 
+class EventAccessLostError extends Error {}
+
+async function fetchEvent(eventId: string): Promise<EventWithDetails> {
+  const response = await fetch(`/api/event/${eventId}`, {
+    // The proxy redirects signed-out requests to the sign-in page; never parse that as the event.
+    redirect: 'manual',
+  });
+  const contentType = response.headers.get('content-type');
+  if (
+    response.type === 'opaqueredirect' ||
+    response.redirected ||
+    (response.status >= 300 && response.status < 400) ||
+    [401, 403, 404].includes(response.status) ||
+    (response.ok && contentType !== null && !contentType.includes('application/json'))
+  ) {
+    throw new EventAccessLostError(`Event no longer accessible (${response.status})`);
+  }
+  if (!response.ok) {
+    throw new Error('Failed to fetch event');
+  }
+  return await response.json();
+}
+
 export default function EventPage({
   params,
 }: {
   params: Promise<{ eventId: string }>;
 }) {
   const [event, setEvent] = useState<EventWithDetails | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const eventIdRef = useRef<string | null>(null);
+  const activeRef = useRef(false);
+  const issuedRef = useRef(0);
+  // Sequence of the newest response applied; older ones must not overwrite it (e.g. restore admin data after a denial).
+  const appliedRef = useRef(0);
+  const isAdmin = event?.viewer_is_admin === true;
 
-  const fetchEvent = useCallback(async (eventId: string) => {
-    const eventResponse = await fetch(`/api/event/${eventId}`);
-    if (!eventResponse.ok) {
-      throw new Error('Failed to fetch event');
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  /** Fetches and applies the event; access loss clears it, transient failures throw and leave it as is. */
+  const loadEvent = useCallback(async (eventId: string) => {
+    const seq = ++issuedRef.current;
+    const isCurrent = () => activeRef.current && eventIdRef.current === eventId && seq > appliedRef.current;
+    try {
+      const eventData = await fetchEvent(eventId);
+      if (!isCurrent()) return;
+      appliedRef.current = seq;
+      setEvent(eventData);
+      setLoadFailed(false);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (!(error instanceof EventAccessLostError)) throw error;
+      console.error('Lost access to event:', error);
+      appliedRef.current = seq;
+      setEvent(null);
+      setLoadFailed(true);
     }
-    return await eventResponse.json();
   }, []);
 
   useEffect(() => {
@@ -118,33 +165,31 @@ export default function EventPage({
       eventIdRef.current = eventId;
 
       try {
-        const eventData = await fetchEvent(eventId);
-        setIsAdmin(eventData.viewer_is_admin === true);
-        setEvent(eventData);
+        await loadEvent(eventId);
       } catch (error) {
         console.error('Failed to load event:', error);
+        if (activeRef.current && eventIdRef.current === eventId) setLoadFailed(true);
       } finally {
-        setLoading(false);
+        if (activeRef.current && eventIdRef.current === eventId) setLoading(false);
       }
     };
 
     loadData();
-  }, [params, fetchEvent]);
+  }, [params, loadEvent]);
 
   const handleStatusUpdate = useCallback(async () => {
     // Re-fetch the full event to get updated data including teams
     if (eventIdRef.current) {
       setLoading(true);
       try {
-        const eventData = await fetchEvent(eventIdRef.current);
-        setEvent(eventData);
+        await loadEvent(eventIdRef.current);
       } catch (error) {
         console.error('Failed to refresh event:', error);
       } finally {
-        setLoading(false);
+        if (activeRef.current) setLoading(false);
       }
     }
-  }, [fetchEvent]);
+  }, [loadEvent]);
 
   const handlePlayersUpdate = useCallback((players: EventWithDetails['players']) => {
     setEvent(prev => prev ? { ...prev, players } : null);
@@ -154,11 +199,29 @@ export default function EventPage({
   const handleRefresh = useCallback(async () => {
     if (!eventIdRef.current) return;
     try {
-      setEvent(await fetchEvent(eventIdRef.current));
+      await loadEvent(eventIdRef.current);
     } catch (error) {
       console.error('Failed to refresh event:', error);
     }
-  }, [fetchEvent]);
+  }, [loadEvent]);
+
+  if (!loading && !event && loadFailed) {
+    return (
+      <div className="mx-auto max-w-[1200px] px-4 pt-8 pb-14 md:px-6">
+        <div role="alert" className="flex max-w-xl flex-col gap-3 rounded-2xl border bg-card p-5">
+          <h1 className="text-lg font-bold">Couldn&apos;t open this event</h1>
+          <p className="text-sm text-muted-foreground">It may have been removed, or your access may have changed.</p>
+          <Link
+            href="/admin/leagues"
+            className="inline-flex min-h-8 items-center gap-1 self-start text-sm font-semibold text-info hover:underline"
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+            Back to leagues
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (loading || !event) {
     return (

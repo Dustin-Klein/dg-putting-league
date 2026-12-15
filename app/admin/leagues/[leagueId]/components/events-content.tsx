@@ -15,13 +15,24 @@ interface EventsContentProps {
   league: { name: string; city?: string | null };
   events: AdminLeagueEvent[];
   isAdmin: boolean;
-  isOwner: boolean;
+  /** Owner-level controls (the Admins tab): the league owner or a verified site admin, decided on the server. */
+  canManageAdmins: boolean;
+  isSiteAdmin?: boolean;
   leagueId: string;
   initialTab?: 'events' | 'handicaps' | 'admins';
   handicap?: EventSetupContext;
 }
 
-export function EventsContent({ league, events, isAdmin, isOwner, leagueId, initialTab = 'events', handicap }: EventsContentProps) {
+export function EventsContent({
+  league,
+  events,
+  isAdmin,
+  canManageAdmins,
+  isSiteAdmin = false,
+  leagueId,
+  initialTab = 'events',
+  handicap,
+}: EventsContentProps) {
   // Newest first, as the list is ordered.
   const completedEvents = events.filter((event) => event.status === 'completed');
 
@@ -30,14 +41,14 @@ export function EventsContent({ league, events, isAdmin, isOwner, leagueId, init
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Link href="/admin/leagues" className="inline-flex min-h-8 items-center gap-1 hover:text-foreground">
           <ChevronLeft className="size-4" aria-hidden="true" />
-          My Leagues
+          {isSiteAdmin ? 'All leagues' : 'My Leagues'}
         </Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page" className="truncate text-foreground">{league.name}</span>
       </nav>
 
       <LeagueBoard
-        kicker="League admin"
+        kicker={isSiteAdmin ? 'Site admin' : 'League admin'}
         title={league.name}
         subtitle={
           <>
@@ -63,7 +74,7 @@ export function EventsContent({ league, events, isAdmin, isOwner, leagueId, init
         <TabsList className="mb-4">
           <TabsTrigger value="events">Events</TabsTrigger>
           {isAdmin && <TabsTrigger value="handicaps">Handicaps</TabsTrigger>}
-          {isOwner && <TabsTrigger value="admins">Admins</TabsTrigger>}
+          {canManageAdmins && <TabsTrigger value="admins">Admins</TabsTrigger>}
         </TabsList>
         <TabsContent value="events">
           <EventsList
@@ -79,7 +90,7 @@ export function EventsContent({ league, events, isAdmin, isOwner, leagueId, init
             <HandicapManagement leagueId={leagueId} />
           </TabsContent>
         )}
-        {isOwner && (
+        {canManageAdmins && (
           <TabsContent value="admins">
             <div className="max-w-[560px]">
               <AdminManagement leagueId={leagueId} />

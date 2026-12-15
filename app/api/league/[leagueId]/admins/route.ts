@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { handleError } from '@/lib/errors';
 import { validateCsrfOrigin } from '@/lib/utils';
-import { requireLeagueAdmin } from '@/lib/services/auth';
 import { getLeagueAdminsForOwner, addLeagueAdmin } from '@/lib/services/league';
 import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
 
@@ -23,9 +22,8 @@ export async function GET(
   try {
     const params = await Promise.resolve(paramsPromise);
     const { leagueId } = paramsSchema.parse(params);
-    await requireLeagueAdmin(leagueId);
     const admins = await getLeagueAdminsForOwner(leagueId);
-    return NextResponse.json({ admins });
+    return NextResponse.json({ admins }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

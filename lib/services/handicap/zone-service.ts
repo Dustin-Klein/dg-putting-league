@@ -41,8 +41,8 @@ async function readOpenSuggestions(ex: Executor, leagueId: string, playerId?: st
   return suggestions.map((s) => ({ ...s, distance_ft: ladderDistance(zones, s.zone, s.distance_ft) }));
 }
 
-async function isLeagueAdmin(ex: Executor, leagueId: string, viewerId: string | null): Promise<boolean> {
-  return viewerId !== null && (await getLeagueAdminRole(ex, leagueId, viewerId)) !== null;
+async function isLeagueAdmin(ex: Executor, leagueId: string, viewer: Awaited<ReturnType<typeof getViewer>>): Promise<boolean> {
+  return viewer !== null && (viewer.isSiteAdmin || (await getLeagueAdminRole(ex, leagueId, viewer.id)) !== null);
 }
 
 function toPublicPeriod(period: handicapDb.ZonePeriodRow): ZonePeriodPublic {
@@ -142,7 +142,7 @@ export async function getPlayerHandicap(
   const league = await getLeagueById(pg, leagueId);
   if (!league) throw new NotFoundError('Handicap not found');
   const viewer = await getViewer();
-  const handicap = await readPlayerHandicap(pg, playerId, leagueId, league.name, await isLeagueAdmin(pg, leagueId, viewer?.id ?? null));
+  const handicap = await readPlayerHandicap(pg, playerId, leagueId, league.name, await isLeagueAdmin(pg, leagueId, viewer));
   if (!handicap) throw new NotFoundError('Handicap not found');
   return handicap;
 }
@@ -156,7 +156,7 @@ export async function getPlayerHandicapsByNumber(
   if (!player) throw new NotFoundError('Player not found');
   const [leagues, viewer] = await Promise.all([handicapDb.getPlayerHandicapLeagues(pg, player.id), getViewer()]);
   const results = await Promise.all(leagues.map(async (league) =>
-    readPlayerHandicap(pg, player.id, league.league_id, league.league_name, await isLeagueAdmin(pg, league.league_id, viewer?.id ?? null))
+    readPlayerHandicap(pg, player.id, league.league_id, league.league_name, await isLeagueAdmin(pg, league.league_id, viewer))
   ));
   return results.filter((result): result is PlayerHandicapPublic | PlayerHandicapAdmin => result !== null);
 }

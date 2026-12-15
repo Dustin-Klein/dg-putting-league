@@ -19,7 +19,9 @@ export interface League {
  * Processed league type with role and computed counts
  */
 export interface LeagueWithRole extends Omit<League, 'events' | 'active_events' | 'last_event'> {
-  role: LeagueAdminRole;
+  /** Actual membership only. A verified site administrator may have no local role. */
+  role: LeagueAdminRole | null;
+  isSiteAdmin?: boolean;
   eventCount: number;
   activeEventCount: number;
   season: LeagueSeason;

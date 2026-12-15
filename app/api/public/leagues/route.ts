@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const leagues = await getPublicLeagues();
-    return NextResponse.json(leagues);
+    return NextResponse.json(leagues, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

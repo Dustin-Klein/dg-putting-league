@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import type { LeagueCurrentNight, LeagueNightEvent, LeagueWithRole } from '@/lib/types/league';
 import { CreateLeagueDialog } from './create-league-dialog';
 import { StatusBadge } from '@/components/status-badge';
@@ -120,6 +122,18 @@ function CurrentNight({ leagueId, night }: { leagueId: string; night: LeagueCurr
   );
 }
 
+function RoleBadge({ role }: { role: LeagueWithRole['role'] }) {
+  if (role === 'owner') {
+    return (
+      <StatusBadge tone="neutral" className="bg-foreground text-background">
+        Owner
+      </StatusBadge>
+    );
+  }
+  if (role === 'admin') return <StatusBadge tone="outline">Admin</StatusBadge>;
+  return <StatusBadge tone="waiting">Site admin access</StatusBadge>;
+}
+
 function LeagueCard({
   league,
   deleting,
@@ -129,7 +143,7 @@ function LeagueCard({
   deleting: boolean;
   onDelete: () => void;
 }) {
-  const isOwner = league.role === 'owner';
+  const canDelete = league.role === 'owner' || league.isSiteAdmin === true;
   return (
     <li className="overflow-hidden rounded-2xl border bg-card">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 pt-[18px] pb-3.5 sm:px-[22px]">
@@ -138,9 +152,7 @@ function LeagueCard({
             <Link href={`/admin/leagues/${league.id}`} className="text-xl font-bold hover:underline">
               {league.name}
             </Link>
-            <StatusBadge tone={isOwner ? 'neutral' : 'outline'} className={cn('capitalize', isOwner && 'bg-foreground text-background')}>
-              {league.role}
-            </StatusBadge>
+            <RoleBadge role={league.role} />
           </div>
           {league.city && <span className="text-sm text-muted-foreground">{league.city}</span>}
         </div>
@@ -148,7 +160,7 @@ function LeagueCard({
           <Button variant="outline" asChild>
             <Link href={`/admin/leagues/${league.id}`}>Open league</Link>
           </Button>
-          {isOwner && (
+          {canDelete && (
             <Button
               type="button"
               variant="ghost"
@@ -206,12 +218,33 @@ function liveSummary(night: LeagueCurrentNight) {
   return [...progress, unpaid > 0 && `${unpaid} unpaid`].filter(Boolean).join(' · ');
 }
 
+const DELETE_CONFIRM = 'Are you sure you want to delete this league? This action cannot be undone.';
+const FILTER_MIN_LEAGUES = 6;
+
+/** Deleting through site access (any league the viewer doesn't own) affects other organizers. */
+function deleteConfirmText(league: LeagueWithRole) {
+  if (league.role === 'owner') return DELETE_CONFIRM;
+  return (
+    `Delete ${league.name}? You don't own this league. ` +
+    'Deleting it permanently removes the league and all of its events, rosters, scores and results for its owner and every admin. ' +
+    'This action cannot be undone.'
+  );
+}
+
+function matchesFilter(league: LeagueWithRole, query: string) {
+  return league.name.toLowerCase().includes(query) || (league.city?.toLowerCase().includes(query) ?? false);
+}
+
 export default function LeaguesList({ leagues }: LeaguesListProps) {
   const { toast } = useToast();
   const [deletingLeagueId, setDeletingLeagueId] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  // Set by the server only for a verified site admin; with no leagues at all the ordinary empty state shows.
+  const siteView = leagues.some((league) => league.isSiteAdmin === true);
 
-  const handleDeleteLeague = async (leagueId: string) => {
-    if (!confirm('Are you sure you want to delete this league? This action cannot be undone.')) {
+  const handleDeleteLeague = async (league: LeagueWithRole) => {
+    const leagueId = league.id;
+    if (!confirm(deleteConfirmText(league))) {
       return;
     }
 
@@ -241,19 +274,36 @@ export default function LeaguesList({ leagues }: LeaguesListProps) {
   };
 
   const owned = leagues.filter((league) => league.role === 'owner').length;
+  const siteOnly = leagues.filter((league) => league.role === null).length;
   const live = leagues.find((league) => league.currentNight?.kind === 'live');
+  const query = filter.trim().toLowerCase();
+  const showFilter = siteView && leagues.length >= FILTER_MIN_LEAGUES;
+  const visible = showFilter && query ? leagues.filter((league) => matchesFilter(league, query)) : leagues;
+  const listHeading = siteView ? 'Leagues' : 'Your leagues';
+
+  const subtitle = siteView
+    ? `${plural(leagues.length, 'league')} on the site · ${owned} owned by you · ${siteOnly} through site admin access`
+    : leagues.length === 0
+      ? 'Start your first league: set it up once, then add a night each week.'
+      : `${plural(leagues.length, 'league')} you organize · ${owned} owned`;
 
   return (
     <div className="flex flex-col gap-5">
       <LeagueBoard
-        kicker="League admin"
-        title="My Leagues"
-        subtitle={leagues.length === 0
-          ? 'Start your first league: set it up once, then add a night each week.'
-          : `${plural(leagues.length, 'league')} you organize · ${owned} owned`}
+        kicker={siteView ? 'Site admin' : 'League admin'}
+        title={siteView ? 'All leagues' : 'My Leagues'}
+        subtitle={subtitle}
         actions={
           <>
             <CreateLeagueDialog />
+            {siteView && (
+              <Button variant="outline" asChild>
+                <Link href="/admin/site" prefetch={false}>
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  Site admin console
+                </Link>
+              </Button>
+            )}
             {leagues.length === 0 && (
               <span className="self-center text-sm text-muted-foreground">Invited to help run one? Ask its owner to add you.</span>
             )}
@@ -280,17 +330,47 @@ export default function LeaguesList({ leagues }: LeaguesListProps) {
 
       {leagues.length > 0 && (
         <section aria-labelledby="your-leagues-heading" className="flex flex-col gap-3 pt-3">
-          <h2 id="your-leagues-heading" className="text-xl font-bold">Your leagues</h2>
-          <ol aria-labelledby="your-leagues-heading" className="m-0 flex list-none flex-col gap-3.5 p-0">
-            {leagues.map((league) => (
-              <LeagueCard
-                key={league.id}
-                league={league}
-                deleting={deletingLeagueId === league.id}
-                onDelete={() => void handleDeleteLeague(league.id)}
-              />
-            ))}
-          </ol>
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
+            <h2 id="your-leagues-heading" className="text-xl font-bold">{listHeading}</h2>
+            {showFilter && (
+              <div className="flex w-full flex-col gap-1.5 sm:w-[280px]">
+                <Label htmlFor="league-filter">Find a league</Label>
+                <Input
+                  id="league-filter"
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Name or city"
+                  autoComplete="off"
+                  aria-describedby="league-filter-count"
+                />
+              </div>
+            )}
+          </div>
+          {showFilter && (
+            <p id="league-filter-count" role="status" className="text-sm text-muted-foreground">
+              {query ? `Showing ${visible.length} of ${plural(leagues.length, 'league')}` : `${plural(leagues.length, 'league')}`}
+            </p>
+          )}
+          {visible.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-[1.5px] border-dashed border-input px-[18px] py-4">
+              <span className="text-[15px] font-bold">No leagues match &ldquo;{filter.trim()}&rdquo;</span>
+              <Button variant="outline" onClick={() => setFilter('')}>
+                Clear filter
+              </Button>
+            </div>
+          ) : (
+            <ol aria-labelledby="your-leagues-heading" className="m-0 flex list-none flex-col gap-3.5 p-0">
+              {visible.map((league) => (
+                <LeagueCard
+                  key={league.id}
+                  league={league}
+                  deleting={deletingLeagueId === league.id}
+                  onDelete={() => void handleDeleteLeague(league)}
+                />
+              ))}
+            </ol>
+          )}
         </section>
       )}
     </div>
