@@ -12,7 +12,7 @@ export async function GET(
     
     const result = await requireLeagueAdmin(leagueId);
 
-    return NextResponse.json({ isAdmin: result.isAdmin });
+    return NextResponse.json({ isAdmin: result.isAdmin }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

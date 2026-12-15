@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { playerNumber } = await params;
     const parsed = z.coerce.number().int().positive().safeParse(playerNumber);
     if (!parsed.success) throw new BadRequestError('Invalid player number');
-    return NextResponse.json({ leagues: await getPlayerHandicapsByNumber(parsed.data) });
+    return NextResponse.json({ leagues: await getPlayerHandicapsByNumber(parsed.data) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

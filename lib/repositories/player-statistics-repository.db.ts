@@ -80,7 +80,8 @@ export interface ParticipationData {
 export async function getPlayerParticipations(
   ex: Executor,
   playerId: string,
-  viewerId: string | null
+  viewerId: string | null,
+  isSiteAdmin = false
 ): Promise<ParticipationData> {
   const ownMember = alias(team_members, 'profile_own_member');
   const teammateMember = alias(team_members, 'profile_teammate_member');
@@ -92,9 +93,9 @@ export async function getPlayerParticipations(
     inArray(events.status, ['bracket', 'completed']),
     and(eq(events.status, 'pre-bracket'), eq(events.qualification_round_enabled, true))
   );
-  const visibility = viewerId
-    ? or(publiclyVisible, isNotNull(viewerAdmin.id))
-    : publiclyVisible;
+  const visibility = viewerId && isSiteAdmin
+    ? undefined
+    : viewerId ? or(publiclyVisible, isNotNull(viewerAdmin.id)) : publiclyVisible;
 
   let query = ex
     .select({
@@ -124,7 +125,7 @@ export async function getPlayerParticipations(
     .leftJoin(teammateEntry, eq(teammateEntry.id, teammateMember.event_player_id))
     .leftJoin(teammatePlayer, eq(teammatePlayer.id, teammateEntry.player_id));
 
-  if (viewerId) {
+  if (viewerId && !isSiteAdmin) {
     query = query.leftJoin(
       viewerAdmin,
       and(eq(viewerAdmin.league_id, events.league_id), eq(viewerAdmin.user_id, viewerId))

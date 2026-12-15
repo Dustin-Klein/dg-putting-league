@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { isSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
 import { isAnyLeagueAdmin } from '@/lib/repositories/league-repository.db';
-import { authorizeAnyLeagueAdmin, authorizeSiteAdmin, getSiteAdminAccess } from '@/lib/services/auth';
+import { authorizeAnyLeagueAdmin, authorizeSiteAdmin, getAdminSessionIdentity, getSiteAdminAccess } from '@/lib/services/auth';
 import { changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard, getSitePlayer } from '@/lib/services/site-admin';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { siteAdminChangeSchema, siteAdminCorrectionSchema } from '@/lib/types/site-admin';
@@ -33,6 +33,25 @@ beforeEach(() => {
   jest.mocked(isSiteAdmin).mockResolvedValue(true);
 });
 
+it('exposes only the signed account and session UUIDs, including a fresh login for the same account', async () => {
+  for (const sessionId of ['12345678-2222-4444-8888-111111111111', '12345678-3333-4444-8888-111111111111']) {
+    getClaims.mockResolvedValueOnce({ data: { claims: { ...verifiedClaims, session_id: sessionId } } });
+    expect(await getAdminSessionIdentity()).toEqual({ userId: id, sessionId });
+  }
+  expect(isSiteAdmin).not.toHaveBeenCalled();
+});
+
+it.each([
+  { data: null, error: new Error('invalid session') },
+  { data: { claims: verifiedClaims } },
+  { data: { claims: { ...verifiedClaims, session_id: 'invalid' } } },
+  { data: { claims: { ...verifiedClaims, session_id: id, sub: null } } },
+  { data: { claims: { ...verifiedClaims, session_id: id, is_anonymous: true } } },
+])('omits identity for unverified or incomplete sessions', async result => {
+  getClaims.mockResolvedValueOnce(result);
+  expect(await getAdminSessionIdentity()).toBeNull();
+});
+
 it('returns no access anonymously and prevents unauthenticated operations', async () => {
   getUser.mockResolvedValue({ data: { user: null } });
   expect(await getSiteAdminAccess()).toEqual({ isSiteAdmin: false, aal2: false });
@@ -47,7 +66,7 @@ it('denies every site operation to a league admin regardless of metadata or MFA'
   await expect(getSitePlayer(id)).rejects.toThrow(ForbiddenError);
   await expect(changeSiteAdmin(change)).rejects.toThrow(ForbiddenError);
   await expect(correctSitePlayer(correction)).rejects.toThrow(ForbiddenError);
-  expect(getClaims).not.toHaveBeenCalled();
+  expect(isSiteAdmin).toHaveBeenCalledWith(expect.anything(), id);
 });
 
 it.each([
@@ -83,10 +102,13 @@ it.each([
   await expect(authorizeSiteAdmin()).rejects.toThrow(ForbiddenError);
 });
 
-it('grants verified site access independently of any league rights', async () => {
+it('authorizes shared player operations with a verified site grant even without local roles', async () => {
   jest.mocked(isAnyLeagueAdmin).mockResolvedValue(false);
   expect(await getSiteAdminAccess()).toEqual({ isSiteAdmin: true, aal2: true });
   await expect(authorizeSiteAdmin()).resolves.toMatchObject({ user });
+  await expect(authorizeAnyLeagueAdmin()).resolves.toMatchObject({ user });
+  expect(isAnyLeagueAdmin).not.toHaveBeenCalled();
+  jest.mocked(isSiteAdmin).mockResolvedValue(false);
   await expect(authorizeAnyLeagueAdmin()).rejects.toThrow(ForbiddenError);
 });
 

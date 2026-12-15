@@ -1,7 +1,7 @@
 import 'server-only';
-import type { LeagueAdminRole, LeagueNightEvent, LeagueWithRole } from '@/lib/types/league';
+import type { LeagueNightEvent, LeagueWithRole } from '@/lib/types/league';
 import type { PublicLeagueDetail, PublicLeagueStatus, PublicLeagueSummary } from '@/lib/types/public';
-import { BadRequestError, NotFoundError } from '@/lib/errors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import {
   authorizeAuthenticated,
   authorizeLeagueCreation,
@@ -9,7 +9,8 @@ import {
   authorizePublicRead,
   getViewer,
 } from '@/lib/services/auth';
-import { withTransaction } from '@/lib/db/tx';
+import { withTransaction, type Tx } from '@/lib/db/tx';
+import { isSiteAdmin as hasSiteGrant, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
 import { isUuid } from '@/lib/utils/uuid';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
 import * as bracketRepo from '@/lib/repositories/bracket-repository.db';
@@ -30,7 +31,7 @@ const PUBLIC_STATUS_ORDER: PublicLeagueStatus[] = ['live', 'qualifying', 'schedu
 export async function getPublicLeagues(): Promise<PublicLeagueSummary[]> {
   const { pg } = authorizePublicRead();
   const viewer = await getViewer();
-  const leagues = await leagueRepo.getAllLeagues(pg, viewer?.id ?? null);
+  const leagues = await leagueRepo.getAllLeagues(pg, viewer?.id ?? null, viewer?.isSiteAdmin ?? false);
 
   const liveNights = new Map(leagues.map((league) => [
     league.id,
@@ -83,7 +84,7 @@ export async function getPublicLeagueWithEvents(leagueId: string): Promise<Publi
   const { pg } = authorizePublicRead();
   const viewer = await getViewer();
   const league = isUuid(leagueId)
-    ? await leagueRepo.getLeagueWithEvents(pg, leagueId, viewer?.id ?? null)
+    ? await leagueRepo.getLeagueWithEvents(pg, leagueId, viewer?.id ?? null, viewer?.isSiteAdmin ?? false)
     : null;
 
   if (!league) {
@@ -110,9 +111,6 @@ export async function getLeague(leagueId: string) {
   return leagueRepo.getLeagueById(pg, leagueId);
 }
 
-/**
- * Get all leagues where user is an admin with enriched data
- */
 const NIGHT_KIND_ORDER = ['live', 'next', 'latest'] as const;
 
 /**
@@ -120,22 +118,16 @@ const NIGHT_KIND_ORDER = ['live', 'next', 'latest'] as const;
  * first, then the soonest next night, then the latest finished one, then leagues with no events.
  */
 export async function getUserAdminLeagues(): Promise<LeagueWithRole[]> {
-  const { user, pg } = await authorizeAuthenticated();
+  const { user, pg, isSiteAdmin } = await authorizeAuthenticated();
+  const leagues = await leagueRepo.listManagedLeagues(pg, user.id, isSiteAdmin);
+  if (leagues.length === 0) return [];
 
-  const adminRecords = await leagueRepo.getLeagueAdminsForUser(pg, user.id);
-  if (adminRecords.length === 0) {
-    return [];
-  }
-
-  const leagueIds = adminRecords.map((a) => a.league_id);
-  const [leagues, events] = await Promise.all([
-    leagueRepo.getLeaguesByIds(pg, leagueIds),
-    eventRepo.getEventsByLeagueIds(pg, leagueIds),
-  ]);
-
+  const events = await eventRepo.getEventsByLeagueIds(pg, leagues.map(league => league.id));
   const eventsByLeague = new Map<string, eventRepo.EventWithCounts[]>();
   for (const event of events) {
-    eventsByLeague.set(event.league_id, [...(eventsByLeague.get(event.league_id) ?? []), event]);
+    const group = eventsByLeague.get(event.league_id);
+    if (group) group.push(event);
+    else eventsByLeague.set(event.league_id, [event]);
   }
   const current = new Map(leagues.map((league) => [
     league.id,
@@ -169,12 +161,11 @@ export async function getUserAdminLeagues(): Promise<LeagueWithRole[]> {
   };
 
   const result = leagues.map((league): LeagueWithRole => {
-    const admin = adminRecords.find((a) => a.league_id === league.id);
     const leagueEvents = eventsByLeague.get(league.id) ?? [];
     const entry = current.get(league.id);
     return {
       ...league,
-      role: (admin?.role ?? 'admin') as LeagueAdminRole,
+      isSiteAdmin,
       eventCount: leagueEvents.length,
       activeEventCount: leagueEvents.filter((event) => event.status !== 'completed').length,
       season: seasonSummary(leagueEvents),
@@ -223,13 +214,10 @@ export async function createLeague(input: CreateLeagueInput) {
 }
 
 /**
- * Get all league admins with emails (owner-only)
+ * Get all league admins with emails
  */
 export async function getLeagueAdminsForOwner(leagueId: string): Promise<LeagueAdminWithEmail[]> {
-  const { pg } = await authorizeLeagueOwner(
-    leagueId,
-    'Only the league owner can view admins'
-  );
+  const { pg } = await authorizeLeagueOwner(leagueId);
   const admins = await leagueRepo.getLeagueAdminsWithEmails(pg, leagueId);
   return admins.map((admin) => ({
     userId: admin.user_id,
@@ -247,20 +235,46 @@ export async function checkIsLeagueOwner(leagueId: string): Promise<boolean> {
   return (await leagueRepo.getLeagueAdminRole(pg, leagueId, user.id)) === 'owner';
 }
 
-/**
- * Delete a league (owner-only)
- */
-export async function deleteLeague(leagueId: string): Promise<void> {
-  const { pg } = await authorizeLeagueOwner(leagueId, 'Only the league owner can delete the league');
+/** UI capability for deleting a league and managing its administrators. */
+export async function canManageLeague(leagueId: string): Promise<boolean> {
+  try {
+    await authorizeLeagueOwner(leagueId);
+    return true;
+  } catch (error) {
+    if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
+    throw error;
+  }
+}
 
-  await leagueRepo.deleteLeague(pg, leagueId);
+/** Serialize site-authorized owner writes with grant revocation. A real
+ * owner retains their own rights if the site grant was revoked while waiting. */
+async function ownerWrite(
+  access: Awaited<ReturnType<typeof authorizeLeagueOwner>>,
+  leagueId: string,
+  write: (tx: Tx) => Promise<void>
+): Promise<void> {
+  await withTransaction(access.pg, async tx => {
+    if (access.isSiteAdmin) {
+      await lockSiteAdministration(tx);
+      if (!await hasSiteGrant(tx, access.user.id)
+          && await leagueRepo.getLeagueAdminRole(tx, leagueId, access.user.id) !== 'owner') {
+        throw new ForbiddenError();
+      }
+    }
+    await write(tx);
+  });
+}
+
+export async function deleteLeague(leagueId: string): Promise<void> {
+  const access = await authorizeLeagueOwner(leagueId);
+  await ownerWrite(access, leagueId, tx => leagueRepo.deleteLeague(tx, leagueId));
 }
 
 /**
- * Add a league admin by email (owner-only)
+ * Add a league admin by email
  */
 export async function addLeagueAdmin(leagueId: string, email: string): Promise<void> {
-  const { pg } = await authorizeLeagueOwner(leagueId, 'Only the league owner can add admins');
+  const access = await authorizeLeagueOwner(leagueId);
 
   const normalizedEmail = (email || '').trim().toLowerCase();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -268,10 +282,14 @@ export async function addLeagueAdmin(leagueId: string, email: string): Promise<v
     throw new BadRequestError('Invalid email format');
   }
 
-  await withTransaction(pg, async (tx) => {
+  await ownerWrite(access, leagueId, async tx => {
     const targetUserId = await leagueRepo.getUserIdByEmail(tx, normalizedEmail);
     if (!targetUserId) {
       throw new NotFoundError('No account found with that email');
+    }
+
+    if (targetUserId === access.user.id) {
+      throw new BadRequestError('You cannot add yourself as a league administrator');
     }
 
     const existingAdmin = await leagueRepo.getLeagueAdminByUserAndLeague(tx, leagueId, targetUserId);
@@ -284,14 +302,18 @@ export async function addLeagueAdmin(leagueId: string, email: string): Promise<v
 }
 
 /**
- * Remove a league admin (owner-only, can't remove self)
+ * Remove a league admin
  */
 export async function removeLeagueAdmin(leagueId: string, targetUserId: string): Promise<void> {
-  const { user, pg } = await authorizeLeagueOwner(leagueId, 'Only the league owner can remove admins');
+  const access = await authorizeLeagueOwner(leagueId);
 
-  if (targetUserId === user.id) {
-    throw new BadRequestError('Cannot remove yourself as owner');
+  if (targetUserId.toLowerCase() === access.user.id) {
+    throw new BadRequestError('You cannot remove yourself as a league administrator');
   }
 
-  await leagueRepo.deleteLeagueAdmin(pg, leagueId, targetUserId);
+  await ownerWrite(access, leagueId, async tx => {
+    if (!await leagueRepo.deleteLeagueAdmin(tx, leagueId, targetUserId)) {
+      throw new BadRequestError('Only existing non-owner administrators can be removed');
+    }
+  });
 }

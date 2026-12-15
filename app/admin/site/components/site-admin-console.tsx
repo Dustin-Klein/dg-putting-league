@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import type { SiteAdminAccess, SiteAdminDashboard } from '@/lib/types/site-admin';
 import { createClient } from '@/lib/supabase/client';
@@ -167,13 +167,23 @@ export function SiteAdminConsole() {
             Site admin
           </h1>
           <p className="text-base text-foreground/80">
-            Correct player names and manage site admin access. Every change is recorded.
+            Manage every league and event, correct player names and manage site admin access. Player corrections and
+            site admin changes are recorded.
           </p>
         </div>
         {phase.kind === 'ready' && (
-          <StatusBadge tone="success" dot className="self-start sm:self-auto">
-            Two-factor verified
-          </StatusBadge>
+          <div className="flex flex-col items-start gap-3 sm:items-end">
+            <StatusBadge tone="success" dot>
+              Two-factor verified
+            </StatusBadge>
+            <Button asChild size="lg">
+              {/* Not prefetched: the list must be rendered after verification, never from an earlier payload. */}
+              <Link href="/admin/leagues" prefetch={false}>
+                Manage all leagues
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
         )}
       </section>
 

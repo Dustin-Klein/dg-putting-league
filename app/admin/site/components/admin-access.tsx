@@ -180,8 +180,8 @@ export function AdminAccess({
             <DialogTitle>{granting ? 'Grant site admin access?' : 'Remove site admin access?'}</DialogTitle>
             <DialogDescription>
               {granting
-                ? "Grant only after you've matched this UUID to the recipient's active signed-in Auth account yourself. Stay with them while they set up their first authenticator. It will be able to correct any player name and manage site admins. League roles are not changed."
-                : 'This account will lose site admin access right away. League roles are not changed.'}
+                ? "Grant only after you've matched this UUID to the recipient's active signed-in Auth account yourself. Stay with them while they set up their first authenticator. It will be able to correct any player name, manage site admins, and manage every league and event, including adding league admins and deleting leagues. Its own league memberships are not changed."
+                : "This account will lose site admin access right away, including access to every league and event it doesn't own or admin directly. Its own league memberships are kept."}
             </DialogDescription>
           </DialogHeader>
           {pending && (

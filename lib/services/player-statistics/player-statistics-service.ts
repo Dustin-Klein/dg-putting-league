@@ -22,7 +22,7 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
   }
 
   const { participations: eventParticipations, teamInfoMap } =
-    await playerStatsRepo.getPlayerParticipations(pg, player.id, viewer?.id ?? null);
+    await playerStatsRepo.getPlayerParticipations(pg, player.id, viewer?.id ?? null, viewer?.isSiteAdmin ?? false);
 
   if (eventParticipations.length === 0) {
     return {

@@ -19,6 +19,11 @@ jest.mock('@/lib/db/tx', () => ({
   withTransaction: jest.fn(),
 }));
 
+jest.mock('@/lib/repositories/site-admin-repository.db', () => ({
+  isSiteAdmin: jest.fn(),
+  lockSiteAdministration: jest.fn(),
+}));
+
 jest.mock('@/lib/repositories/bracket-repository.db', () => ({
   getBracketProgressRows: jest.fn(async () => new Map()),
 }));
@@ -35,8 +40,7 @@ jest.mock('@/lib/repositories/league-repository.db', () => ({
   getAllLeagues: jest.fn(),
   getLeagueWithEvents: jest.fn(),
   getLeagueById: jest.fn(),
-  getLeagueAdminsForUser: jest.fn(),
-  getLeaguesByIds: jest.fn(),
+  listManagedLeagues: jest.fn(),
   insertLeague: jest.fn(),
   insertLeagueAdmin: jest.fn(),
   fetchLeague: jest.fn(),
@@ -56,6 +60,7 @@ import {
   authorizePublicRead,
   getViewer,
 } from '@/lib/services/auth';
+import { isSiteAdmin, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
 import * as bracketRepo from '@/lib/repositories/bracket-repository.db';
 import * as eventRepo from '@/lib/repositories/event-repository.db';
@@ -82,7 +87,7 @@ describe('League Service', () => {
     jest.clearAllMocks();
     (authorizePublicRead as jest.Mock).mockReturnValue({ pg: mockPg });
     (getViewer as jest.Mock).mockResolvedValue(null);
-    (authorizeAuthenticated as jest.Mock).mockResolvedValue({ user, pg: mockPg });
+    (authorizeAuthenticated as jest.Mock).mockResolvedValue({ user, pg: mockPg, isSiteAdmin: false });
     (authorizeLeagueCreation as jest.Mock).mockResolvedValue({ user, pg: mockPg });
     (authorizeLeagueOwner as jest.Mock).mockResolvedValue({ user, pg: mockPg });
     (withTransaction as jest.Mock).mockImplementation(
@@ -111,7 +116,7 @@ describe('League Service', () => {
         id: leagueId, name: 'League', city: 'Ames', event_count: 2, status: 'idle', live_events: [],
         season: { first_event_date: '2026-10-01', latest_event_date: '2026-10-08', night_count: 2, nights: ['done', 'done'] },
       }]);
-      expect(leagueRepo.getAllLeagues).toHaveBeenCalledWith(mockPg, null);
+      expect(leagueRepo.getAllLeagues).toHaveBeenCalledWith(mockPg, null, false);
     });
 
     it('puts live leagues first with the live night\'s bracket progress, main event first', async () => {
@@ -151,7 +156,7 @@ describe('League Service', () => {
       });
 
       await getPublicLeagueWithEvents(leagueId);
-      expect(leagueRepo.getLeagueWithEvents).toHaveBeenCalledWith(mockPg, leagueId, user.id);
+      expect(leagueRepo.getLeagueWithEvents).toHaveBeenCalledWith(mockPg, leagueId, user.id, false);
     });
 
     it('adds match progress only to events in bracket play', async () => {
@@ -205,11 +210,8 @@ describe('League Service', () => {
     });
 
     it('builds each league\'s season and current night from its events', async () => {
-      (leagueRepo.getLeagueAdminsForUser as jest.Mock).mockResolvedValue([
-        { league_id: leagueId, role: 'owner' },
-      ]);
-      (leagueRepo.getLeaguesByIds as jest.Mock).mockResolvedValue([
-        createMockLeague({ id: leagueId }),
+      (leagueRepo.listManagedLeagues as jest.Mock).mockResolvedValue([
+        { ...createMockLeague({ id: leagueId }), role: 'owner' },
       ]);
       (eventRepo.getEventsByLeagueIds as jest.Mock).mockResolvedValue([
         adminEvent('next2', leagueId, '2026-12-10', 'created'),
@@ -231,22 +233,17 @@ describe('League Service', () => {
           },
         }),
       ]);
-      expect(leagueRepo.getLeagueAdminsForUser).toHaveBeenCalledWith(mockPg, user.id);
+      expect(leagueRepo.listManagedLeagues).toHaveBeenCalledWith(mockPg, user.id, false);
       expect(eventRepo.getEventsByLeagueIds).toHaveBeenCalledWith(mockPg, [leagueId]);
     });
 
     it('loads progress and lent lanes only for the current night, and sorts live leagues first', async () => {
       const other = '00000000-0000-4000-8000-000000000004';
       const empty = '00000000-0000-4000-8000-000000000005';
-      (leagueRepo.getLeagueAdminsForUser as jest.Mock).mockResolvedValue([
-        { league_id: leagueId, role: 'owner' },
-        { league_id: other, role: 'admin' },
-        { league_id: empty, role: 'owner' },
-      ]);
-      (leagueRepo.getLeaguesByIds as jest.Mock).mockResolvedValue([
-        createMockLeague({ id: empty, name: 'Empty' }),
-        createMockLeague({ id: leagueId, name: 'Finished' }),
-        createMockLeague({ id: other, name: 'Live' }),
+      (leagueRepo.listManagedLeagues as jest.Mock).mockResolvedValue([
+        { ...createMockLeague({ id: empty, name: 'Empty' }), role: 'owner' },
+        { ...createMockLeague({ id: leagueId, name: 'Finished' }), role: 'owner' },
+        { ...createMockLeague({ id: other, name: 'Live' }), role: 'admin' },
       ]);
       (eventRepo.getEventsByLeagueIds as jest.Mock).mockResolvedValue([
         adminEvent('live-sc', other, '2026-11-24', 'bracket', { parent_event_id: 'live-main', link_type: 'second_chance' }),
@@ -273,7 +270,7 @@ describe('League Service', () => {
     });
 
     it('returns early when the user administers no leagues', async () => {
-      (leagueRepo.getLeagueAdminsForUser as jest.Mock).mockResolvedValue([]);
+      (leagueRepo.listManagedLeagues as jest.Mock).mockResolvedValue([]);
       await expect(getUserAdminLeagues()).resolves.toEqual([]);
       expect(eventRepo.getEventsByLeagueIds).not.toHaveBeenCalled();
     });
@@ -281,7 +278,7 @@ describe('League Service', () => {
     it('rejects anonymous users before querying', async () => {
       (authorizeAuthenticated as jest.Mock).mockRejectedValue(new UnauthorizedError());
       await expect(getUserAdminLeagues()).rejects.toThrow(UnauthorizedError);
-      expect(leagueRepo.getLeagueAdminsForUser).not.toHaveBeenCalled();
+      expect(leagueRepo.listManagedLeagues).not.toHaveBeenCalled();
     });
   });
 
@@ -395,14 +392,42 @@ describe('League Service', () => {
       await expect(addLeagueAdmin(leagueId, 'admin@example.test')).rejects.toThrow(BadRequestError);
     });
 
+    it.each([
+      ['add', () => addLeagueAdmin(leagueId, 'admin@example.test')],
+      ['remove', () => removeLeagueAdmin(leagueId, targetUserId)],
+      ['delete', () => deleteLeague(leagueId)],
+    ])('rejects %s if a site grant disappears while waiting for the lock', async (_name, action) => {
+      (authorizeLeagueOwner as jest.Mock).mockResolvedValue({ user, pg: mockPg, isSiteAdmin: true });
+      jest.mocked(isSiteAdmin).mockResolvedValueOnce(false);
+      jest.mocked(leagueRepo.getLeagueAdminRole).mockResolvedValueOnce('admin');
+      await expect(action()).rejects.toThrow(ForbiddenError);
+      expect(lockSiteAdministration).toHaveBeenCalledWith(mockTx);
+      expect(isSiteAdmin).toHaveBeenCalledWith(mockTx, user.id);
+      expect(jest.mocked(lockSiteAdministration).mock.invocationCallOrder[0])
+        .toBeLessThan(jest.mocked(isSiteAdmin).mock.invocationCallOrder[0]);
+      expect(leagueRepo.getUserIdByEmail).not.toHaveBeenCalled();
+      expect(leagueRepo.deleteLeagueAdmin).not.toHaveBeenCalled();
+      expect(leagueRepo.deleteLeague).not.toHaveBeenCalled();
+    });
+
+    it('preserves a local owner’s access if the site grant is revoked before the write', async () => {
+      (authorizeLeagueOwner as jest.Mock).mockResolvedValue({ user, pg: mockPg, isSiteAdmin: true });
+      jest.mocked(isSiteAdmin).mockResolvedValueOnce(false);
+      jest.mocked(leagueRepo.getLeagueAdminRole).mockResolvedValueOnce('owner');
+      await deleteLeague(leagueId);
+      expect(leagueRepo.deleteLeague).toHaveBeenCalledWith(mockTx, leagueId);
+    });
+
     it('uses owner-authorized pg for deletion', async () => {
       await deleteLeague(leagueId);
-      expect(leagueRepo.deleteLeague).toHaveBeenCalledWith(mockPg, leagueId);
+      expect(leagueRepo.deleteLeague).toHaveBeenCalledWith(mockTx, leagueId);
+      expect(lockSiteAdministration).not.toHaveBeenCalled();
     });
 
     it('removes another admin with owner-authorized pg', async () => {
+      jest.mocked(leagueRepo.deleteLeagueAdmin).mockResolvedValueOnce(true);
       await removeLeagueAdmin(leagueId, targetUserId);
-      expect(leagueRepo.deleteLeagueAdmin).toHaveBeenCalledWith(mockPg, leagueId, targetUserId);
+      expect(leagueRepo.deleteLeagueAdmin).toHaveBeenCalledWith(mockTx, leagueId, targetUserId);
     });
 
     it('does not let the owner remove themselves', async () => {

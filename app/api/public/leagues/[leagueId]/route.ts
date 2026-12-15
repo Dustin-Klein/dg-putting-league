@@ -14,7 +14,7 @@ export async function GET(
     const params = await props.params;
     const { leagueId } = params;
     const league = await getPublicLeagueWithEvents(leagueId);
-    return NextResponse.json(league);
+    return NextResponse.json(league, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

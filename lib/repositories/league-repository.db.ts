@@ -17,11 +17,6 @@ export interface LeagueData {
   created_at: string;
 }
 
-export interface LeagueAdminData {
-  league_id: string;
-  role: string;
-}
-
 export interface LeagueAdminWithEmailRecord {
   user_id: string;
   role: string;
@@ -41,7 +36,8 @@ function mapLeague(row: typeof leagues.$inferSelect): LeagueData {
  * This SQL predicate must match isEventPubliclyVisible in
  * lib/services/auth/visibility.ts. League admins may also see their private events.
  */
-function eventVisibleTo(viewerUserId: string | null): SQL {
+function eventVisibleTo(viewerUserId: string | null, isSiteAdmin: boolean): SQL {
+  if (viewerUserId && isSiteAdmin) return sql`true`;
   const publiclyVisible = or(
     eq(events.status, 'bracket'),
     eq(events.status, 'completed'),
@@ -89,20 +85,18 @@ export async function getLeagueById(ex: Executor, leagueId: string): Promise<Lea
   return rows[0] ? mapLeague(rows[0]) : null;
 }
 
-export async function getLeagueAdminsForUser(
+/** Verified site access includes every league. The joined role is always the user's own. */
+export async function listManagedLeagues(
   ex: Executor,
-  userId: string
-): Promise<LeagueAdminData[]> {
-  return ex
-    .select({ league_id: league_admins.league_id, role: league_admins.role })
-    .from(league_admins)
-    .where(eq(league_admins.user_id, userId));
-}
-
-export async function getLeaguesByIds(ex: Executor, leagueIds: string[]): Promise<LeagueData[]> {
-  if (leagueIds.length === 0) return [];
-  const rows = await ex.select().from(leagues).where(inArray(leagues.id, leagueIds));
-  return rows.map(mapLeague);
+  userId: string,
+  isSiteAdmin: boolean
+): Promise<Array<LeagueData & { role: LeagueAdminRole | null }>> {
+  const rows = await ex
+    .select({ league: leagues, role: league_admins.role })
+    .from(leagues)
+    .leftJoin(league_admins, and(eq(league_admins.league_id, leagues.id), eq(league_admins.user_id, userId)))
+    .where(isSiteAdmin ? undefined : eq(league_admins.user_id, userId));
+  return rows.map(({ league, role }) => ({ ...mapLeague(league), role }));
 }
 
 export async function insertLeague(
@@ -173,10 +167,16 @@ export async function deleteLeagueAdmin(
   ex: Executor,
   leagueId: string,
   userId: string
-): Promise<void> {
-  await ex
-    .delete(league_admins)
-    .where(and(eq(league_admins.league_id, leagueId), eq(league_admins.user_id, userId)));
+): Promise<boolean> {
+  // Check the role in the DELETE itself, including for a site admin acting on another user.
+  const deleted = await ex.delete(league_admins)
+    .where(and(
+      eq(league_admins.league_id, leagueId),
+      eq(league_admins.user_id, userId),
+      eq(league_admins.role, 'admin')
+    ))
+    .returning({ id: league_admins.id });
+  return deleted.length > 0;
 }
 
 export async function deleteLeague(ex: Executor, leagueId: string): Promise<void> {
@@ -208,7 +208,8 @@ export interface LeagueWithVisibleEvents {
 /** Every league with at least one event the viewer can see, by name, with those events. */
 export async function getAllLeagues(
   ex: Executor,
-  viewerUserId: string | null
+  viewerUserId: string | null,
+  isSiteAdmin = false
 ): Promise<LeagueWithVisibleEvents[]> {
   const rows = await ex
     .select({
@@ -224,7 +225,7 @@ export async function getAllLeagues(
       double_grand_final: events.double_grand_final,
     })
     .from(leagues)
-    .innerJoin(events, and(eq(events.league_id, leagues.id), eventVisibleTo(viewerUserId)))
+    .innerJoin(events, and(eq(events.league_id, leagues.id), eventVisibleTo(viewerUserId, isSiteAdmin)))
     .orderBy(asc(leagues.name), asc(leagues.id), desc(events.event_date));
 
   const byLeague = new Map<string, LeagueWithVisibleEvents>();
@@ -239,7 +240,8 @@ export async function getAllLeagues(
 export async function getLeagueWithEvents(
   ex: Executor,
   leagueId: string,
-  viewerUserId: string | null
+  viewerUserId: string | null,
+  isSiteAdmin = false
 ): Promise<Omit<PublicLeagueDetail, 'events'> & { events: Array<Omit<PublicEvent, 'match_progress'> & { double_grand_final: boolean }> } | null> {
   const leagueRows = await ex
     .select({ id: leagues.id, name: leagues.name, city: leagues.city })
@@ -260,7 +262,7 @@ export async function getLeagueWithEvents(
       double_grand_final: events.double_grand_final,
     })
     .from(events)
-    .where(and(eq(events.league_id, leagueId), eventVisibleTo(viewerUserId)))
+    .where(and(eq(events.league_id, leagueId), eventVisibleTo(viewerUserId, isSiteAdmin)))
     .orderBy(desc(events.event_date));
 
   const eventIds = eventRows.map((event) => event.id);

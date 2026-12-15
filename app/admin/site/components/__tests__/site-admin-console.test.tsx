@@ -113,6 +113,29 @@ it('shows admins and activity, and never offers self-removal', async () => {
   expect(within(activity).getByText(PLAYER_ID)).toBeInTheDocument();
 });
 
+it('links verified admins to manage all leagues, and only after verification', async () => {
+  render(<SiteAdminConsole />);
+  expect(screen.queryByRole('link', { name: /Manage all leagues/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
+  await screen.findByRole('list', { name: 'Site admin accounts' });
+  expect(screen.getByRole('link', { name: /Manage all leagues/ })).toHaveAttribute('href', '/admin/leagues');
+  expect(screen.queryByText(/Every change is recorded/)).not.toBeInTheDocument();
+});
+
+it('explains global league access when granting and what revocation keeps', async () => {
+  await openDashboard();
+  fireEvent.change(screen.getByLabelText('Add by account ID'), { target: { value: NEW } });
+  fireEvent.click(screen.getByRole('button', { name: /Grant access/ }));
+  const grant = await screen.findByRole('dialog');
+  expect(within(grant).getByText(/manage every league and event, including adding league admins and deleting leagues/)).toBeInTheDocument();
+  fireEvent.click(within(grant).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole('button', { name: /Remove/ }));
+  const revoke = await screen.findByRole('dialog');
+  expect(within(revoke).getByText(/access to every league and event it doesn't own or admin directly\. Its own league memberships are kept\./)).toBeInTheDocument();
+});
+
 it('grants access by UUID only after choosing a reason and confirming, then refetches', async () => {
   routes['POST /api/site-admin'] = () => ({ body: { success: true } });
   await openDashboard();

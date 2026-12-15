@@ -35,7 +35,7 @@ export async function GET(
   try {
     const resolvedParams = await params;
     const event = await getEventForViewer(resolvedParams.eventId);
-    return NextResponse.json(event);
+    return NextResponse.json(event, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return handleError(error);
   }

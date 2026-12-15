@@ -73,7 +73,7 @@ describe('Player Statistics Service', () => {
 
     const profile = await getPlayerProfile(1);
 
-    expect(playerStatsRepo.getPlayerParticipations).toHaveBeenCalledWith(pg, 'p1', 'viewer-id');
+    expect(playerStatsRepo.getPlayerParticipations).toHaveBeenCalledWith(pg, 'p1', 'viewer-id', false);
     expect(profile.statistics.eventsPlayed).toBe(0);
     expect(profile.eventHistory).toEqual([]);
     expect(profile.ongoingEvents).toEqual([]);
