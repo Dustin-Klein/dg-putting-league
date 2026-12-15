@@ -6,10 +6,12 @@ import { createClient } from "@/lib/supabase/client";
 import { LogoutButton } from "./logout-button";
 import { useEffect, useState } from "react";
 import { User } from "@supabase/supabase-js";
+import { SITE_ADMIN_HREF, useSiteAdminLink } from "./use-site-admin-link";
 
 export function AuthButton() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const showSiteAdmin = useSiteAdminLink(user?.id);
 
   useEffect(() => {
     const supabase = createClient();
@@ -46,6 +48,11 @@ export function AuthButton() {
     <div className="flex items-center gap-2">
       {user ? (
         <>
+          {showSiteAdmin && (
+            <Button asChild variant="ghost" className="h-10 px-3.5">
+              <Link href={SITE_ADMIN_HREF}>Site admin</Link>
+            </Button>
+          )}
           <Button asChild variant="outline" className="h-10 px-3.5">
             <Link href="/admin/leagues">My Leagues</Link>
           </Button>
