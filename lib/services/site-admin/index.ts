@@ -1,21 +1,13 @@
 import 'server-only';
-import { withTransaction, type Tx } from '@/lib/db/tx';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import {
   appendSiteAudit, deleteSiteAdmin, findSitePlayer, insertSiteAdmin,
-  isSiteAdmin, listSiteAdmins, lockSiteAdministration, recentSiteAudit, updateSitePlayer,
+  isSiteAdmin, listSiteAdmins, recentSiteAudit, updateSitePlayer,
 } from '@/lib/repositories/site-admin-repository.db';
-import { authorizeSiteAdmin } from '@/lib/services/auth';
+import { siteRead, siteWrite } from './transaction';
 import type { SiteAdminChange, SiteAdminCorrection, SiteAdminDashboard } from '@/lib/types/site-admin';
 
-async function siteRead<T>(read: (tx: Tx, actorId: string) => Promise<T>) {
-  const { user, pg } = await authorizeSiteAdmin();
-  return withTransaction(pg, async tx => {
-    // The membership check and the returned data must see the same snapshot.
-    if (!await isSiteAdmin(tx, user.id)) throw new ForbiddenError();
-    return read(tx, user.id);
-  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
-}
+export * from './oversight';
 
 export function getSiteAdminDashboard(): Promise<SiteAdminDashboard> {
   return siteRead(async (tx, userId) => ({
@@ -23,16 +15,6 @@ export function getSiteAdminDashboard(): Promise<SiteAdminDashboard> {
     admins: await listSiteAdmins(tx),
     audit: await recentSiteAudit(tx),
   }));
-}
-
-async function siteWrite<T>(write: (tx: Tx, actorId: string) => Promise<T>) {
-  const { user, pg } = await authorizeSiteAdmin();
-  return withTransaction(pg, async tx => {
-    await lockSiteAdministration(tx);
-    // A revocation may have committed while this request waited for the lock.
-    if (!await isSiteAdmin(tx, user.id)) throw new ForbiddenError();
-    return write(tx, user.id);
-  });
 }
 
 export async function changeSiteAdmin({ action, userId, reason }: SiteAdminChange) {
@@ -55,7 +37,7 @@ export async function changeSiteAdmin({ action, userId, reason }: SiteAdminChang
     } else if (!await deleteSiteAdmin(tx, userId)) {
       throw new NotFoundError('Site administrator not found.');
     }
-    await appendSiteAudit(tx, { actorId, targetId: userId, action, reason, changedFields: [] });
+    await appendSiteAudit(tx, { actorId, targetId: userId, targetLabel: null, subjectId: null, action, reason, changedFields: [] });
     return { success: true };
   });
 }
@@ -80,7 +62,7 @@ export async function correctSitePlayer(input: SiteAdminCorrection) {
     if (!changedFields.length) throw new BadRequestError('No changes to save.');
     const updated = await updateSitePlayer(tx, player.id, input);
     await appendSiteAudit(tx, {
-      actorId, targetId: player.id, action: 'correct_player', reason: input.reason, changedFields,
+      actorId, targetId: player.id, targetLabel: null, subjectId: null, action: 'correct_player', reason: input.reason, changedFields,
     });
     return updated;
   });

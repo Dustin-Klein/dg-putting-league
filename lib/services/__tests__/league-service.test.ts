@@ -36,10 +36,16 @@ jest.mock('@/lib/repositories/lane-repository.db', () => ({
   getBorrowedLaneLabels: jest.fn(async () => new Map()),
 }));
 
+jest.mock('@/lib/repositories/frame-repository.db', () => ({
+  getUnlinkedMatchFrameIdsForLeague: jest.fn(async () => []),
+  deleteEmptyUnlinkedMatchFrames: jest.fn(),
+}));
+
 jest.mock('@/lib/repositories/league-repository.db', () => ({
   getAllLeagues: jest.fn(),
   getLeagueWithEvents: jest.fn(),
   getLeagueById: jest.fn(),
+  lockLeagueForWrite: jest.fn(),
   listManagedLeagues: jest.fn(),
   insertLeague: jest.fn(),
   insertLeagueAdmin: jest.fn(),
@@ -233,7 +239,7 @@ describe('League Service', () => {
           },
         }),
       ]);
-      expect(leagueRepo.listManagedLeagues).toHaveBeenCalledWith(mockPg, user.id, false);
+      expect(leagueRepo.listManagedLeagues).toHaveBeenCalledWith(mockPg, user.id);
       expect(eventRepo.getEventsByLeagueIds).toHaveBeenCalledWith(mockPg, [leagueId]);
     });
 
@@ -287,7 +293,7 @@ describe('League Service', () => {
       const league = createMockLeague({ id: mockUUID, name: 'New League', city: 'Madison' });
       (leagueRepo.fetchLeague as jest.Mock).mockResolvedValue(league);
 
-      await expect(createLeague({ name: 'New League', city: 'Madison' })).resolves.toEqual(league);
+      await expect(createLeague({ name: ' New League ', city: 'Madison' })).resolves.toEqual(league);
       expect(withTransaction).toHaveBeenCalledWith(mockPg, expect.any(Function));
       expect(leagueRepo.insertLeague).toHaveBeenCalledWith(
         mockTx,
@@ -304,10 +310,17 @@ describe('League Service', () => {
       expect(leagueRepo.fetchLeague).toHaveBeenCalledWith(mockTx, mockUUID);
     });
 
-    it('rejects an invalid name before opening a transaction', async () => {
-      await expect(createLeague({ name: '' })).rejects.toThrow(BadRequestError);
-      expect(withTransaction).not.toHaveBeenCalled();
-    });
+    it.each([
+      '', '  \t ', 'Night\nLeague', 'Night\rLeague', 'Night\tLeague', 'Night\u007fLeague', 'Night\u0085League',
+      'Night\u2028League', 'Night\u2029League', 'x'.repeat(256),
+    ])(
+      'rejects an invalid league name %j before opening a transaction', async name => {
+        const error = await createLeague({ name }).catch(e => e);
+        expect(error).toBeInstanceOf(BadRequestError);
+        expect(error.message).toBe('League name must be 1–255 characters without control characters.');
+        expect(withTransaction).not.toHaveBeenCalled();
+      }
+    );
 
     it('rejects anonymous users before writing', async () => {
       (authorizeLeagueCreation as jest.Mock).mockRejectedValue(new UnauthorizedError());
@@ -357,12 +370,26 @@ describe('League Service', () => {
   });
 
   describe('owner writes', () => {
+    beforeEach(() => {
+      jest.mocked(leagueRepo.getLeagueAdminRole).mockResolvedValue('owner');
+    });
+
+    it('rejects an owner demoted by a concurrent transfer while waiting for the league', async () => {
+      jest.mocked(leagueRepo.getLeagueAdminRole).mockResolvedValueOnce('admin');
+      await expect(deleteLeague(leagueId)).rejects.toThrow(ForbiddenError);
+      expect(jest.mocked(leagueRepo.lockLeagueForWrite).mock.invocationCallOrder[0])
+        .toBeLessThan(jest.mocked(leagueRepo.getLeagueAdminRole).mock.invocationCallOrder[0]);
+      expect(leagueRepo.deleteLeague).not.toHaveBeenCalled();
+    });
+
     it('adds a normalized email after checking existence inside one transaction', async () => {
       (leagueRepo.getUserIdByEmail as jest.Mock).mockResolvedValue(targetUserId);
       (leagueRepo.getLeagueAdminByUserAndLeague as jest.Mock).mockResolvedValue(null);
 
       await addLeagueAdmin(leagueId, '  NewAdmin@Example.TEST ');
       expect(leagueRepo.getUserIdByEmail).toHaveBeenCalledWith(mockTx, 'newadmin@example.test');
+      expect(jest.mocked(leagueRepo.getUserIdByEmail).mock.invocationCallOrder[1])
+        .toBeGreaterThan(jest.mocked(leagueRepo.insertLeagueAdmin).mock.invocationCallOrder[0]);
       expect(leagueRepo.getLeagueAdminByUserAndLeague).toHaveBeenCalledWith(
         mockTx,
         leagueId,

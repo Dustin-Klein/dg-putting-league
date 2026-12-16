@@ -5,7 +5,8 @@ import { handleError, BadRequestError } from '@/lib/errors';
 import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
 
 const createLeagueSchema = z.object({
-  name: z.string().min(1).max(255),
+  // createLeague validates the name so the caller gets its specific message.
+  name: z.string(),
   city: z.string().max(100).optional(),
 });
 

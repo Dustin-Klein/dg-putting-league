@@ -39,7 +39,11 @@ export function EventsContent({
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 pt-7 pb-14 md:px-6">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Link href="/admin/leagues" className="inline-flex min-h-8 items-center gap-1 hover:text-foreground">
+        <Link
+          href={isSiteAdmin ? '/admin/site/leagues' : '/admin/leagues'}
+          prefetch={isSiteAdmin ? false : undefined}
+          className="inline-flex min-h-8 items-center gap-1 hover:text-foreground"
+        >
           <ChevronLeft className="size-4" aria-hidden="true" />
           {isSiteAdmin ? 'All leagues' : 'My Leagues'}
         </Link>

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import postgres from 'postgres';
-import { players } from '@/lib/db/schema';
+import { players, site_admin_audit } from '@/lib/db/schema';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { insertSiteAdmin, isSiteAdmin, recentSiteAudit } from '@/lib/repositories/site-admin-repository.db';
 import { authorizeSiteAdmin } from '@/lib/services/auth';
@@ -17,9 +18,11 @@ const admin = postgres(
 );
 const actor = randomUUID();
 const target = randomUUID();
+const actorEmail = actor + '@example.test';
+const targetEmail = target + '@example.test';
 
 beforeAll(async () => {
-  await admin`insert into auth.users (id) values (${actor}), (${target})`;
+  await admin`insert into auth.users (id, email) values (${actor}, ${actorEmail}), (${target}, ${targetEmail})`;
 });
 afterAll(async () => {
   try {
@@ -50,11 +53,44 @@ it('grants only existing accounts, guards self and duplicate changes, and audits
     await changeSiteAdmin({ action: 'revoke', userId: target, reason: 'offboarding' });
     expect(await isSiteAdmin(tx, target)).toBe(false);
     const { audit } = await getSiteAdminDashboard();
+    const accounts = { actorEmail, targetId: target, subjectId: null, subjectEmail: targetEmail };
     expect(audit.filter(row => row.actorId === actor)).toEqual([
-      expect.objectContaining({ action: 'revoke', targetId: target, reason: 'offboarding', changedFields: [] }),
-      expect.objectContaining({ action: 'grant', targetId: target, reason: 'onboarding', changedFields: [] }),
+      expect.objectContaining({ ...accounts, action: 'revoke', reason: 'offboarding', changedFields: [] }),
+      expect.objectContaining({ ...accounts, action: 'grant', reason: 'onboarding', changedFields: [] }),
     ]);
   });
+});
+
+it('resolves current actor and account-target emails without losing history for missing accounts', async () => {
+  const account = randomUUID();
+  const email = account + '@example.test';
+  const updated = 'changed-' + email;
+  await admin`insert into auth.users (id, email) values (${account}, ${email})`;
+  try {
+    await withRollback(db, async tx => {
+      await tx.execute(sql`
+        insert into ${site_admin_audit} (actor_id, target_id, action, reason) values
+          (null, ${account}, 'bootstrap', 'onboarding'),
+          (${account}, ${target}, 'grant', 'coverage'),
+          (${actor}, ${account}, 'revoke', 'offboarding')
+      `);
+      async function check(current: string | null) {
+        const rows = (await recentSiteAudit(tx)).filter(row => row.actorId === account || row.targetId === account);
+        expect(rows).toMatchObject([
+          { action: 'revoke', actorEmail, subjectId: null, subjectEmail: current },
+          { action: 'grant', actorEmail: current, subjectId: null, subjectEmail: targetEmail },
+          { action: 'bootstrap', actorId: null, actorEmail: null, subjectId: null, subjectEmail: current },
+        ]);
+      }
+      await check(email);
+      await admin`update auth.users set email = ${updated} where id = ${account}`;
+      await check(updated);
+      await admin`delete from auth.users where id = ${account}`;
+      await check(null);
+    });
+  } finally {
+    await admin`delete from auth.users where id = ${account}`;
+  }
 });
 
 it('locks the exact player, rejects stale edits and rolls back if the audit insert fails', async () => {
@@ -74,7 +110,8 @@ it('locks the exact player, rejects stale edits and rolls back if the audit inse
     expect(await correctSitePlayer(correction)).toEqual({ ...row, full_name: 'After', nickname: 'Ace' });
     await expect(correctSitePlayer(correction)).rejects.toThrow(ConflictError);
     expect((await recentSiteAudit(tx)).filter(entry => entry.targetId === row.id)).toEqual([{
-      id: expect.any(String), createdAt: expect.any(String), actorId: actor, targetId: row.id,
+      id: expect.any(String), createdAt: expect.any(String), actorId: actor, actorEmail, targetId: row.id,
+      targetLabel: null, subjectId: null, subjectEmail: null,
       action: 'correct_player', reason: 'player_request', changedFields: ['full_name', 'nickname'],
     }]);
   });

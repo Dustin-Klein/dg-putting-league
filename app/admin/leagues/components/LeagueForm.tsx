@@ -15,9 +15,10 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { LEAGUE_NAME_ERROR, isValidLeagueName } from '@/lib/types/league';
 
 export const formSchema = z.object({
-  name: z.string().min(3, 'Name must be at least 3 characters'),
+  name: z.string().min(3, 'Name must be at least 3 characters').refine(isValidLeagueName, LEAGUE_NAME_ERROR),
   city: z.string().min(2, 'City is required'),
   description: z.string().optional(),
 });

@@ -1,11 +1,12 @@
 import 'server-only';
 import { asc, desc, eq, sql } from 'drizzle-orm';
+import { user_emails } from '@/lib/db/auth-schema';
 import { players, site_admin_audit, site_admins } from '@/lib/db/schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
 import type { Executor, Tx } from '@/lib/db/tx';
 import type { SiteAdminAuditEntry, SiteAdminPlayer } from '@/lib/types/site-admin';
 
-/** Isolated from event/league locks. All site writes, including recovery, take this first. */
+/** All site writes, including recovery, take this before league and event locks. */
 export async function lockSiteAdministration(tx: Tx) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('site-admin', 0))`);
 }
@@ -36,28 +37,41 @@ export async function deleteSiteAdmin(ex: Executor, userId: string) {
 
 export async function appendSiteAudit(
   ex: Executor,
-  entry: Omit<SiteAdminAuditEntry, 'id' | 'createdAt' | 'actorId' | 'action'> & {
+  entry: Omit<SiteAdminAuditEntry, 'id' | 'createdAt' | 'actorId' | 'action' | 'actorEmail' | 'subjectEmail'> & {
     actorId: string;
     action: Exclude<SiteAdminAuditEntry['action'], 'bootstrap'>;
   }
 ) {
   await ex.execute(sql`
-    insert into ${site_admin_audit} (actor_id, target_id, action, reason, changed_fields)
-    values (${entry.actorId}, ${entry.targetId}, ${entry.action}, ${entry.reason},
+    insert into ${site_admin_audit} (actor_id, target_id, target_label, subject_id, action, reason, changed_fields)
+    values (${entry.actorId}, ${entry.targetId}, ${entry.targetLabel}, ${entry.subjectId}, ${entry.action}, ${entry.reason},
       ${sql.param(entry.changedFields, site_admin_audit.changed_fields)})
   `);
 }
 
 export async function recentSiteAudit(ex: Executor): Promise<SiteAdminAuditEntry[]> {
+  const actor = ex.select().from(user_emails).as('audit_actor');
+  const subject = ex.select().from(user_emails).as('audit_subject');
+  const subjectAccountId = sql`case
+    when ${site_admin_audit.action} in ('bootstrap', 'grant', 'revoke') then ${site_admin_audit.target_id}
+    else ${site_admin_audit.subject_id}
+  end`;
   const rows = await ex.select({
     id: site_admin_audit.id,
     createdAt: site_admin_audit.created_at,
     actorId: site_admin_audit.actor_id,
+    actorEmail: actor.email,
     targetId: site_admin_audit.target_id,
+    targetLabel: site_admin_audit.target_label,
+    subjectId: site_admin_audit.subject_id,
+    subjectEmail: subject.email,
     action: site_admin_audit.action,
     reason: site_admin_audit.reason,
     changedFields: site_admin_audit.changed_fields,
-  }).from(site_admin_audit).orderBy(desc(site_admin_audit.id)).limit(50);
+  }).from(site_admin_audit)
+    .leftJoin(actor, eq(actor.id, site_admin_audit.actor_id))
+    .leftJoin(subject, eq(subject.id, subjectAccountId))
+    .orderBy(desc(site_admin_audit.id)).limit(50);
   // site_admin_audit_valid enforces the action, reason and field allowlists.
   return rows.map(row => ({
     ...row, id: String(row.id), createdAt: toIsoTimestamp(row.createdAt),

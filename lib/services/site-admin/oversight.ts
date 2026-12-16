@@ -1,0 +1,206 @@
+import 'server-only';
+import { lockEvent, lockEvents, lockLeagueHandicap, type Tx } from '@/lib/db/tx';
+import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
+import { getBracketProgressRows } from '@/lib/repositories/bracket-repository.db';
+import * as eventRepo from '@/lib/repositories/event-repository.db';
+import * as leagueRepo from '@/lib/repositories/league-repository.db';
+import { appendSiteAudit } from '@/lib/repositories/site-admin-repository.db';
+import * as oversight from '@/lib/repositories/site-oversight-repository.db';
+import { deleteEventTx } from '@/lib/services/event';
+import { deleteLeagueTx, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
+import type {
+  SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
+  SiteLeagueDelete, SiteLeagueUpdate, SiteOwnerTransfer,
+} from '@/lib/types/site-admin';
+import { matchProgress } from '@/lib/utils/event-progress';
+import { siteRead, siteWrite } from './transaction';
+
+export function getSiteLeagues() {
+  return siteRead(async tx => ({ leagues: await oversight.listSiteLeagues(tx) }));
+}
+
+async function updatedLeague(tx: Tx, leagueId: string) {
+  const [row] = await oversight.listSiteLeagues(tx, leagueId);
+  if (!row) throw new NotFoundError('League not found.');
+  return row;
+}
+
+function confirmLeague(name: string, confirmName: string) {
+  if (name !== confirmName || !confirmName.trim()) throw new BadRequestError('League name does not match.');
+}
+
+function violatesConstraint(error: unknown, code: string, constraint: string) {
+  const cause = ((error as Error)?.cause ?? error) as { code?: string; constraint_name?: string };
+  return cause?.code === code && cause.constraint_name === constraint;
+}
+
+export function updateSiteLeague(leagueId: string, input: SiteLeagueUpdate) {
+  return siteWrite(async (tx, actorId) => {
+    const current = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    const fields = ['name', 'city'] as const;
+    if (fields.some(field => current[field] !== input.expected[field])) {
+      throw new ConflictError('League details changed. Reload the league before saving.');
+    }
+    const patch = {
+      name: input.name === undefined ? undefined : parseLeagueName(input.name),
+      city: input.city,
+    };
+    const changedFields = fields.filter(field => patch[field] !== undefined && current[field] !== patch[field]);
+    if (!changedFields.length) throw new BadRequestError('No changes to save.');
+    try {
+      await oversight.updateSiteLeague(tx, leagueId, patch);
+    } catch (error) {
+      if (violatesConstraint(error, '23505', 'leagues_name_city_key')) {
+        throw new ConflictError('A league with this name and city already exists.');
+      }
+      throw error;
+    }
+    await appendSiteAudit(tx, {
+      actorId, targetId: leagueId, targetLabel: current.name, subjectId: null,
+      action: 'update_league', reason: input.reason, changedFields,
+    });
+    return updatedLeague(tx, leagueId);
+  });
+}
+
+function assignLeagueRole(
+  leagueId: string,
+  input: (SiteAdminAdd & { role: 'admin' }) | (SiteOwnerTransfer & { role: 'owner' })
+) {
+  return siteWrite(async (tx, actorId) => {
+    const league = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    const transfer = input.role === 'owner';
+    if (transfer) confirmLeague(league.name, input.confirmName);
+    const subjectId = await leagueRepo.getUserIdByEmail(tx, input.email);
+    if (!subjectId) throw new NotFoundError('No eligible account found with that email.');
+    if (subjectId === actorId) throw new BadRequestError('You cannot assign yourself a league role.');
+
+    const role = await leagueRepo.getLeagueAdminRole(tx, leagueId, subjectId);
+    if (role === 'owner') throw new ConflictError('This account already owns the league.');
+    if (role && !transfer) throw new ConflictError('This account already administers the league.');
+    try {
+      if (transfer) await oversight.setLeagueOwner(tx, leagueId, subjectId);
+      else await leagueRepo.insertLeagueAdmin(tx, leagueId, subjectId, 'admin');
+    } catch (error) {
+      if (violatesConstraint(error, '23503', 'league_admins_user_id_fkey')) {
+        throw new NotFoundError('Account no longer exists.');
+      }
+      throw error;
+    }
+    await verifyLeagueAccountTx(tx, subjectId, input.email);
+    await appendSiteAudit(tx, {
+      actorId, targetId: leagueId, targetLabel: league.name, subjectId, reason: input.reason,
+      action: transfer ? 'transfer_league_owner' : 'add_league_admin',
+      changedFields: transfer ? ['owner'] : ['admins'],
+    });
+    return updatedLeague(tx, leagueId);
+  });
+}
+
+export function transferSiteLeagueOwner(leagueId: string, input: SiteOwnerTransfer) {
+  return assignLeagueRole(leagueId, { ...input, role: 'owner' });
+}
+
+export function addSiteLeagueAdmin(leagueId: string, input: SiteAdminAdd) {
+  return assignLeagueRole(leagueId, { ...input, role: 'admin' });
+}
+
+export function removeSiteLeagueAdmin(leagueId: string, userId: string, reason: SiteAdminReason) {
+  return siteWrite(async (tx, actorId) => {
+    const subjectId = userId.toLowerCase();
+    if (subjectId === actorId) throw new BadRequestError('You cannot remove yourself.');
+    const league = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    if (await leagueRepo.getLeagueAdminRole(tx, leagueId, subjectId) === 'owner') {
+      throw new BadRequestError('Transfer ownership before removing the owner.');
+    }
+    if (!await leagueRepo.deleteLeagueAdmin(tx, leagueId, subjectId)) {
+      throw new NotFoundError('League administrator not found.');
+    }
+    await appendSiteAudit(tx, {
+      actorId, targetId: leagueId, targetLabel: league.name, subjectId, action: 'remove_league_admin', reason, changedFields: ['admins'],
+    });
+    return updatedLeague(tx, leagueId);
+  });
+}
+
+export function deleteSiteLeague(leagueId: string, { confirmName, reason }: SiteLeagueDelete) {
+  return siteWrite(async (tx, actorId) => {
+    const ids = await eventRepo.listLeagueEventIds(tx, leagueId);
+    await lockEvents(tx, ids);
+    const league = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    confirmLeague(league.name, confirmName);
+    const events = await eventRepo.lockEventRows(tx, ids);
+    if (events.some(event => event.league_id !== leagueId)) throw new ConflictError('League events changed.');
+    await eventRepo.lockEventMatchesAndLanes(tx, ids);
+    await lockLeagueHandicap(tx, leagueId);
+    // Event creation takes the handicap lock before its FK check. Only now block
+    // new references and reject a cascade onto an event whose lock we missed.
+    await leagueRepo.lockLeagueForWrite(tx, leagueId, 'update');
+    const locked = new Set(ids);
+    if ((await eventRepo.listLeagueEventIds(tx, leagueId)).some(id => !locked.has(id))) {
+      throw new ConflictError('League events changed. Reload the league before deleting.');
+    }
+    await deleteLeagueTx(tx, leagueId);
+    await appendSiteAudit(tx, {
+      actorId, targetId: leagueId, targetLabel: league.name, subjectId: null, action: 'delete_league', reason, changedFields: [],
+    });
+    return { deleted: true };
+  });
+}
+
+async function eventRows(tx: Tx, filters: SiteEventFilters, eventId?: string): Promise<SiteEventRow[]> {
+  const rows = await oversight.listSiteEvents(tx, filters, eventId);
+  const progress = await getBracketProgressRows(tx, rows.map(row => row.id));
+  return rows.map(({ doubleGrandFinal, ...event }) => {
+    const bracket = progress.get(event.id);
+    const counts = bracket ? matchProgress(bracket, doubleGrandFinal) : null;
+    return { ...event, matchCount: counts?.total ?? 0, completedMatchCount: counts?.played ?? 0 };
+  });
+}
+
+export function getSiteEvents(filters: SiteEventFilters = {}) {
+  return siteRead(async tx => ({ events: await eventRows(tx, filters) }));
+}
+
+async function eventLabel(tx: Tx, event: Pick<eventRepo.EventData, 'league_id' | 'event_date' | 'link_type'>) {
+  const league = await leagueRepo.getLeagueById(tx, event.league_id);
+  if (!league) throw new NotFoundError('League not found.');
+  const label = `${league.name} · ${event.event_date}`;
+  return event.link_type ? `${label} · ${event.link_type.replaceAll('_', ' ')}` : label;
+}
+
+export function updateSiteEvent(eventId: string, input: SiteEventUpdate) {
+  return siteWrite(async (tx, actorId) => {
+    await lockEvent(tx, eventId);
+    const [current] = await eventRepo.lockEventRows(tx, [eventId]);
+    if (!current) throw new NotFoundError('Event not found.');
+    if (current.status !== 'created' && current.status !== 'pre-bracket') {
+      throw new ConflictError('Only events before bracket play can be edited.');
+    }
+    const fields = ['event_date', 'location'] as const;
+    if (fields.some(field => current[field] !== input.expected[field])) {
+      throw new ConflictError('Event details changed. Reload the event before saving.');
+    }
+    const changedFields = fields.filter(field => input[field] !== undefined && current[field] !== input[field]);
+    if (!changedFields.length) throw new BadRequestError('No changes to save.');
+    await eventRepo.updateEvent(tx, eventId, { event_date: input.event_date, location: input.location });
+    await appendSiteAudit(tx, {
+      actorId, targetId: eventId, targetLabel: await eventLabel(tx, current), subjectId: null,
+      action: 'update_event', reason: input.reason, changedFields,
+    });
+    const [row] = await eventRows(tx, {}, eventId);
+    if (!row) throw new NotFoundError('Event not found.');
+    return row;
+  });
+}
+
+export function deleteSiteEvent(eventId: string, { confirmDate, reason }: SiteEventDelete) {
+  return siteWrite(async (tx, actorId) => {
+    const event = await deleteEventTx(tx, eventId, { confirmDate });
+    await appendSiteAudit(tx, {
+      actorId, targetId: eventId, targetLabel: await eventLabel(tx, event), subjectId: null,
+      action: 'delete_event', reason, changedFields: [],
+    });
+    return { deleted: true };
+  });
+}

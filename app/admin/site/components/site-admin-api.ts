@@ -3,6 +3,7 @@ import type {
   SiteAdminChange,
   SiteAdminCorrection,
   SiteAdminPlayer,
+  SiteAdminReason,
 } from '@/lib/types/site-admin';
 
 export class SiteAdminApiError extends Error {
@@ -101,8 +102,16 @@ export const CORRECTION_REASONS: { value: SiteAdminCorrection['reason']; label: 
   { value: 'duplicate_name', label: 'Duplicate name' },
 ];
 
+export const OVERSIGHT_REASONS: { value: SiteAdminReason; label: string }[] = [
+  { value: 'organizer_request', label: 'Organizer request' },
+  { value: 'correction', label: 'Correction' },
+  { value: 'cleanup', label: 'Cleanup' },
+  { value: 'security', label: 'Security' },
+  { value: 'coverage', label: 'Coverage' },
+];
+
 export const REASON_LABELS: Record<SiteAdminAuditEntry['reason'], string> = Object.fromEntries(
-  [...ACCESS_REASONS, ...CORRECTION_REASONS].map((r) => [r.value, r.label])
+  [...ACCESS_REASONS, ...CORRECTION_REASONS, ...OVERSIGHT_REASONS].map((r) => [r.value, r.label])
 ) as Record<SiteAdminAuditEntry['reason'], string>;
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

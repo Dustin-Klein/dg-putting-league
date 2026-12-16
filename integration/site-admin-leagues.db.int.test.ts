@@ -52,7 +52,7 @@ function signIn(tx: Tx, aal = 'aal2') {
   } });
 }
 
-it('discovers empty leagues and every phase including linked events without creating a local role', async () => {
+it('keeps non-member leagues out of My Leagues while granting direct access to every phase', async () => {
   await withRollback(db, async tx => {
     signIn(tx);
     await insertSiteAdmin(tx, actor.id);
@@ -69,11 +69,8 @@ it('discovers empty leagues and every phase including linked events without crea
     }
     await tx.update(events).set({ parent_event_id: ids[2], link_type: 'second_chance' })
       .where(eq(events.id, ids[1]));
-    const leagues = await getUserAdminLeagues();
-    expect(leagues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: leagueId, role: null, isSiteAdmin: true, eventCount: 4 }),
-      expect.objectContaining({ id: empty.leagueId, role: null, isSiteAdmin: true, eventCount: 0 }),
-    ]));
+    expect(await getUserAdminLeagues()).toEqual([]);
+    await expect(canManageLeague(empty.leagueId)).resolves.toBe(true);
     expect((await getEventsByLeagueId(leagueId)).map(row => row.id).sort()).toEqual([...ids].sort());
     expect((await getPublicLeagueWithEvents(leagueId)).event_count).toBe(4);
     await expect(deleteEvent(ids[2])).rejects.toThrow(ConflictError);
@@ -153,9 +150,11 @@ it('falls back to actual owner and admin roles without TOTP or after site revoca
     await insertLeagueAdmin(tx, owned.leagueId, actor.id, 'owner');
     await insertLeagueAdmin(tx, local.leagueId, actor.id, 'admin');
     signIn(tx);
-    expect(await getUserAdminLeagues()).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: owned.leagueId, role: 'owner', isSiteAdmin: true }),
-      expect.objectContaining({ id: local.leagueId, role: 'admin', isSiteAdmin: true }),
+    const leagues = await getUserAdminLeagues();
+    expect(leagues).toHaveLength(2);
+    expect(leagues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: owned.leagueId, role: 'owner' }),
+      expect.objectContaining({ id: local.leagueId, role: 'admin' }),
     ]));
     for (const aal of ['aal1', 'aal2']) {
       if (aal === 'aal2') await deleteSiteAdmin(tx, actor.id);

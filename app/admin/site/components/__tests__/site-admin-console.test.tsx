@@ -53,6 +53,10 @@ const dashboard: SiteAdminDashboard = {
       action: 'correct_player',
       reason: 'typo',
       changedFields: ['full_name', 'nickname'],
+      subjectId: null,
+      targetLabel: null,
+      subjectEmail: null,
+      actorEmail: null,
     },
   ],
 };
@@ -85,7 +89,7 @@ beforeEach(() => {
 });
 
 async function openDashboard() {
-  render(<SiteAdminConsole />);
+  render(<SiteAdminConsole view="access" />);
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
   return screen.findByRole('list', { name: 'Site admin accounts' });
 }
@@ -95,31 +99,48 @@ function calls(key: string) {
 }
 
 it('loads no data before MFA verification', () => {
-  render(<SiteAdminConsole />);
+  render(<SiteAdminConsole view="access" />);
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.queryByText('Site admins')).not.toBeInTheDocument();
 });
 
-it('shows admins and activity, and never offers self-removal', async () => {
+it('shows admins on Access & players, and never offers self-removal', async () => {
   const list = await openDashboard();
   const items = within(list).getAllByRole('listitem');
   expect(within(items[0]).getByText('You')).toBeInTheDocument();
   expect(within(items[0]).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
   expect(within(items[1]).getByRole('button', { name: /Remove/ })).toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: 'Site admin changes' })).not.toBeInTheDocument();
+});
 
-  const activity = screen.getByRole('list', { name: 'Site admin changes' });
+it('shows recent activity and shortcuts on the overview', async () => {
+  render(<SiteAdminConsole view="overview" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
+  const activity = await screen.findByRole('list', { name: 'Site admin changes' });
   expect(within(activity).getByText('Player corrected')).toBeInTheDocument();
   expect(within(activity).getByText(/Full name, Nickname/)).toBeInTheDocument();
   expect(within(activity).getByText(PLAYER_ID)).toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: 'Site admin accounts' })).not.toBeInTheDocument();
+  const shortcuts = screen.getByRole('list', { name: 'Site admin areas' });
+  expect(within(shortcuts).getByRole('link', { name: /Leagues/ })).toHaveAttribute('href', '/admin/site/leagues');
+  expect(within(shortcuts).getByRole('link', { name: /Events/ })).toHaveAttribute('href', '/admin/site/events');
 });
 
-it('links verified admins to manage all leagues, and only after verification', async () => {
-  render(<SiteAdminConsole />);
-  expect(screen.queryByRole('link', { name: /Manage all leagues/ })).not.toBeInTheDocument();
+it('shows the site admin navigation only after verification, replacing the all-leagues link', async () => {
+  render(<SiteAdminConsole view="access" />);
+  expect(screen.queryByRole('navigation', { name: 'Site admin' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
   await screen.findByRole('list', { name: 'Site admin accounts' });
-  expect(screen.getByRole('link', { name: /Manage all leagues/ })).toHaveAttribute('href', '/admin/leagues');
-  expect(screen.queryByText(/Every change is recorded/)).not.toBeInTheDocument();
+  const nav = screen.getByRole('navigation', { name: 'Site admin' });
+  const links = within(nav).getAllByRole('link');
+  expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['Overview', '/admin/site'],
+    ['Leagues', '/admin/site/leagues'],
+    ['Events', '/admin/site/events'],
+    ['Access & players', '/admin/site?view=access'],
+  ]);
+  expect(within(nav).getByRole('link', { name: 'Access & players' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('link', { name: /Manage all leagues/ })).not.toBeInTheDocument();
 });
 
 it('explains global league access when granting and what revocation keeps', async () => {
@@ -179,7 +200,7 @@ it('closes the dashboard when the role is lost', async () => {
 it('returns to a required code, without reloading, when the server rejects a stale AAL2 session', async () => {
   routes['GET /api/site-admin'] = () => ({ status: 403, body: { error: 'Forbidden' } });
   routes['GET /api/site-admin/access'] = () => ({ body: { isSiteAdmin: true, aal2: false } });
-  render(<SiteAdminConsole />);
+  render(<SiteAdminConsole view="access" />);
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
 
   expect(await screen.findByRole('button', { name: 'Mock code required' })).toBeInTheDocument();
@@ -188,13 +209,11 @@ it('returns to a required code, without reloading, when the server rejects a sta
   expect(calls('GET /api/site-admin/access')).toHaveLength(1);
 });
 
-it('lists site admins before recent activity so they stay reachable on mobile', async () => {
+it('lists player correction before site admins so both stay reachable on mobile', async () => {
   await openDashboard();
   const admins = screen.getByRole('heading', { name: 'Site admins' });
-  const activity = screen.getByRole('heading', { name: 'Recent activity' });
   const player = screen.getByLabelText('Find a player');
   expect(player.compareDocumentPosition(admins) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(admins.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('goes to sign-in through the router when the session ends', async () => {
@@ -214,7 +233,7 @@ function holdDashboard() {
 
 it('drops a delayed dashboard when another account signed in before its auth event arrives', async () => {
   const release = holdDashboard();
-  render(<SiteAdminConsole />);
+  render(<SiteAdminConsole view="access" />);
   act(() => mockAuthListener?.('INITIAL_SESSION', mockSession(ME, 'session-1')));
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
   await waitFor(() => expect(calls('GET /api/site-admin')).toHaveLength(1));
@@ -229,7 +248,7 @@ it('drops a delayed dashboard when another account signed in before its auth eve
 
 it('discards a pending dashboard when a fresh sign-in replaces the session', async () => {
   const release = holdDashboard();
-  render(<SiteAdminConsole />);
+  render(<SiteAdminConsole view="access" />);
   act(() => mockAuthListener?.('INITIAL_SESSION', mockSession(ME, 'session-1')));
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
   await waitFor(() => expect(calls('GET /api/site-admin')).toHaveLength(1));
@@ -243,7 +262,7 @@ it('discards a pending dashboard when a fresh sign-in replaces the session', asy
 });
 
 it('keeps the dashboard on token refresh and MFA verification of the same session', async () => {
-  render(<SiteAdminConsole />);
+  render(<SiteAdminConsole view="access" />);
   act(() => mockAuthListener?.('INITIAL_SESSION', mockSession(ME, 'session-1')));
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
   await screen.findByRole('list', { name: 'Site admin accounts' });

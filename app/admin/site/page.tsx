@@ -10,14 +10,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function SiteAdminPage() {
+export default async function SiteAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
   // The proxy already redirects signed-out visitors; signed-in non-members get a 404.
   const access = await getSiteAdminAccess();
   if (!access.isSiteAdmin) notFound();
+  const view = (await searchParams).view === 'access' ? 'access' : 'overview';
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 pt-10 pb-14 md:px-6">
-      <SiteAdminConsole />
+      <SiteAdminConsole view={view} />
     </div>
   );
 }
