@@ -1,0 +1,88 @@
+import 'server-only';
+import { and, asc, count, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { user_emails } from '@/lib/db/auth-schema';
+import { toIsoTimestamp } from '@/lib/db/mappers';
+import { event_players, events, league_admins, leagues } from '@/lib/db/schema';
+import type { Executor } from '@/lib/db/tx';
+import type { SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow } from '@/lib/types/site-admin';
+
+/** Keep event aggregates independent of the number of admins. Both reads share a transaction. */
+export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<SiteLeagueRow[]> {
+  const rows = await ex.select({
+    id: leagues.id,
+    name: leagues.name,
+    city: leagues.city,
+    createdAt: leagues.created_at,
+    eventCount: count(events.id),
+    activeEventCount: sql<number>`count(*) filter (where ${events.status} <> 'completed')`.mapWith(Number),
+    liveEventId: sql<string | null>`(array_agg(${events.id} order by ${events.event_date} desc, ${events.id})
+      filter (where ${events.status} = 'bracket'))[1]`,
+    nextEventDate: sql<string | null>`min(${events.event_date}) filter (where ${events.status} <> 'completed')`,
+    lastEventDate: sql<string | null>`max(${events.event_date})`,
+  }).from(leagues)
+    .leftJoin(events, eq(events.league_id, leagues.id))
+    .where(leagueId ? eq(leagues.id, leagueId) : undefined)
+    .groupBy(leagues.id)
+    .orderBy(asc(leagues.name), asc(leagues.id));
+
+  const members = await ex.select({
+    leagueId: league_admins.league_id,
+    userId: league_admins.user_id,
+    role: league_admins.role,
+    email: user_emails.email,
+  }).from(league_admins)
+    .leftJoin(user_emails, eq(user_emails.id, league_admins.user_id))
+    .where(leagueId ? eq(league_admins.league_id, leagueId) : undefined)
+    .orderBy(asc(league_admins.role), asc(user_emails.email), asc(league_admins.user_id));
+  const byLeague = new Map<string, SiteLeagueAdmin[]>();
+  for (const { leagueId, ...admin } of members) {
+    const admins = byLeague.get(leagueId) ?? [];
+    admins.push(admin);
+    byLeague.set(leagueId, admins);
+  }
+  return rows.map(row => {
+    const admins = byLeague.get(row.id) ?? [];
+    return {
+      ...row, createdAt: toIsoTimestamp(row.createdAt),
+      admins, owner: admins.find(member => member.role === 'owner') ?? null,
+    };
+  });
+}
+
+export async function updateSiteLeague(
+  ex: Executor, leagueId: string, patch: { name?: string; city?: string | null }
+) {
+  await ex.update(leagues).set({ ...patch, updated_at: sql`now()` }).where(eq(leagues.id, leagueId));
+}
+
+/** Caller holds the league row. Demote all former owners, including any legacy duplicates. */
+export async function setLeagueOwner(ex: Executor, leagueId: string, userId: string) {
+  await ex.update(league_admins).set({ role: 'admin' })
+    .where(and(eq(league_admins.league_id, leagueId), eq(league_admins.role, 'owner')));
+  await ex.insert(league_admins).values({ league_id: leagueId, user_id: userId, role: 'owner' })
+    .onConflictDoUpdate({ target: [league_admins.league_id, league_admins.user_id], set: { role: 'owner' } });
+}
+
+export async function listSiteEvents(ex: Executor, filters: SiteEventFilters, eventId?: string) {
+  return ex.select({
+    id: events.id,
+    leagueId: events.league_id,
+    leagueName: leagues.name,
+    eventDate: events.event_date,
+    location: events.location,
+    status: events.status,
+    linkType: events.link_type,
+    parentEventId: events.parent_event_id,
+    doubleGrandFinal: events.double_grand_final,
+    playerCount: ex.$count(event_players, eq(event_players.event_id, events.id)),
+  }).from(events)
+    .innerJoin(leagues, eq(leagues.id, events.league_id))
+    .where(and(
+      eventId ? eq(events.id, eventId) : undefined,
+      filters.status ? eq(events.status, filters.status) : undefined,
+      filters.leagueId ? eq(events.league_id, filters.leagueId) : undefined,
+      filters.from ? gte(events.event_date, filters.from) : undefined,
+      filters.to ? lte(events.event_date, filters.to) : undefined,
+    ))
+    .orderBy(desc(events.event_date), asc(events.id));
+}

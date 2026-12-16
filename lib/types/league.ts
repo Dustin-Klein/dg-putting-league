@@ -1,4 +1,14 @@
+import { z } from 'zod';
 import type { EventLinkType, EventStatus, MatchProgress } from './event';
+
+// Line and paragraph separators break a single line just like control characters.
+export const singleLineTextSchema = z.string().trim().regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u);
+export const LEAGUE_NAME_ERROR = 'League name must be 1–255 characters without control characters.';
+export const leagueNameSchema = singleLineTextSchema.min(1).max(255);
+
+export function isValidLeagueName(value: string): boolean {
+  return leagueNameSchema.safeParse(value).success;
+}
 
 export type LeagueAdminRole = 'owner' | 'admin';
 
@@ -19,9 +29,7 @@ export interface League {
  * Processed league type with role and computed counts
  */
 export interface LeagueWithRole extends Omit<League, 'events' | 'active_events' | 'last_event'> {
-  /** Actual membership only. A verified site administrator may have no local role. */
-  role: LeagueAdminRole | null;
-  isSiteAdmin?: boolean;
+  role: LeagueAdminRole;
   eventCount: number;
   activeEventCount: number;
   season: LeagueSeason;

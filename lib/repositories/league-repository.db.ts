@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { user_emails } from '@/lib/db/auth-schema';
+import { active_user_emails, user_emails } from '@/lib/db/auth-schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
 import type { Executor } from '@/lib/db/tx';
 import { event_players, events, league_admins, leagues } from '@/lib/db/schema';
@@ -85,17 +85,24 @@ export async function getLeagueById(ex: Executor, leagueId: string): Promise<Lea
   return rows[0] ? mapLeague(rows[0]) : null;
 }
 
-/** Verified site access includes every league. The joined role is always the user's own. */
+/** Serialize membership and ownership changes without blocking event FK checks. */
+export async function lockLeagueForWrite(ex: Executor, leagueId: string, lock: 'no key update' | 'update' = 'no key update') {
+  const [row] = await ex.select({ name: leagues.name, city: leagues.city }).from(leagues)
+    .where(eq(leagues.id, leagueId)).for(lock);
+  if (!row) throw new NotFoundError('League not found');
+  return row;
+}
+
+/** My Leagues is strictly the caller's own memberships, even with site access. */
 export async function listManagedLeagues(
   ex: Executor,
-  userId: string,
-  isSiteAdmin: boolean
-): Promise<Array<LeagueData & { role: LeagueAdminRole | null }>> {
+  userId: string
+): Promise<Array<LeagueData & { role: LeagueAdminRole }>> {
   const rows = await ex
     .select({ league: leagues, role: league_admins.role })
     .from(leagues)
-    .leftJoin(league_admins, and(eq(league_admins.league_id, leagues.id), eq(league_admins.user_id, userId)))
-    .where(isSiteAdmin ? undefined : eq(league_admins.user_id, userId));
+    .innerJoin(league_admins, eq(league_admins.league_id, leagues.id))
+    .where(eq(league_admins.user_id, userId));
   return rows.map(({ league, role }) => ({ ...mapLeague(league), role }));
 }
 
@@ -152,15 +159,16 @@ export async function getLeagueAdminsWithEmails(
     .where(eq(league_admins.league_id, leagueId));
 }
 
-/** Look up an auth user by a normalized email address. */
+/** Resolve exactly one active, non-anonymous account for a league role. */
 export async function getUserIdByEmail(ex: Executor, email: string): Promise<string | null> {
   const normalized = email.trim().toLowerCase();
   const rows = await ex
-    .select({ id: user_emails.id })
-    .from(user_emails)
-    .where(sql`lower(${user_emails.email}) = ${normalized}`)
-    .limit(1);
-  return rows[0]?.id ?? null;
+    .select({ id: active_user_emails.id })
+    .from(active_user_emails)
+    .where(sql`lower(${active_user_emails.email}) = ${normalized}`)
+    .limit(2);
+  // An ambiguous email must never select an arbitrary account for a local role.
+  return rows.length === 1 ? rows[0].id : null;
 }
 
 export async function deleteLeagueAdmin(

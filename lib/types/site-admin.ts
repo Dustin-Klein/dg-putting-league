@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { EventLinkType, EventStatus } from './event';
+import { singleLineTextSchema } from './league';
 
 export interface SiteAdminAccess {
   isSiteAdmin: boolean;
@@ -42,14 +44,99 @@ export const siteAdminCorrectionSchema = z.strictObject({
 });
 export type SiteAdminCorrection = z.infer<typeof siteAdminCorrectionSchema>;
 
+export interface SiteLeagueAdmin {
+  userId: string;
+  email: string | null;
+  role: 'owner' | 'admin';
+}
+
+export interface SiteLeagueRow {
+  id: string;
+  name: string;
+  city: string | null;
+  createdAt: string;
+  owner: SiteLeagueAdmin | null;
+  admins: SiteLeagueAdmin[];
+  eventCount: number;
+  activeEventCount: number;
+  liveEventId: string | null;
+  nextEventDate: string | null;
+  lastEventDate: string | null;
+}
+
+export interface SiteEventRow {
+  id: string;
+  leagueId: string;
+  leagueName: string;
+  eventDate: string;
+  location: string | null;
+  status: EventStatus;
+  linkType: EventLinkType | null;
+  parentEventId: string | null;
+  playerCount: number;
+  matchCount: number;
+  completedMatchCount: number;
+}
+
+const reason = z.enum(['organizer_request', 'correction', 'cleanup', 'security', 'coverage']);
+export type SiteAdminReason = z.infer<typeof reason>;
+
+const email = z.string().trim().toLowerCase().pipe(z.email());
+const date = z.iso.date().refine(value => !value.startsWith('0000-'));
+// Validate without normalizing the typed confirmation, including legacy padding.
+const confirmName = z.string().refine(value => value.trim().length > 0);
+export const siteLeagueUpdateSchema = z.strictObject({
+  // parseLeagueName validates the name so the caller gets its specific message.
+  name: z.string().optional(),
+  city: singleLineTextSchema.max(100).nullable().optional(),
+  // Compare the stored values verbatim so an operator can repair a legacy name.
+  expected: z.strictObject({ name: z.string(), city: z.string().nullable() }),
+  reason,
+});
+export const siteOwnerTransferSchema = z.strictObject({ email, confirmName, reason });
+export const siteAdminAddSchema = z.strictObject({ email, reason });
+export const siteAdminRemoveSchema = z.strictObject({ reason });
+export const siteLeagueDeleteSchema = z.strictObject({ confirmName, reason });
+export const siteEventDeleteSchema = z.strictObject({ confirmDate: date, reason });
+export const siteEventUpdateSchema = z.strictObject({
+  event_date: date.optional(),
+  location: singleLineTextSchema.nullable().optional(),
+  expected: z.strictObject({ event_date: date, location: z.string().nullable() }),
+  reason,
+});
+export const siteEventFiltersSchema = z.strictObject({
+  status: z.enum(['created', 'pre-bracket', 'bracket', 'completed']).optional(),
+  leagueId: z.uuid().toLowerCase().optional(),
+  from: date.optional(),
+  to: date.optional(),
+}).refine(({ from, to }) => !from || !to || from <= to);
+
+export type SiteLeagueUpdate = z.infer<typeof siteLeagueUpdateSchema>;
+export type SiteOwnerTransfer = z.infer<typeof siteOwnerTransferSchema>;
+export type SiteAdminAdd = z.infer<typeof siteAdminAddSchema>;
+export type SiteLeagueDelete = z.infer<typeof siteLeagueDeleteSchema>;
+export type SiteEventDelete = z.infer<typeof siteEventDeleteSchema>;
+export type SiteEventUpdate = z.infer<typeof siteEventUpdateSchema>;
+export type SiteEventFilters = z.infer<typeof siteEventFiltersSchema>;
+
 export interface SiteAdminAuditEntry {
   id: string;
   createdAt: string;
   actorId: string | null;
+  /** Current account email, null for bootstrap or a missing account. */
+  actorEmail: string | null;
   targetId: string;
-  action: 'bootstrap' | SiteAdminChange['action'] | 'correct_player';
-  reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'];
-  changedFields: ('full_name' | 'nickname')[];
+  targetLabel: string | null;
+  /** Affected account for league ownership and admin changes only. */
+  subjectId: string | null;
+  /** Current email for targetId on bootstrap, grant and revoke, otherwise for subjectId.
+   * Null when there is no corresponding account or email. */
+  subjectEmail: string | null;
+  action: 'bootstrap' | SiteAdminChange['action'] | 'correct_player'
+    | 'update_league' | 'transfer_league_owner' | 'add_league_admin' | 'remove_league_admin'
+    | 'delete_league' | 'update_event' | 'delete_event';
+  reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'] | SiteAdminReason;
+  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location')[];
 }
 
 export interface SiteAdminDashboard {

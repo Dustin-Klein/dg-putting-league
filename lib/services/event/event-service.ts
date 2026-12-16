@@ -429,35 +429,52 @@ export async function createSecondChanceEvent(
  */
 export async function deleteEvent(eventId: string) {
   const { pg } = await requireEventAdmin(eventId);
-  await withTransaction(pg, async (tx) => {
-    const childIds = (await eventDb.getChildEvents(tx, eventId)).map((child) => child.id);
-    const ownParentId = (await eventDb.getEventLink(tx, eventId))?.parent_event_id ?? null;
-    // The parent too when deleting a second chance: its borrowed lanes go back first.
-    await lockEvents(tx, [eventId, ...childIds, ...(ownParentId ? [ownParentId] : [])]);
-    const children = await eventDb.getChildEvents(tx, eventId, { lock: 'update' });
-    if (children.some((child) => !childIds.includes(child.id))) {
-      throw new ConflictError('A linked event was just created for this event. Try again.');
-    }
-    if (children.some((child) => child.status !== 'created')) {
-      throw new ConflictError(
-        'This event has a linked event (such as a second-chance tournament) that has already started. Delete the linked event first.'
-      );
-    }
-    if (await handicapDb.hasEvaluationsForEvent(tx, eventId)) {
-      throw new ConflictError(
-        'This event has been counted toward player handicaps and can no longer be deleted.'
-      );
-    }
+  await withTransaction(pg, tx => deleteEventTx(tx, eventId.toLowerCase()));
+}
 
-    for (const child of children) await returnAllLanesTx(tx, eventId, child.id);
-    if (ownParentId) await returnAllLanesTx(tx, ownParentId, eventId);
+/** Shared by coordinator and site deletion after authorization. Check the date under lock. */
+export async function deleteEventTx(tx: Tx, eventId: string, confirmation?: { confirmDate: string }) {
+  const childIds = (await eventDb.getChildEvents(tx, eventId)).map(child => child.id);
+  const ownParentId = (await eventDb.getEventLink(tx, eventId))?.parent_event_id ?? null;
+  // The parent too when deleting a second chance: its borrowed lanes go back first.
+  const ids = [eventId, ...childIds, ...(ownParentId ? [ownParentId] : [])];
+  await lockEvents(tx, ids);
+  const locked = await eventDb.lockEventRows(tx, ids);
+  const event = locked.find(row => row.id === eventId);
+  if (!event) throw new NotFoundError('Event not found');
+  if (confirmation && confirmation.confirmDate !== event.event_date) {
+    throw new BadRequestError('Event date does not match.');
+  }
+  if (ownParentId !== event.parent_event_id || locked.some(row => row.league_id !== event.league_id)) {
+    throw new ConflictError('The linked events do not match this event.');
+  }
+  // Known rows are already locked. Never acquire a row lock on an unexpected
+  // child without its advisory lock.
+  const children = await eventDb.getChildEvents(tx, eventId);
+  if (children.some(child => !childIds.includes(child.id))) {
+    throw new ConflictError('A linked event was just created for this event. Try again.');
+  }
+  if (children.some((child) => child.status !== 'created')) {
+    throw new ConflictError(
+      'This event has a linked event (such as a second-chance tournament) that has already started. Delete the linked event first.'
+    );
+  }
+  if (await handicapDb.hasEvaluationsForEvent(tx, eventId)) {
+    throw new ConflictError(
+      'This event has been counted toward player handicaps and can no longer be deleted.'
+    );
+  }
 
-    for (const id of [...children.map((child) => child.id), eventId]) {
-      const unlinkedFrameIds = await frameDb.getUnlinkedMatchFrameIdsForEvent(tx, id);
-      await eventDb.deleteEvent(tx, id);
-      await frameDb.deleteEmptyUnlinkedMatchFrames(tx, unlinkedFrameIds);
-    }
-  });
+  await eventDb.lockEventMatchesAndLanes(tx, ids);
+  for (const child of children) await returnAllLanesTx(tx, eventId, child.id);
+  if (ownParentId) await returnAllLanesTx(tx, ownParentId, eventId);
+
+  for (const id of [...children.map((child) => child.id), eventId]) {
+    const unlinkedFrameIds = await frameDb.getUnlinkedMatchFrameIdsForEvent(tx, id);
+    await eventDb.deleteEvent(tx, id);
+    await frameDb.deleteEmptyUnlinkedMatchFrames(tx, unlinkedFrameIds);
+  }
+  return event;
 }
 
 /**

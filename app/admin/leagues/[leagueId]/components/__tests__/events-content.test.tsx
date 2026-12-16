@@ -29,7 +29,7 @@ it('keeps the owner view unchanged', () => {
 it('gives a site admin every management tab with an All leagues breadcrumb', () => {
   render(<EventsContent {...base} canManageAdmins isSiteAdmin initialTab="admins" />);
   expect(tabs()).toEqual(['Events', 'Handicaps', 'Admins']);
-  expect(screen.getByRole('link', { name: 'All leagues' })).toHaveAttribute('href', '/admin/leagues');
+  expect(screen.getByRole('link', { name: 'All leagues' })).toHaveAttribute('href', '/admin/site/leagues');
   expect(screen.getByText('Site admin')).toBeInTheDocument();
   expect(screen.getByText('Admin management')).toBeInTheDocument();
 });

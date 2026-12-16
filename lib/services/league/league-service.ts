@@ -1,7 +1,7 @@
 import 'server-only';
-import type { LeagueNightEvent, LeagueWithRole } from '@/lib/types/league';
+import { LEAGUE_NAME_ERROR, leagueNameSchema, type LeagueNightEvent, type LeagueWithRole } from '@/lib/types/league';
 import type { PublicLeagueDetail, PublicLeagueStatus, PublicLeagueSummary } from '@/lib/types/public';
-import { BadRequestError, ForbiddenError, NotFoundError } from '@/lib/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import {
   authorizeAuthenticated,
   authorizeLeagueCreation,
@@ -15,6 +15,7 @@ import { isUuid } from '@/lib/utils/uuid';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
 import * as bracketRepo from '@/lib/repositories/bracket-repository.db';
 import * as eventRepo from '@/lib/repositories/event-repository.db';
+import * as frameRepo from '@/lib/repositories/frame-repository.db';
 import * as laneRepo from '@/lib/repositories/lane-repository.db';
 import { matchProgress } from '@/lib/utils/event-progress';
 import { currentNight, groupEventsIntoNights, nightState, seasonSummary } from '@/lib/utils/league-nights';
@@ -118,8 +119,8 @@ const NIGHT_KIND_ORDER = ['live', 'next', 'latest'] as const;
  * first, then the soonest next night, then the latest finished one, then leagues with no events.
  */
 export async function getUserAdminLeagues(): Promise<LeagueWithRole[]> {
-  const { user, pg, isSiteAdmin } = await authorizeAuthenticated();
-  const leagues = await leagueRepo.listManagedLeagues(pg, user.id, isSiteAdmin);
+  const { user, pg } = await authorizeAuthenticated();
+  const leagues = await leagueRepo.listManagedLeagues(pg, user.id);
   if (leagues.length === 0) return [];
 
   const events = await eventRepo.getEventsByLeagueIds(pg, leagues.map(league => league.id));
@@ -165,7 +166,6 @@ export async function getUserAdminLeagues(): Promise<LeagueWithRole[]> {
     const entry = current.get(league.id);
     return {
       ...league,
-      isSiteAdmin,
       eventCount: leagueEvents.length,
       activeEventCount: leagueEvents.filter((event) => event.status !== 'completed').length,
       season: seasonSummary(leagueEvents),
@@ -192,22 +192,25 @@ type CreateLeagueInput = {
   city?: string | null;
 };
 
+export function parseLeagueName(value: string): string {
+  const parsed = leagueNameSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new BadRequestError(LEAGUE_NAME_ERROR);
+  }
+  return parsed.data;
+}
+
 /**
  * Create a new league with the current user as owner
  */
 export async function createLeague(input: CreateLeagueInput) {
   const { user, pg } = await authorizeLeagueCreation();
 
-  const { name, city } = input;
-
-  if (!name || typeof name !== 'string') {
-    throw new BadRequestError('League name is required');
-  }
-
+  const name = parseLeagueName(input.name);
   const leagueId = crypto.randomUUID();
 
   return withTransaction(pg, async (tx) => {
-    await leagueRepo.insertLeague(tx, leagueId, name, city ?? null);
+    await leagueRepo.insertLeague(tx, leagueId, name, input.city ?? null);
     await leagueRepo.insertLeagueAdmin(tx, leagueId, user.id, 'owner');
     return leagueRepo.fetchLeague(tx, leagueId);
   });
@@ -254,12 +257,12 @@ async function ownerWrite(
   write: (tx: Tx) => Promise<void>
 ): Promise<void> {
   await withTransaction(access.pg, async tx => {
-    if (access.isSiteAdmin) {
-      await lockSiteAdministration(tx);
-      if (!await hasSiteGrant(tx, access.user.id)
-          && await leagueRepo.getLeagueAdminRole(tx, leagueId, access.user.id) !== 'owner') {
-        throw new ForbiddenError();
-      }
+    if (access.isSiteAdmin) await lockSiteAdministration(tx);
+    const siteAccess = access.isSiteAdmin && await hasSiteGrant(tx, access.user.id);
+    // A transfer may have demoted the local owner since the initial authorization.
+    await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    if (!siteAccess && await leagueRepo.getLeagueAdminRole(tx, leagueId, access.user.id) !== 'owner') {
+      throw new ForbiddenError();
     }
     await write(tx);
   });
@@ -267,7 +270,22 @@ async function ownerWrite(
 
 export async function deleteLeague(leagueId: string): Promise<void> {
   const access = await authorizeLeagueOwner(leagueId);
-  await ownerWrite(access, leagueId, tx => leagueRepo.deleteLeague(tx, leagueId));
+  await ownerWrite(access, leagueId, tx => deleteLeagueTx(tx, leagueId));
+}
+
+/** Both deletion paths hold the league row. The cascade deletes results but
+ * hand-entered frames can also contain results belonging to other leagues. */
+export async function deleteLeagueTx(tx: Tx, leagueId: string): Promise<void> {
+  const frameIds = await frameRepo.getUnlinkedMatchFrameIdsForLeague(tx, leagueId);
+  await leagueRepo.deleteLeague(tx, leagueId);
+  await frameRepo.deleteEmptyUnlinkedMatchFrames(tx, frameIds);
+}
+
+/** Re-resolve after the membership write, which can wait behind a concurrent Auth change. */
+export async function verifyLeagueAccountTx(tx: Tx, userId: string, email: string) {
+  if (await leagueRepo.getUserIdByEmail(tx, email) !== userId) {
+    throw new ConflictError('The account changed or is no longer eligible. Check the email and try again.');
+  }
 }
 
 /**
@@ -298,6 +316,7 @@ export async function addLeagueAdmin(leagueId: string, email: string): Promise<v
     }
 
     await leagueRepo.insertLeagueAdmin(tx, leagueId, targetUserId, 'admin');
+    await verifyLeagueAccountTx(tx, targetUserId, normalizedEmail);
   });
 }
 

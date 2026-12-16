@@ -13,6 +13,8 @@ jest.mock('@/lib/repositories/event-repository.db', () => ({
   getQualificationFrameCounts: jest.fn(), getEventById: jest.fn(), updateEvent: jest.fn(),
   updateEventPayouts: jest.fn(), getEventBracketConfig: jest.fn(), updateEventSettings: jest.fn(),
   getChildEvents: jest.fn(async () => []), getEventLink: jest.fn(),
+  lockEventRows: jest.fn(async () => [{ id: 'event-1', parent_event_id: null }]),
+  lockEventMatchesAndLanes: jest.fn(),
 }));
 jest.mock('@/lib/repositories/frame-repository.db', () => ({
   getUnlinkedMatchFrameIdsForEvent: jest.fn(async () => []),
@@ -421,7 +423,8 @@ describe('deleteEvent with linked events', () => {
     (eventDb.getChildEvents as jest.Mock).mockResolvedValueOnce(children).mockResolvedValueOnce(children);
     await deleteEvent('event-1');
     expect(lockEvents).toHaveBeenCalledWith(pg, ['event-1', 'child-1']);
-    expect(eventDb.getChildEvents).toHaveBeenLastCalledWith(pg, 'event-1', { lock: 'update' });
+    expect(eventDb.lockEventRows).toHaveBeenCalledWith(pg, ['event-1', 'child-1']);
+    expect(eventDb.lockEventMatchesAndLanes).toHaveBeenCalledWith(pg, ['event-1', 'child-1']);
     expect((eventDb.deleteEvent as jest.Mock).mock.calls).toEqual([[pg, 'child-1'], [pg, 'event-1']]);
     // Lanes lent to the child go back before it is deleted.
     expect(returnAllLanesTx).toHaveBeenCalledWith(pg, 'event-1', 'child-1');

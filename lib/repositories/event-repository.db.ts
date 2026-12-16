@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, inArray, lt, notExists, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Executor } from '@/lib/db/tx';
-import { event_players, events, league_admins, player_profiles, players, qualification_frames, qualification_rounds, team_member_substitutions, team_members, teams } from '@/lib/db/schema';
+import { bracket_match, event_players, events, lanes, league_admins, player_profiles, players, qualification_frames, qualification_rounds, team_member_substitutions, team_members, teams } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import type { BracketFormat, EventLinkType, EventStatus, PayoutPlace, TeamAssignment } from '@/lib/types/event';
@@ -259,6 +259,28 @@ export async function getEventById(ex: Executor, eventId: string): Promise<Event
 export async function getEventLeagueId(ex: Executor, eventId: string): Promise<string | null> {
   const rows = await ex.select({ league_id: events.league_id }).from(events).where(eq(events.id, eventId)).limit(1);
   return rows[0]?.league_id ?? null;
+}
+
+export async function listLeagueEventIds(ex: Executor, leagueId: string) {
+  const rows = await ex.select({ id: events.id }).from(events).where(eq(events.league_id, leagueId));
+  return rows.map(row => row.id);
+}
+
+/** Called after acquiring the corresponding event advisory locks. */
+export async function lockEventRows(ex: Executor, ids: string[]) {
+  return ex.select({
+    id: events.id, league_id: events.league_id, parent_event_id: events.parent_event_id, link_type: events.link_type,
+    event_date: events.event_date, location: events.location, status: events.status,
+  }).from(events).where(inArray(events.id, ids)).orderBy(asc(events.id)).for('update');
+}
+
+/** Acquire cascade targets in the same order as score and lane writes. */
+export async function lockEventMatchesAndLanes(ex: Executor, ids: string[]) {
+  if (!ids.length) return;
+  await ex.select({ id: bracket_match.id }).from(bracket_match)
+    .where(inArray(bracket_match.event_id, ids)).orderBy(asc(bracket_match.id)).for('update');
+  await ex.select({ id: lanes.id }).from(lanes)
+    .where(inArray(lanes.event_id, ids)).orderBy(asc(lanes.id)).for('update');
 }
 
 export type EventWithCounts = EventData & { participant_count: number; paid_count: number };

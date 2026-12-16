@@ -13,6 +13,7 @@ import { AdminAccess } from './admin-access';
 import { MfaGate } from './mfa-gate';
 import { PlayerCorrection } from './player-correction';
 import { RecentActivity } from './recent-activity';
+import { SiteAdminBoard } from './site-admin-board';
 import { errorMessage, isAccessFailure, siteAdminFetch } from './site-admin-api';
 
 type Phase =
@@ -21,6 +22,12 @@ type Phase =
   | { kind: 'ready'; data: SiteAdminDashboard; refreshError?: string }
   | { kind: 'denied' }
   | { kind: 'error'; message: string };
+
+const SHORTCUTS = [
+  { href: '/admin/site/leagues', title: 'Leagues', text: 'Owners, admins and events for every league. Edit, transfer or delete.' },
+  { href: '/admin/site/events', title: 'Events', text: 'Every event on the site. Open, fix a date or location, or delete.' },
+  { href: '/admin/site?view=access', title: 'Access & players', text: 'Correct player names and manage site admin access.' },
+];
 
 type Identity = { userId: string; sessionId: string | null };
 
@@ -43,7 +50,7 @@ function sameIdentity(a: Identity, b: Identity): boolean {
   return a.userId === b.userId && (a.sessionId === null || b.sessionId === null || a.sessionId === b.sessionId);
 }
 
-export function SiteAdminConsole() {
+export function SiteAdminConsole({ view = 'overview' }: { view?: 'overview' | 'access' }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ kind: 'gate' });
   // Remounts the gate so setup secrets from a replaced session are dropped.
@@ -157,35 +164,22 @@ export function SiteAdminConsole() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section
-        aria-labelledby="site-admin-title"
-        className="dark flex flex-col justify-between gap-4 rounded-[18px] border bg-board px-5 py-6 text-foreground sm:flex-row sm:items-end sm:px-[30px] sm:py-[26px]"
-      >
-        <div className="flex min-w-0 flex-col gap-2">
-          <span className="text-xs font-bold tracking-[0.1em] text-muted-foreground uppercase">Site operations</span>
-          <h1 id="site-admin-title" className="font-score text-5xl leading-[0.95] font-bold sm:text-[64px]">
-            Site admin
-          </h1>
-          <p className="text-base text-foreground/80">
-            Manage every league and event, correct player names and manage site admin access. Player corrections and
-            site admin changes are recorded.
-          </p>
-        </div>
-        {phase.kind === 'ready' && (
-          <div className="flex flex-col items-start gap-3 sm:items-end">
-            <StatusBadge tone="success" dot>
+      <SiteAdminBoard
+        title="Site admin"
+        description={
+          view === 'access'
+            ? 'Correct player names and manage who has site admin access. These changes are recorded.'
+            : "Oversee every league and event. Changes made in site admin are recorded; work on an opened league or event page isn't."
+        }
+        section={phase.kind === 'ready' ? view : undefined}
+        aside={
+          phase.kind === 'ready' && (
+            <StatusBadge tone="success" dot className="self-start sm:self-end">
               Two-factor verified
             </StatusBadge>
-            <Button asChild size="lg">
-              {/* Not prefetched: the list must be rendered after verification, never from an earlier payload. */}
-              <Link href="/admin/leagues" prefetch={false}>
-                Manage all leagues
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-        )}
-      </section>
+          )
+        }
+      />
 
       {phase.kind === 'gate' && (
         <MfaGate key={gateKey} onVerified={onVerified} onDenied={onDenied} requireCode={phase.requireCode} />
@@ -230,16 +224,38 @@ export function SiteAdminConsole() {
         </div>
       )}
 
-      {phase.kind === 'ready' && (
-        // Source order is the mobile order; on desktop site admins span both rows of the side column.
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:items-start">
-          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+      {phase.kind === 'ready' && view === 'access' && (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+          <div className="min-w-0">
             <PlayerCorrection onChanged={() => void load()} onAccessFailure={handleAccessFailure} />
           </div>
-          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="min-w-0">
             <AdminAccess dashboard={phase.data} onChanged={load} onAccessFailure={handleAccessFailure} />
           </div>
-          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+        </div>
+      )}
+
+      {phase.kind === 'ready' && view === 'overview' && (
+        // Source order is the mobile order: shortcuts first, history below.
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+          <ul aria-label="Site admin areas" className="m-0 flex list-none flex-col gap-3 p-0 lg:col-start-2 lg:row-start-1">
+            {SHORTCUTS.map((shortcut) => (
+              <li key={shortcut.href}>
+                <Link
+                  href={shortcut.href}
+                  prefetch={false}
+                  className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-accent sm:p-5"
+                >
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="text-base font-bold">{shortcut.title}</span>
+                    <span className="text-sm text-muted-foreground">{shortcut.text}</span>
+                  </span>
+                  <ArrowRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             <RecentActivity audit={phase.data.audit} userId={phase.data.userId} />
           </div>
         </div>
