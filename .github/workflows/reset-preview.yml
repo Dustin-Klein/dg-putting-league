@@ -10,8 +10,6 @@ on:
         required: true
         default: main
 
-env:
-
 jobs:
   reset-preview:
     name: Reset preview DB

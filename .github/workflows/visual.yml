@@ -31,8 +31,6 @@ concurrency:
   group: visual-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-
 jobs:
   visual:
     name: Visual Regression
