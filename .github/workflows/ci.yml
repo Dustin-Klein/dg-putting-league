@@ -14,7 +14,6 @@ concurrency:
 env:
   VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-  SUPABASE_CLI_VERSION: 2.120.0
 
 jobs:
   lint:
@@ -89,7 +88,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
+          version: latest
 
       # Match production's Postgres image. 17.6.1.106 segfaults when a role calls a
       # function it lacks EXECUTE on (supautils bug), which these tests do on purpose.
@@ -162,7 +161,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
+          version: latest
 
       # Another (or an abandoned) PR's migrations on the DB → run the "Reset preview DB" workflow.
       - name: Check for foreign migrations
@@ -170,7 +169,7 @@ jobs:
 
       # --include-all: this PR's migration may predate ones already applied from main.
       - name: Push migrations
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --include-all --yes
+        run: supabase db push --remote="$SUPABASE_DB_URL" --include-all --yes
 
   # Automatic on main. Vercel Deployment Checks wait for this job before promoting to production.
   migrate-production:
@@ -190,7 +189,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
+          version: latest
 
       - name: Push migrations
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes
+        run: supabase db push --remote="$SUPABASE_DB_URL" --yes

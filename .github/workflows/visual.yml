@@ -31,9 +31,6 @@ concurrency:
   group: visual-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  SUPABASE_CLI_VERSION: 2.120.0
-
 jobs:
   visual:
     name: Visual Regression
@@ -64,7 +61,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
+          version: latest
 
       # Same pin as the database job in ci.yml.
       - name: Pin Postgres image to production version
