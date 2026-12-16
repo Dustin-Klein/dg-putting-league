@@ -11,7 +11,6 @@ on:
         default: main
 
 env:
-  SUPABASE_CLI_VERSION: 2.120.0
 
 jobs:
   reset-preview:
@@ -31,7 +30,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
+          version: latest
 
       # `db reset` truncates the auth schema; keep the preview test accounts.
       - name: Back up auth users
@@ -41,7 +40,7 @@ jobs:
       # --no-seed: supabase/seed.sql sets a known app_server password, for local use only.
       # The app_server role (and its real password) survives the reset.
       - name: Reset database
-        run: supabase db reset --db-url "$SUPABASE_DB_URL" --no-seed --yes
+        run: supabase db reset --remote="$SUPABASE_DB_URL" --no-seed --yes
 
       # Also after a failed reset, which may already have truncated auth.
       - name: Restore auth users
