@@ -20,9 +20,9 @@ it('backfills distinct played leagues or all leagues, then restores legacy setti
         CREATE TYPE pool_type AS ENUM ('A','B');
         CREATE TABLE leagues (id uuid PRIMARY KEY);
         CREATE TABLE players (id uuid PRIMARY KEY);
-        CREATE TABLE player_profiles (player_id uuid, default_pool pool_type);
+        CREATE TABLE player_profiles (player_id uuid PRIMARY KEY, default_pool pool_type);
         CREATE TABLE events (id uuid, league_id uuid);
-        CREATE TABLE event_players (event_id uuid, player_id uuid);
+        CREATE TABLE event_players (event_id uuid, player_id uuid, created_at timestamptz DEFAULT now());
         CREATE TABLE site_admin_audit (LIKE putting_league.site_admin_audit INCLUDING ALL);
       `);
       const [a, b, c, player, idle, unset] = Array.from({ length: 6 }, () => randomUUID());
@@ -38,11 +38,24 @@ it('backfills distinct played leagues or all leagues, then restores legacy setti
         ...[a,b].map(league_id => ({ league_id, player_id: player, default_pool: 'A' })),
         ...[a,b,c].map(league_id => ({ league_id, player_id: idle, default_pool: 'B' })),
       ]));
+      const newcomer = randomUUID();
+      await tx`insert into players values (${newcomer})`;
+      await tx`update league_player_settings set default_pool = 'B' where player_id = ${player}`;
+      await tx`insert into league_player_settings (league_id, player_id, default_pool, updated_at) values
+        (${a}, ${newcomer}, 'A', now() - interval '1 day'),
+        (${b}, ${newcomer}, 'B', now()),
+        (${a}, ${unset}, 'A', now()),
+        (${b}, ${unset}, 'B', now() - interval '1 day')`;
+      await tx`insert into event_players
+        select id, ${unset}, case when league_id = ${b} then now() else now() - interval '1 day' end
+        from events`;
       await tx`insert into site_admin_audit(action, actor_id, target_id, reason, changed_fields)
         values ('verify_league_history', gen_random_uuid(), ${a}, 'correction', '{history_verified}')`;
       await tx.unsafe(script('supabase/rollbacks/' + file + '.down.sql'));
       expect(await tx`select * from site_admin_audit`).toHaveLength(0);
       expect(await tx`select default_pool from player_profiles where player_id = ${player}`).toEqual([{ default_pool: 'A' }]);
+      expect(await tx`select default_pool from player_profiles where player_id = ${newcomer}`).toEqual([{ default_pool: 'B' }]);
+      expect(await tx`select default_pool from player_profiles where player_id = ${unset}`).toEqual([{ default_pool: 'B' }]);
       expect(await tx`select to_regclass('league_player_settings') as settings`).toEqual([{ settings: null }]);
       expect((await tx`select * from leagues`)[0]).not.toHaveProperty('history_verified');
       const [check] = await tx`select pg_get_constraintdef(oid) as definition from pg_constraint
