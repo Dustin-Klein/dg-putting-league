@@ -26,7 +26,12 @@ changes only. Skip it for questions and standalone reviews.
    to risk. Send confirmed findings back to implementers and repeat affected
    checks and review before opening the PR.
 5. **Deliver.** When authorized, commit, push and open a PR with verification
-   results. Omit AI attribution from commits, PR titles and bodies. Check CI on
+   results. For UI changes, include screenshots of each changed screen (desktop,
+   plus 375px when the layout changed), captured after animations settle and
+   checked to show only seeded test data. Commit them to a branch
+   `pr-assets/<PR number>` under `pr<PR number>/` and embed them in the PR body as
+   `https://raw.githubusercontent.com/<owner>/<repo>/<commit sha>/pr<N>/<file>.png`.
+   Omit AI attribution from commits, PR titles and bodies. Check CI on
    the latest revision and address failures. Use reviewed Visual workflow
    baselines for intentional screenshot changes. Report pending approval gates
    such as **Migrate preview DB** (PR → **Review deployments**) separately,
