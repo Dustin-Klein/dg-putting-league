@@ -41,6 +41,20 @@ describe('StatsOverview', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('ignores leagues without played events when choosing the tile or the table', () => {
+    render(<StatsOverview statistics={statistics} leagues={[tuesday, { ...chains, eventsPlayed: 0 }]} />);
+    expect(screen.getByText('Per-Frame Average')).toBeInTheDocument();
+    expect(screen.getByText('2.250')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('lists only played leagues in the table', () => {
+    const empty = { ...chains, leagueId: 'l3', leagueName: 'Empty League', eventsPlayed: 0 };
+    render(<StatsOverview statistics={statistics} leagues={[tuesday, chains, empty]} />);
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByText('Empty League')).not.toBeInTheDocument();
+  });
+
   it('replaces the combined per-frame average with a per-league table for 2+ leagues', () => {
     render(<StatsOverview statistics={statistics} leagues={[tuesday, chains]} />);
     expect(screen.queryByText('2.250')).not.toBeInTheDocument();
