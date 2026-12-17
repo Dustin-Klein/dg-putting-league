@@ -285,23 +285,23 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
       </dl>
 
       {/* Five equal cells on a phone so Delete never wraps onto its own line. */}
-      <div data-testid="league-actions" className="grid grid-cols-5 gap-1 border-t border-muted px-1.5 py-1.5 sm:flex sm:items-center sm:px-3.5">
-        <Button variant="ghost" size="sm" className="max-sm:px-1!" onClick={() => onAction('edit')} aria-label={`Edit ${league.name}`}>
+      <div data-testid="league-actions" className="grid grid-cols-5 gap-2 border-t border-muted px-1.5 py-1.5 sm:flex sm:items-center sm:px-3.5">
+        <Button variant="ghost" size="sm" className="max-sm:px-0.5! max-sm:text-[13px]" onClick={() => onAction('edit')} aria-label={`Edit ${league.name}`}>
           <Pencil className="max-sm:hidden" aria-hidden="true" />
           Edit
         </Button>
-        <Button variant="ghost" size="sm" className="max-sm:px-1!" onClick={() => onAction('admins')} aria-label={`Manage admins of ${league.name}`}>
+        <Button variant="ghost" size="sm" className="max-sm:px-0.5! max-sm:text-[13px]" onClick={() => onAction('admins')} aria-label={`Manage admins of ${league.name}`}>
           <Users className="max-sm:hidden" aria-hidden="true" />
           Admins
         </Button>
-        <Button variant="ghost" size="sm" className="max-sm:px-1!" onClick={() => onAction('owner')} aria-label={`Transfer ownership of ${league.name}`}>
+        <Button variant="ghost" size="sm" className="max-sm:px-0.5! max-sm:text-[13px]" onClick={() => onAction('owner')} aria-label={`Transfer ownership of ${league.name}`}>
           <UserCog className="max-sm:hidden" aria-hidden="true" />
           Transfer
         </Button>
         <Button
           variant="ghost"
           size="sm"
-          className="max-sm:px-1!"
+          className="max-sm:px-0.5! max-sm:text-[13px]"
           onClick={() => onAction('verify')}
           aria-label={league.historyVerified ? `Remove verification from ${league.name}` : `Verify history of ${league.name}`}
         >
@@ -311,7 +311,7 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
         <Button
           variant="ghost"
           size="sm"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:px-1! sm:ml-auto"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:px-0.5! max-sm:text-[13px] sm:ml-auto"
           onClick={() => onAction('delete')}
           aria-label={`Delete ${league.name}`}
         >

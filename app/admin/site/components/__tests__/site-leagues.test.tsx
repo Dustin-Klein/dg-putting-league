@@ -533,7 +533,7 @@ it('explains verification and verifies a league with a reason, updating the row 
   });
   await renderList();
   expect(
-    screen.getByText('Frames from verified leagues count toward pool seeding in other leagues at the same distance.')
+    screen.getByText("Frames from verified leagues count toward pool seeding in other leagues when putted within 1 ft of that event's distance.")
   ).toBeInTheDocument();
   expect(within(row('Tuesday Putts')).getByText('Unverified')).toBeInTheDocument();
 

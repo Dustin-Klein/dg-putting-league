@@ -22,6 +22,8 @@ interface StatsOverviewProps {
 }
 
 export function StatsOverview({ statistics, leagues = [], makeRateByDistance = [] }: StatsOverviewProps) {
+  const playedLeagues = leagues.filter((league) => league.eventsPlayed > 0);
+
   const formatPercent = (value: number): string => {
     return `${(value * 100).toFixed(1)}%`;
   };
@@ -46,7 +48,7 @@ export function StatsOverview({ statistics, leagues = [], makeRateByDistance = [
           subtitle={`${statistics.totalWins}W - ${statistics.totalLosses}L`}
         />
         {/* Points per frame depend on each league's distance and bonus setting, so they are not combined. */}
-        {leagues.length <= 1 && (
+        {playedLeagues.length <= 1 && (
           <StatCard
             title="Per-Frame Average"
             value={formatPFA(statistics.perFrameAverage)}
@@ -67,28 +69,32 @@ export function StatsOverview({ statistics, leagues = [], makeRateByDistance = [
         />
       </div>
 
-      {leagues.length >= 2 && (
+      {playedLeagues.length >= 2 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-base font-bold">By league</h3>
           <div className="rounded-2xl border bg-card overflow-hidden">
             <Table className="text-[15px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-2 first:pl-5">League</TableHead>
+                  <TableHead className="w-full px-2 pl-4 sm:pl-5">League</TableHead>
                   <TableHead className="px-2 text-right">Events</TableHead>
                   <TableHead className="px-2 text-right">W–L</TableHead>
-                  <TableHead className="px-2 text-right last:pr-5">Per-Frame Average</TableHead>
+                  <TableHead className="px-2 pr-4 text-right sm:pr-5">
+                    <abbr title="Per-Frame Average" className="no-underline">PFA</abbr>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {leagues.map((league) => (
+                {playedLeagues.map((league) => (
                   <TableRow key={league.leagueId}>
-                    <TableCell className="px-2 py-3 pl-5 font-medium">{league.leagueName}</TableCell>
+                    <TableCell className="px-2 py-3 pl-4 font-medium whitespace-normal break-words sm:pl-5">
+                      {league.leagueName}
+                    </TableCell>
                     <TableCell className="px-2 py-3 text-right tabular-nums">{league.eventsPlayed}</TableCell>
                     <TableCell className="px-2 py-3 text-right tabular-nums">
                       {league.totalWins}–{league.totalLosses}
                     </TableCell>
-                    <TableCell className="px-2 py-3 pr-5 text-right tabular-nums">
+                    <TableCell className="px-2 py-3 pr-4 text-right tabular-nums sm:pr-5">
                       {formatPFA(league.perFrameAverage)}
                     </TableCell>
                   </TableRow>

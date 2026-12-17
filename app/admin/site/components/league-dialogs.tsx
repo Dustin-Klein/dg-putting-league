@@ -212,7 +212,7 @@ export function DeleteLeagueDialog({ league, onClose, onDone, onReload, onAccess
 }
 
 export const VERIFICATION_EXPLAINER =
-  'Frames from verified leagues count toward pool seeding in other leagues at the same distance.';
+  "Frames from verified leagues count toward pool seeding in other leagues when putted within 1 ft of that event's distance.";
 
 export function VerifyLeagueDialog({
   league,
