@@ -9,6 +9,7 @@ import {
   bracket_participant,
   event_players,
   frame_results,
+  league_player_settings,
   match_frames,
   players,
   team_members,
@@ -18,13 +19,38 @@ import { updateEventSettingsTx } from '@/lib/services/event/event-service';
 import { getPlayerProfile } from '@/lib/services/player-statistics/player-statistics-service';
 import { closeDb, createTestDb, withRollback } from './db/harness';
 import { playOutBracket } from './db/play';
-import { seedBracket, seedEvent, type Opponent } from './db/seed';
+import { seedBracket, seedEvent, seedLeague, type Opponent } from './db/seed';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 
 const db = createTestDb();
 afterAll(() => closeDb(db));
 
 describe('player statistics profile', () => {
+  it('only shows settings for leagues with visible player entries', async () => {
+    await withRollback(db, async (tx) => {
+      (authorizePublicRead as jest.Mock).mockReturnValue({ pg: tx });
+      (getViewer as jest.Mock).mockResolvedValue(null);
+      const visible = await seedEvent(tx, { players: 1, status: 'bracket' });
+      const hidden = await seedEvent(tx, { players: 0, status: 'created' });
+      const idle = await seedLeague(tx);
+      const playerId = visible.playerIds[0];
+      const [player] = await tx.select({ number: players.player_number })
+        .from(players).where(eq(players.id, playerId));
+      await tx.insert(league_player_settings).values([
+        { league_id: visible.leagueId, player_id: playerId, default_pool: 'B' },
+        { league_id: hidden.leagueId, player_id: playerId, default_pool: 'A' },
+        { league_id: idle.leagueId, player_id: playerId, default_pool: 'A' },
+      ]);
+
+      const expected = [{ leagueId: visible.leagueId, defaultPool: 'B' }];
+      expect((await getPlayerProfile(player.number)).leagues).toMatchObject(expected);
+      await tx.insert(event_players).values({
+        event_id: hidden.eventId, player_id: playerId, payment_type: 'cash', putt_distance_ft: '25',
+      });
+      expect((await getPlayerProfile(player.number)).leagues).toMatchObject(expected);
+    });
+  });
+
   it('loads completed results, historical frames, and hides created events', async () => {
     await withRollback(db, async (tx) => {
       (authorizePublicRead as jest.Mock).mockReturnValue({ pg: tx });

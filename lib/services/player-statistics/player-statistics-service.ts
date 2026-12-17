@@ -23,10 +23,8 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
     throw new NotFoundError('Player not found');
   }
 
-  const [{ participations: eventParticipations, teamInfoMap }, pools] = await Promise.all([
-    playerStatsRepo.getPlayerParticipations(pg, player.id, viewer?.id ?? null, viewer?.isSiteAdmin ?? false),
-    playerStatsRepo.getLeaguePools(pg, player.id),
-  ]);
+  const { participations: eventParticipations, teamInfoMap } =
+    await playerStatsRepo.getPlayerParticipations(pg, player.id, viewer?.id ?? null, viewer?.isSiteAdmin ?? false);
 
   // Separate completed events from ongoing events
   const completedParticipations = eventParticipations.filter(
@@ -65,7 +63,7 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
 
   return {
     player,
-    ...leagueBreakdown(pools, eventParticipations, eventHistory, frameResults),
+    ...leagueBreakdown(eventParticipations, eventHistory, frameResults),
     statistics,
     eventHistory,
     ongoingEvents,
@@ -73,18 +71,16 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
 }
 
 function leagueBreakdown(
-  pools: Awaited<ReturnType<typeof playerStatsRepo.getLeaguePools>>,
   entries: playerStatsRepo.EventParticipation[],
   history: PlayerEventHistory[],
   frames: playerStatsRepo.FrameResultData[]
 ) {
   const byLeague = new Map<string, PlayerLeagueStatistics>();
-  for (const league of [...pools, ...entries]) {
-    const { leagueId, leagueName } = league;
+  for (const { leagueId, leagueName, defaultPool } of entries) {
     if (!byLeague.has(leagueId)) {
       byLeague.set(leagueId, {
         leagueId, leagueName, eventsPlayed: 0, totalWins: 0, totalLosses: 0,
-        defaultPool: 'defaultPool' in league ? league.defaultPool : null, perFrameAverage: null,
+        defaultPool, perFrameAverage: null,
       });
     }
   }

@@ -47,6 +47,22 @@ ALTER TABLE putting_league.site_admin_audit
       )
     )
   );
+-- Collapse league settings to one legacy pool, preferring recent participation.
+LOCK TABLE putting_league.league_player_settings IN ACCESS EXCLUSIVE MODE;
+WITH last_entry AS (
+  SELECT ep.player_id, e.league_id, max(ep.created_at) AS entered_at
+  FROM putting_league.event_players ep
+  JOIN putting_league.events e ON e.id = ep.event_id
+  GROUP BY ep.player_id, e.league_id
+)
+INSERT INTO putting_league.player_profiles AS profile (player_id, default_pool)
+SELECT DISTINCT ON (s.player_id) s.player_id, s.default_pool
+FROM putting_league.league_player_settings s
+LEFT JOIN last_entry USING (player_id, league_id)
+ORDER BY s.player_id, last_entry.entered_at DESC NULLS LAST, s.updated_at DESC, s.league_id
+ON CONFLICT (player_id) DO UPDATE SET default_pool = EXCLUDED.default_pool
+WHERE profile.default_pool IS NULL;
+
 DROP TABLE putting_league.league_player_settings;
 ALTER TABLE putting_league.leagues DROP COLUMN history_verified;
 COMMIT;

@@ -45,21 +45,13 @@ export async function getPlayerByNumber(
   return player ? { ...player, created_at: toIsoTimestamp(player.created_at) } : null;
 }
 
-/** Pool badges are public even for a setting created before the first entry. */
-export function getLeaguePools(ex: Executor, playerId: string) {
-  return ex.select({
-    leagueId: leagues.id, leagueName: leagues.name, defaultPool: league_player_settings.default_pool,
-  }).from(league_player_settings)
-    .innerJoin(leagues, eq(leagues.id, league_player_settings.league_id))
-    .where(eq(league_player_settings.player_id, playerId));
-}
-
 export interface EventParticipation {
   puttCountsReliable: boolean;
   eventPlayerId: string;
   eventId: string;
   eventDate: string;
   pool: 'A' | 'B' | null;
+  defaultPool: 'A' | 'B' | null;
   leagueId: string;
   leagueName: string;
   location: string | null;
@@ -111,6 +103,7 @@ export async function getPlayerParticipations(
       eventId: events.id,
       eventDate: events.event_date,
       pool: event_players.pool,
+      defaultPool: league_player_settings.default_pool,
       leagueId: events.league_id,
       leagueName: leagues.name,
       location: events.location,
@@ -125,6 +118,10 @@ export async function getPlayerParticipations(
     .from(event_players)
     .innerJoin(events, eq(events.id, event_players.event_id))
     .innerJoin(leagues, eq(leagues.id, events.league_id))
+    .leftJoin(league_player_settings, and(
+      eq(league_player_settings.league_id, events.league_id),
+      eq(league_player_settings.player_id, event_players.player_id)
+    ))
     .leftJoin(ownMember, eq(ownMember.event_player_id, event_players.id))
     .leftJoin(teams, eq(teams.id, ownMember.team_id))
     .leftJoin(
@@ -157,6 +154,7 @@ export async function getPlayerParticipations(
         eventId: row.eventId,
         eventDate: row.eventDate,
         pool: row.pool,
+        defaultPool: row.defaultPool,
         leagueId: row.leagueId,
         leagueName: row.leagueName,
         location: row.location,

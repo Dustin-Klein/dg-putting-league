@@ -4,7 +4,6 @@ jest.mock('@/lib/services/auth', () => ({
 }));
 
 jest.mock('@/lib/repositories/player-statistics-repository.db', () => ({
-  getLeaguePools: jest.fn(async () => []),
   getPlayerByNumber: jest.fn(),
   getPlayerParticipations: jest.fn(),
   getCompletedProfileData: jest.fn(),
@@ -77,17 +76,16 @@ describe('Player Statistics Service', () => {
     expect(playerStatsRepo.getPlayerParticipations).toHaveBeenCalledWith(pg, 'p1', 'viewer-id', false);
     expect(profile.statistics.eventsPlayed).toBe(0);
     expect(profile.eventHistory).toEqual([]);
+    expect(profile.leagues).toEqual([]);
     expect(profile.ongoingEvents).toEqual([]);
     expect(playerStatsRepo.getCompletedProfileData).not.toHaveBeenCalled();
   });
 
   it('splits points by league and pools reliable attempts by distance', async () => {
     (playerStatsRepo.getPlayerByNumber as jest.Mock).mockResolvedValue({ id: 'p' });
-    (playerStatsRepo.getLeaguePools as jest.Mock).mockResolvedValueOnce([
-      { leagueId: 'a', leagueName: 'A', defaultPool: 'A' },
-    ]);
     (playerStatsRepo.getPlayerParticipations as jest.Mock).mockResolvedValue({
       participations: ['b', 'a', 'a'].map((leagueId, i) => ({
+        defaultPool: leagueId === 'a' ? 'A' : null,
         leagueId, leagueName: leagueId.toUpperCase(), eventPlayerId: String(i),
         eventId: String(i), eventStatus: 'completed', puttCountsReliable: i !== 1,
       })),
