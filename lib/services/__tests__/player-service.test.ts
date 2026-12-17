@@ -7,6 +7,8 @@
  * - searchPlayersPublic()
  */
 
+import { NextRequest } from 'next/server';
+import { POST } from '@/app/api/players/route';
 import { BadRequestError, NotFoundError } from '@/lib/errors';
 import {
   createMockSupabaseClient,
@@ -14,6 +16,8 @@ import {
   createMockPlayer,
   MockSupabaseClient,
 } from './test-utils';
+
+jest.mock('@/lib/middleware/rate-limit', () => ({ withRateLimit: jest.fn() }));
 
 // Mock dependencies
 jest.mock('@/lib/supabase/server', () => ({
@@ -40,6 +44,7 @@ import { createClient } from '@/lib/supabase/server';
 import {
   requireAuthenticatedUser,
   authorizeAnyLeagueAdmin,
+  authorizeEventAdmin,
   authorizeAuthenticated,
   authorizeEventView,
   authorizePublicRead,
@@ -64,23 +69,24 @@ describe('Player Service', () => {
       email: 'john@example.com',
       nickname: 'Johnny',
       defaultPool: 'A' as const,
+      eventId: 'event',
     };
 
     it('should create a player successfully with all fields', async () => {
+      (authorizeEventAdmin as jest.Mock).mockResolvedValueOnce({ pg: mockSupabase, event: { league_id: 'league' } });
       const expectedPlayer = { id: 'player-123' };
       (playerRepo.insertPlayer as jest.Mock).mockResolvedValue(expectedPlayer);
 
       const result = await createPlayer(validInput);
 
       expect(result).toEqual(expectedPlayer);
-      expect(authorizeAnyLeagueAdmin).toHaveBeenCalled();
-      // players and player_profiles are written together
+      expect(authorizeEventAdmin).toHaveBeenCalledWith('event');
       expect(withTransaction).toHaveBeenCalledWith(mockSupabase, expect.any(Function));
       expect(playerRepo.insertPlayer).toHaveBeenCalledWith(mockSupabase, {
         full_name: 'John Doe',
         email: 'john@example.com',
         nickname: 'Johnny',
-        default_pool: 'A',
+        setting: { league_id: 'league', default_pool: 'A' },
       });
     });
 
@@ -97,7 +103,7 @@ describe('Player Service', () => {
         full_name: 'Jane Doe',
         email: 'jane@example.com',
         nickname: undefined,
-        default_pool: undefined,
+        setting: undefined,
       });
     });
 
@@ -117,8 +123,31 @@ describe('Player Service', () => {
       await expect(createPlayer(inputWithoutEmail)).rejects.toThrow('Email is required');
     });
 
-    it('should require authentication and league admin authorization', async () => {
-      (authorizeAnyLeagueAdmin as jest.Mock).mockRejectedValue(
+    it('validates event_id before creating a player with a league default', async () => {
+      const post = (event_id?: string) => POST(new NextRequest('http://localhost/api/players', {
+        method: 'POST',
+        body: JSON.stringify({ name: validInput.name, email: validInput.email, default_pool: 'A', event_id }),
+      }));
+      expect((await post()).status).toBe(400);
+      expect((await post('invalid')).status).toBe(400);
+      expect(playerRepo.insertPlayer).not.toHaveBeenCalled();
+      const eventId = 'b984327e-c62c-45e3-a697-6b46a75a75f0';
+      (authorizeEventAdmin as jest.Mock).mockResolvedValueOnce({ pg: mockSupabase, event: { league_id: 'league' } });
+      (playerRepo.insertPlayer as jest.Mock).mockResolvedValueOnce({ id: 'new' });
+      expect(await (await post(eventId)).json()).toEqual({ success: true, playerId: 'new' });
+      expect(authorizeEventAdmin).toHaveBeenCalledWith(eventId);
+      expect(playerRepo.insertPlayer).toHaveBeenCalledWith(mockSupabase, expect.objectContaining({
+        setting: { league_id: 'league', default_pool: 'A' },
+      }));
+    });
+
+    it('rejects a pool without an event', async () => {
+      await expect(createPlayer({ ...validInput, eventId: undefined })).rejects.toThrow(BadRequestError);
+      expect(playerRepo.insertPlayer).not.toHaveBeenCalled();
+    });
+
+    it('requires admin rights on the requested event', async () => {
+      (authorizeEventAdmin as jest.Mock).mockRejectedValueOnce(
         new Error('Only league admins can perform this action')
       );
 

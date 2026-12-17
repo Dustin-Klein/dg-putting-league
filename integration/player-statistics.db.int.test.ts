@@ -100,7 +100,7 @@ describe('player statistics profile', () => {
         { wins: 0, losses: 0 }
       );
       const targetFrames = await tx
-        .select({ points: frame_results.points_earned, matchId: frame_results.bracket_match_id })
+        .select({ points: frame_results.points_earned, made: frame_results.putts_made, matchId: frame_results.bracket_match_id })
         .from(frame_results)
         .where(eq(frame_results.event_player_id, targetEventPlayerId));
       const expectedAverage =
@@ -109,6 +109,13 @@ describe('player statistics profile', () => {
       const profile = await getPlayerProfile(target.playerNumber);
 
       expect(profile.player.email).toBeUndefined();
+      expect(profile.player).not.toHaveProperty("default_pool");
+      expect(profile.leagues).toMatchObject([{ leagueId: event.leagueId, eventsPlayed: 1, defaultPool: null }]);
+      expect(profile.leagues[0].perFrameAverage).toBeCloseTo(expectedAverage);
+      expect(profile.makeRateByDistance).toEqual([{
+        distanceFt: 25, puttsAttempted: targetFrames.length * 3,
+        puttsMade: targetFrames.reduce((sum, frame) => sum + frame.made, 0),
+      }]);
       expect(profile.statistics.eventsPlayed).toBe(1);
       expect(profile.statistics.totalWins).toBe(expectedRecord.wins);
       expect(profile.statistics.totalLosses).toBe(expectedRecord.losses);

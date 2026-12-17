@@ -12,6 +12,7 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     id: leagues.id,
     name: leagues.name,
     city: leagues.city,
+    historyVerified: leagues.history_verified,
     createdAt: leagues.created_at,
     eventCount: count(events.id),
     activeEventCount: sql<number>`count(*) filter (where ${events.status} <> 'completed')`.mapWith(Number),
@@ -50,7 +51,7 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
 }
 
 export async function updateSiteLeague(
-  ex: Executor, leagueId: string, patch: { name?: string; city?: string | null }
+  ex: Executor, leagueId: string, patch: { name?: string; city?: string | null; history_verified?: boolean }
 ) {
   await ex.update(leagues).set({ ...patch, updated_at: sql`now()` }).where(eq(leagues.id, leagueId));
 }

@@ -120,7 +120,7 @@ describe('createSecondChanceEvent', () => {
       expect(entrants.length).toBeGreaterThan(0);
       const expectedPfa = new Map(
         (await tx
-          .select({ player_id: event_players.player_id, total: sum(frame_results.points_earned), frames: count(frame_results.id) })
+          .select({ player_id: event_players.player_id, total: sum(frame_results.putts_made), frames: count(frame_results.id) })
           .from(frame_results)
           .innerJoin(event_players, eq(event_players.id, frame_results.event_player_id))
           .where(inArray(event_players.player_id, entrants.map((e) => e.player_id)))

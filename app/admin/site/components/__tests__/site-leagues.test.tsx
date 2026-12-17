@@ -27,6 +27,7 @@ const tuesday: SiteLeagueRow = {
   liveEventId: 'live-1',
   nextEventDate: '2026-12-22',
   lastEventDate: '2026-12-15',
+  historyVerified: false,
 };
 const chains: SiteLeagueRow = {
   ...tuesday,
@@ -459,11 +460,11 @@ it('publishes nothing when a write finishes after the page was unmounted', async
   expect(calls('GET /api/site-admin/leagues')).toHaveLength(1);
 });
 
-it('lays the card actions out as one row of four on a phone', async () => {
+it('lays the card actions out as one row of five on a phone', async () => {
   await renderList();
   const actions = within(row('Tuesday Putts')).getByTestId('league-actions');
-  expect(actions).toHaveClass('grid', 'grid-cols-4');
-  expect(within(actions).getAllByRole('button')).toHaveLength(4);
+  expect(actions).toHaveClass('grid', 'grid-cols-5');
+  expect(within(actions).getAllByRole('button')).toHaveLength(5);
   expect(within(actions).getByRole('button', { name: 'Delete Tuesday Putts' })).not.toHaveClass('ml-auto');
 });
 
@@ -524,4 +525,50 @@ it('tells someone working down the list when a refresh after a write fails', asy
   expect(await screen.findByText(/Couldn't refresh: Internal server error/)).toBeInTheDocument();
   expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't refresh leagues", variant: 'destructive' }));
   expect(screen.getByRole('list', { name: 'All leagues' })).toBeInTheDocument();
+});
+
+it('explains verification and verifies a league with a reason, updating the row from the response', async () => {
+  routes[`PUT /api/site-admin/leagues/${LEAGUE_ID}/verification`] = () => ({
+    body: { success: true, league: { ...tuesday, historyVerified: true } },
+  });
+  await renderList();
+  expect(
+    screen.getByText('Frames from verified leagues count toward pool seeding in other leagues at the same distance.')
+  ).toBeInTheDocument();
+  expect(within(row('Tuesday Putts')).getByText('Unverified')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Verify history of Tuesday Putts' }));
+  const dialog = await screen.findByRole('dialog');
+  const submit = within(dialog).getByRole('button', { name: 'Verify history' });
+  expect(submit).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'organizer_request' } });
+  fireEvent.click(submit);
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(bodyOf(`PUT /api/site-admin/leagues/${LEAGUE_ID}/verification`)).toEqual({
+    historyVerified: true,
+    reason: 'organizer_request',
+  });
+  expect(within(row('Tuesday Putts')).getByText('Verified history')).toBeInTheDocument();
+  expect(within(row('Tuesday Putts')).getByRole('button', { name: 'Remove verification from Tuesday Putts' })).toBeInTheDocument();
+  expect(within(row('Chains Club')).getByText('Unverified')).toBeInTheDocument();
+  expect(calls('GET /api/site-admin/leagues')).toHaveLength(1);
+});
+
+it('removes verification from a verified league', async () => {
+  leagues = [chains, { ...tuesday, historyVerified: true }];
+  routes[`PUT /api/site-admin/leagues/${LEAGUE_ID}/verification`] = () => ({
+    body: { success: true, league: { ...tuesday, historyVerified: false } },
+  });
+  await renderList();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove verification from Tuesday Putts' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'correction' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove verification' }));
+
+  await waitFor(() => expect(within(row('Tuesday Putts')).getByText('Unverified')).toBeInTheDocument());
+  expect(bodyOf(`PUT /api/site-admin/leagues/${LEAGUE_ID}/verification`)).toEqual({
+    historyVerified: false,
+    reason: 'correction',
+  });
 });

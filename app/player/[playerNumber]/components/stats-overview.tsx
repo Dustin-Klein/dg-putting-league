@@ -1,12 +1,27 @@
 'use client';
 
-import type { PlayerStatistics } from '@/lib/types/player-statistics';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { formatDistanceFt } from '@/components/zone-badge';
+import type {
+  PlayerLeagueStatistics,
+  PlayerMakeRateByDistance,
+  PlayerStatistics,
+} from '@/lib/types/player-statistics';
 
 interface StatsOverviewProps {
   statistics: PlayerStatistics;
+  leagues?: PlayerLeagueStatistics[];
+  makeRateByDistance?: PlayerMakeRateByDistance[];
 }
 
-export function StatsOverview({ statistics }: StatsOverviewProps) {
+export function StatsOverview({ statistics, leagues = [], makeRateByDistance = [] }: StatsOverviewProps) {
   const formatPercent = (value: number): string => {
     return `${(value * 100).toFixed(1)}%`;
   };
@@ -30,10 +45,13 @@ export function StatsOverview({ statistics }: StatsOverviewProps) {
           value={formatPercent(statistics.winRate)}
           subtitle={`${statistics.totalWins}W - ${statistics.totalLosses}L`}
         />
-        <StatCard
-          title="Per-Frame Average"
-          value={formatPFA(statistics.perFrameAverage)}
-        />
+        {/* Points per frame depend on each league's distance and bonus setting, so they are not combined. */}
+        {leagues.length <= 1 && (
+          <StatCard
+            title="Per-Frame Average"
+            value={formatPFA(statistics.perFrameAverage)}
+          />
+        )}
         <StatCard
           title="Perfect Matches"
           value={statistics.perfectMatches.toString()}
@@ -48,6 +66,62 @@ export function StatsOverview({ statistics }: StatsOverviewProps) {
           value={statistics.topThreeFinishes.toString()}
         />
       </div>
+
+      {leagues.length >= 2 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-base font-bold">By league</h3>
+          <div className="rounded-2xl border bg-card overflow-hidden">
+            <Table className="text-[15px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="px-2 first:pl-5">League</TableHead>
+                  <TableHead className="px-2 text-right">Events</TableHead>
+                  <TableHead className="px-2 text-right">W–L</TableHead>
+                  <TableHead className="px-2 text-right last:pr-5">Per-Frame Average</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {leagues.map((league) => (
+                  <TableRow key={league.leagueId}>
+                    <TableCell className="px-2 py-3 pl-5 font-medium">{league.leagueName}</TableCell>
+                    <TableCell className="px-2 py-3 text-right tabular-nums">{league.eventsPlayed}</TableCell>
+                    <TableCell className="px-2 py-3 text-right tabular-nums">
+                      {league.totalWins}–{league.totalLosses}
+                    </TableCell>
+                    <TableCell className="px-2 py-3 pr-5 text-right tabular-nums">
+                      {formatPFA(league.perFrameAverage)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
+      {makeRateByDistance.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-2xl border bg-card p-5">
+          <h3 className="text-base font-bold">Make % by distance</h3>
+          <p className="text-xs text-muted-foreground">All leagues, distances with at least 30 putts.</p>
+          {makeRateByDistance.map((row) => {
+            const pct = row.puttsAttempted > 0 ? (row.puttsMade / row.puttsAttempted) * 100 : 0;
+            return (
+              <div key={row.distanceFt} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 py-0.5">
+                <span className="text-sm font-semibold tabular-nums">{formatDistanceFt(row.distanceFt)} ft</span>
+                <div className="h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div className="h-full rounded-full bg-foreground" style={{ width: `${Math.min(100, pct)}%` }} />
+                </div>
+                <span className="text-right">
+                  <span className="font-score text-[22px] font-bold tabular-nums">{pct.toFixed(1)}%</span>
+                  <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+                    {row.puttsMade}/{row.puttsAttempted}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

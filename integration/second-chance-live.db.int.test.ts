@@ -131,6 +131,10 @@ describe('second chance during bracket play', () => {
 
       const synced = await syncSecondChancePlayers(child.id);
       expect(synced.added).toBe(8);
+      // Each knocked-out player made one putt per frame in the still-live parent.
+      const seeded = await tx.select().from(event_players).where(eq(event_players.event_id, child.id));
+      expect(seeded.map(row => [row.scoring_method, Number(row.pfa_score)]))
+        .toEqual(Array(8).fill(['pfa', 1]));
       expect(synced.pending).toEqual([]);
       expect(await entrantIds(tx, child.id)).toEqual(await loserPlayerIds(tx, parent.eventId, 1));
 

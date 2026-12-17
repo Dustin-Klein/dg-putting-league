@@ -10,7 +10,7 @@ import { deleteEventTx } from '@/lib/services/event';
 import { deleteLeagueTx, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
 import type {
   SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
-  SiteLeagueDelete, SiteLeagueUpdate, SiteOwnerTransfer,
+  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerTransfer,
 } from '@/lib/types/site-admin';
 import { matchProgress } from '@/lib/utils/event-progress';
 import { siteRead, siteWrite } from './transaction';
@@ -32,6 +32,21 @@ function confirmLeague(name: string, confirmName: string) {
 function violatesConstraint(error: unknown, code: string, constraint: string) {
   const cause = ((error as Error)?.cause ?? error) as { code?: string; constraint_name?: string };
   return cause?.code === code && cause.constraint_name === constraint;
+}
+
+export function setLeagueVerification(leagueId: string, input: SiteLeagueVerification) {
+  return siteWrite(async (tx, actorId) => {
+    const current = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    if (current.historyVerified !== input.historyVerified) {
+      await oversight.updateSiteLeague(tx, leagueId, { history_verified: input.historyVerified });
+      await appendSiteAudit(tx, {
+        actorId, targetId: leagueId, targetLabel: current.name, subjectId: null,
+        action: input.historyVerified ? 'verify_league_history' : 'unverify_league_history',
+        reason: input.reason, changedFields: ['history_verified'],
+      });
+    }
+    return { success: true, league: await updatedLeague(tx, leagueId) };
+  });
 }
 
 export function updateSiteLeague(leagueId: string, input: SiteLeagueUpdate) {

@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, count, eq, gte, inArray, sql, sum } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
-import { event_players, frame_results, player_profiles, players, qualification_frames } from '@/lib/db/schema';
+import { event_players, events, leagues, frame_results, league_player_settings, players, qualification_frames } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import { chunks } from '@/lib/db/batch';
@@ -38,7 +38,7 @@ function mapEventPlayerData(row: typeof event_players.$inferSelect): EventPlayer
 function mapJoinedEventPlayer(row: {
   eventPlayer: typeof event_players.$inferSelect;
   player: Pick<typeof players.$inferSelect, 'id' | 'full_name' | 'nickname' | 'created_at' | 'player_number'> &
-    Pick<typeof player_profiles.$inferSelect, 'default_pool'>;
+    Pick<typeof league_player_settings.$inferSelect, 'default_pool'>;
 }): EventPlayer {
   return {
     ...mapEventPlayerData(row.eventPlayer),
@@ -51,7 +51,7 @@ const joinedPlayerColumns = {
   full_name: players.full_name,
   nickname: players.nickname,
   created_at: players.created_at,
-  default_pool: player_profiles.default_pool,
+  default_pool: sql<'A' | 'B'>`coalesce(${league_player_settings.default_pool}, 'B')`,
   player_number: players.player_number,
 };
 
@@ -137,7 +137,11 @@ export async function getEventPlayer(ex: Executor, eventId: string, eventPlayerI
   const [row] = await ex.select({ eventPlayer: event_players, player: joinedPlayerColumns })
     .from(event_players)
     .innerJoin(players, eq(players.id, event_players.player_id))
-    .leftJoin(player_profiles, eq(player_profiles.player_id, players.id))
+    .innerJoin(events, eq(events.id, event_players.event_id))
+    .leftJoin(league_player_settings, and(
+      eq(league_player_settings.player_id, players.id),
+      eq(league_player_settings.league_id, events.league_id)
+    ))
     .where(and(eq(event_players.id, eventPlayerId), eq(event_players.event_id, eventId)))
     .limit(1);
   if (!row) throw new InternalError('Failed to fetch event player');
@@ -153,7 +157,11 @@ export async function getEventPlayersBulk(
   const rows = await ex.select({ eventPlayer: event_players, player: joinedPlayerColumns })
     .from(event_players)
     .innerJoin(players, eq(players.id, event_players.player_id))
-    .leftJoin(player_profiles, eq(player_profiles.player_id, players.id))
+    .innerJoin(events, eq(events.id, event_players.event_id))
+    .leftJoin(league_player_settings, and(
+      eq(league_player_settings.player_id, players.id),
+      eq(league_player_settings.league_id, events.league_id)
+    ))
     .where(and(eq(event_players.event_id, eventId), inArray(event_players.id, eventPlayerIds)));
   return rows.map(mapJoinedEventPlayer);
 }
@@ -191,20 +199,28 @@ export async function getQualificationScores(ex: Executor, eventId: string): Pro
 export async function getPfaScoresBulk(
   ex: Executor,
   playerIds: string[],
-  sinceDate: Date
-): Promise<Map<string, { totalPoints: number; frameCount: number }>> {
+  sinceDate: Date,
+  context: { leagueId: string; puttDistanceFt: number }
+): Promise<Map<string, { totalPutts: number; frameCount: number }>> {
   if (playerIds.length === 0) return new Map();
   const rows = await ex.select({
     player_id: event_players.player_id,
-    total_points: sum(frame_results.points_earned),
+    total_putts: sum(frame_results.putts_made),
     frame_count: count(frame_results.id),
   }).from(frame_results)
     .innerJoin(event_players, eq(event_players.id, frame_results.event_player_id))
-    .where(and(inArray(event_players.player_id, playerIds), gte(frame_results.recorded_at, sinceDate.toISOString())))
+    .innerJoin(events, eq(events.id, event_players.event_id))
+    .innerJoin(leagues, eq(leagues.id, events.league_id))
+    .where(and(
+      inArray(event_players.player_id, playerIds),
+      gte(frame_results.recorded_at, sinceDate.toISOString()),
+      sql`(${events.league_id} = ${context.leagueId} or
+        (${leagues.history_verified} and abs(${frame_results.putt_distance_ft} - ${context.puttDistanceFt}) <= 1))`
+    ))
     .groupBy(event_players.player_id);
 
   return new Map(rows.map((row) => [row.player_id, {
-    totalPoints: toNumber(row.total_points ?? 0),
+    totalPutts: toNumber(row.total_putts ?? 0),
     frameCount: toNumber(row.frame_count),
   }]));
 }

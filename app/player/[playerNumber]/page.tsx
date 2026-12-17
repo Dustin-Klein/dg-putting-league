@@ -82,9 +82,13 @@ export default function PlayerProfilePage() {
 
   return (
     <div className="flex flex-col">
-      <PlayerHeader player={profile.player} ongoingEvents={profile.ongoingEvents} />
+      <PlayerHeader player={profile.player} leagues={profile.leagues} ongoingEvents={profile.ongoingEvents} />
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-7 px-4 pt-7 pb-14 md:px-6">
-        <StatsOverview statistics={profile.statistics} />
+        <StatsOverview
+          statistics={profile.statistics}
+          leagues={profile.leagues}
+          makeRateByDistance={profile.makeRateByDistance}
+        />
         <div className="flex flex-wrap items-start gap-6">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
             <OngoingEvents ongoingEvents={profile.ongoingEvents} />

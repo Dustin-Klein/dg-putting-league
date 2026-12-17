@@ -98,7 +98,9 @@ export function substituteTeamMemberDb(
 
     // Payout entries never change: a new entry takes over a frameless outgoing one, else plays free beside it.
     const outEntryRemoved = !existing && (await teamDb.countEntryFrames(tx, outgoing.event_player_id)) === 0;
-    const pfa = (await computePfaScores(tx, [input.playerId])).get(input.playerId)!;
+    const pfa = (await computePfaScores(tx, [input.playerId], {
+      leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
+    })).get(input.playerId)!;
     let inEventPlayerId: string;
     if (existing) {
       inEventPlayerId = existing.id;

@@ -2,6 +2,8 @@ import 'server-only';
 import { NotFoundError } from '@/lib/errors';
 import type {
   PlayerProfile,
+  PlayerLeagueStatistics,
+  PlayerMakeRateByDistance,
   PlayerStatistics,
   PlayerEventHistory,
   PlayerOngoingEvent,
@@ -21,17 +23,10 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
     throw new NotFoundError('Player not found');
   }
 
-  const { participations: eventParticipations, teamInfoMap } =
-    await playerStatsRepo.getPlayerParticipations(pg, player.id, viewer?.id ?? null, viewer?.isSiteAdmin ?? false);
-
-  if (eventParticipations.length === 0) {
-    return {
-      player,
-      statistics: createEmptyStatistics(),
-      eventHistory: [],
-      ongoingEvents: [],
-    };
-  }
+  const [{ participations: eventParticipations, teamInfoMap }, pools] = await Promise.all([
+    playerStatsRepo.getPlayerParticipations(pg, player.id, viewer?.id ?? null, viewer?.isSiteAdmin ?? false),
+    playerStatsRepo.getLeaguePools(pg, player.id),
+  ]);
 
   // Separate completed events from ongoing events
   const completedParticipations = eventParticipations.filter(
@@ -45,12 +40,11 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
   const completedEventIds = [...new Set(completedParticipations.map((ep) => ep.eventId))];
   const teamIds = [...new Set([...teamInfoMap.values()].map((ti) => ti.teamId))];
   const { frameResults, placements, matchRecordsByTeam } =
-    await playerStatsRepo.getCompletedProfileData(
-      pg,
-      completedEventPlayerIds,
-      completedEventIds,
-      teamIds
-    );
+    completedEventPlayerIds.length === 0
+      ? { frameResults: [], placements: [], matchRecordsByTeam: new Map() }
+      : await playerStatsRepo.getCompletedProfileData(
+          pg, completedEventPlayerIds, completedEventIds, teamIds
+        );
 
   const eventHistory = buildEventHistory(
     completedParticipations,
@@ -71,22 +65,57 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
 
   return {
     player,
+    ...leagueBreakdown(pools, eventParticipations, eventHistory, frameResults),
     statistics,
     eventHistory,
     ongoingEvents,
   };
 }
 
-function createEmptyStatistics(): PlayerStatistics {
+function leagueBreakdown(
+  pools: Awaited<ReturnType<typeof playerStatsRepo.getLeaguePools>>,
+  entries: playerStatsRepo.EventParticipation[],
+  history: PlayerEventHistory[],
+  frames: playerStatsRepo.FrameResultData[]
+) {
+  const byLeague = new Map<string, PlayerLeagueStatistics>();
+  for (const league of [...pools, ...entries]) {
+    const { leagueId, leagueName } = league;
+    if (!byLeague.has(leagueId)) {
+      byLeague.set(leagueId, {
+        leagueId, leagueName, eventsPlayed: 0, totalWins: 0, totalLosses: 0,
+        defaultPool: 'defaultPool' in league ? league.defaultPool : null, perFrameAverage: null,
+      });
+    }
+  }
+  for (const event of history) {
+    const row = byLeague.get(event.leagueId)!;
+    row.eventsPlayed++;
+    row.totalWins += event.wins;
+    row.totalLosses += event.losses;
+  }
+
+  const byEntry = new Map(entries.map(entry => [entry.eventPlayerId, entry]));
+  const totals = new Map<string, { points: number; frames: number }>();
+  const distances = new Map<number, PlayerMakeRateByDistance>();
+  for (const frame of frames) {
+    const entry = byEntry.get(frame.eventPlayerId)!;
+    const total = totals.get(entry.leagueId) ?? { points: 0, frames: 0 };
+    total.points += frame.pointsEarned;
+    total.frames++;
+    totals.set(entry.leagueId, total);
+    if (!entry.puttCountsReliable) continue;
+    const distanceFt = frame.distanceFt;
+    const rate = distances.get(distanceFt) ?? { distanceFt, puttsMade: 0, puttsAttempted: 0 };
+    rate.puttsMade += frame.puttsMade;
+    rate.puttsAttempted += 3;
+    distances.set(distanceFt, rate);
+  }
+  for (const [id, total] of totals) byLeague.get(id)!.perFrameAverage = total.points / total.frames;
   return {
-    eventsPlayed: 0,
-    totalWins: 0,
-    totalLosses: 0,
-    winRate: 0,
-    perFrameAverage: null,
-    perfectMatches: 0,
-    firstPlaceFinishes: 0,
-    topThreeFinishes: 0,
+    leagues: [...byLeague.values()].sort((a, b) => b.eventsPlayed - a.eventsPlayed || a.leagueName.localeCompare(b.leagueName)),
+    makeRateByDistance: [...distances.values()].filter(rate => rate.puttsAttempted >= 30)
+      .sort((a, b) => a.distanceFt - b.distanceFt),
   };
 }
 

@@ -21,6 +21,8 @@ const ACTIONS: Record<string, ActionStyle> = {
   transfer_league_owner: { label: 'Owner transferred', tone: 'warning', target: 'league', subject: 'New owner' },
   add_league_admin: { label: 'League admin added', tone: 'success', target: 'league', subject: 'Admin' },
   remove_league_admin: { label: 'League admin removed', tone: 'danger', target: 'league', subject: 'Admin' },
+  verify_league_history: { label: 'League history verified', tone: 'success', target: 'league' },
+  unverify_league_history: { label: 'League verification removed', tone: 'warning', target: 'league' },
   delete_league: { label: 'League deleted', tone: 'danger', target: 'league' },
   update_event: { label: 'Event edited', tone: 'neutral', target: 'event' },
   delete_event: { label: 'Event deleted', tone: 'danger', target: 'event' },

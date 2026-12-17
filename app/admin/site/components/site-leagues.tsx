@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Loader2, Pencil, Trash2, UserCog, Users } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Loader2, Pencil, Trash2, UserCog, Users } from 'lucide-react';
 import type { SiteLeagueRow } from '@/lib/types/site-admin';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,14 @@ import { formatShortDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
 import { errorMessage, siteAdminFetch } from './site-admin-api';
 import { plural, useAccessRecheck } from './oversight-shared';
-import { DeleteLeagueDialog, EditLeagueDialog, LeagueAdminsDialog, TransferOwnerDialog } from './league-dialogs';
+import {
+  DeleteLeagueDialog,
+  EditLeagueDialog,
+  LeagueAdminsDialog,
+  TransferOwnerDialog,
+  VERIFICATION_EXPLAINER,
+  VerifyLeagueDialog,
+} from './league-dialogs';
 
 type State =
   | { kind: 'loading' }
@@ -21,7 +28,7 @@ type State =
   | { kind: 'error'; message: string }
   | { kind: 'leaving' };
 
-type Pending = { action: 'edit' | 'admins' | 'owner' | 'delete'; leagueId: string };
+type Pending = { action: 'edit' | 'admins' | 'owner' | 'verify' | 'delete'; leagueId: string };
 
 function matches(league: SiteLeagueRow, query: string) {
   return league.name.toLowerCase().includes(query) || (league.city?.toLowerCase().includes(query) ?? false);
@@ -75,6 +82,13 @@ export function SiteLeagues() {
 
   const reload = () => load();
 
+  const replaceLeague = (updated: SiteLeagueRow) =>
+    setState((prev) =>
+      prev.kind === 'ready'
+        ? { ...prev, leagues: prev.leagues.map((league) => (league.id === updated.id ? updated : league)) }
+        : prev
+    );
+
   if (state.kind === 'leaving') return null;
 
   if (state.kind === 'loading') {
@@ -126,6 +140,7 @@ export function SiteLeagues() {
           <p id="site-league-count" role="status" className="text-sm text-muted-foreground">
             {query ? `Showing ${visible.length} of ${plural(leagues.length, 'league')}` : plural(leagues.length, 'league')}
           </p>
+          <p className="text-xs text-muted-foreground">{VERIFICATION_EXPLAINER}</p>
         </div>
         {leagues.length > 0 && (
           <div className="flex w-full flex-col gap-1.5 sm:w-[280px]">
@@ -162,7 +177,18 @@ export function SiteLeagues() {
         </ol>
       )}
 
-      {target && pending && (
+      {target && pending?.action === 'verify' && (
+        <VerifyLeagueDialog
+          key={`verify-${target.id}`}
+          league={target}
+          onClose={close}
+          onDone={() => {}}
+          onReload={reload}
+          onAccessLost={leave}
+          onUpdated={replaceLeague}
+        />
+      )}
+      {target && pending && pending.action !== 'verify' && (
         <LeagueDialog
           key={`${pending.action}-${target.id}`}
           action={pending.action}
@@ -179,7 +205,7 @@ export function SiteLeagues() {
 function LeagueDialog({
   action,
   ...props
-}: { action: Pending['action'] } & Omit<React.ComponentProps<typeof EditLeagueDialog>, 'onReload'>) {
+}: { action: Exclude<Pending['action'], 'verify'> } & Omit<React.ComponentProps<typeof EditLeagueDialog>, 'onReload'>) {
   const dialogProps = { ...props, onReload: props.onDone };
   if (action === 'edit') return <EditLeagueDialog {...dialogProps} />;
   if (action === 'admins') return <LeagueAdminsDialog {...dialogProps} />;
@@ -203,6 +229,11 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
               <StatusBadge tone="success" dot>
                 Live
               </StatusBadge>
+            )}
+            {league.historyVerified ? (
+              <StatusBadge tone="neutral">Verified history</StatusBadge>
+            ) : (
+              <StatusBadge tone="outline">Unverified</StatusBadge>
             )}
           </div>
           <span className="text-sm text-muted-foreground">
@@ -253,8 +284,8 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
         <Fact label="Last">{league.lastEventDate ? formatShortDate(league.lastEventDate) : '—'}</Fact>
       </dl>
 
-      {/* Four equal cells on a phone so Delete never wraps onto its own line. */}
-      <div data-testid="league-actions" className="grid grid-cols-4 gap-1 border-t border-muted px-1.5 py-1.5 sm:flex sm:items-center sm:px-3.5">
+      {/* Five equal cells on a phone so Delete never wraps onto its own line. */}
+      <div data-testid="league-actions" className="grid grid-cols-5 gap-1 border-t border-muted px-1.5 py-1.5 sm:flex sm:items-center sm:px-3.5">
         <Button variant="ghost" size="sm" className="max-sm:px-1!" onClick={() => onAction('edit')} aria-label={`Edit ${league.name}`}>
           <Pencil className="max-sm:hidden" aria-hidden="true" />
           Edit
@@ -266,6 +297,16 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
         <Button variant="ghost" size="sm" className="max-sm:px-1!" onClick={() => onAction('owner')} aria-label={`Transfer ownership of ${league.name}`}>
           <UserCog className="max-sm:hidden" aria-hidden="true" />
           Transfer
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-sm:px-1!"
+          onClick={() => onAction('verify')}
+          aria-label={league.historyVerified ? `Remove verification from ${league.name}` : `Verify history of ${league.name}`}
+        >
+          <BadgeCheck className="max-sm:hidden" aria-hidden="true" />
+          {league.historyVerified ? 'Unverify' : 'Verify'}
         </Button>
         <Button
           variant="ghost"

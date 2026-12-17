@@ -211,6 +211,45 @@ export function DeleteLeagueDialog({ league, onClose, onDone, onReload, onAccess
   );
 }
 
+export const VERIFICATION_EXPLAINER =
+  'Frames from verified leagues count toward pool seeding in other leagues at the same distance.';
+
+export function VerifyLeagueDialog({
+  league,
+  onClose,
+  onDone,
+  onReload,
+  onAccessLost,
+  onUpdated,
+}: LeagueDialogProps & { onUpdated: (league: SiteLeagueRow) => void }) {
+  const verify = !league.historyVerified;
+  return (
+    <ActionDialog
+      idPrefix="site-league-verify"
+      thing="league"
+      title={verify ? `Verify history of ${titleName(league)}?` : `Remove verification from ${titleName(league)}?`}
+      description={
+        verify
+          ? `${VERIFICATION_EXPLAINER} The league's own pools are unaffected.`
+          : "Its frames stop counting toward pool seeding in other leagues. The league's own pools are unaffected."
+      }
+      submitLabel={verify ? 'Verify history' : 'Remove verification'}
+      onClose={onClose}
+      onDone={onDone}
+      onReload={onReload}
+      onAccessLost={onAccessLost}
+      onSubmit={async ({ reason }) => {
+        const { league: updated } = await siteAdminFetch<{ success: true; league: SiteLeagueRow }>(
+          `${leagueUrl(league)}/verification`,
+          { method: 'PUT', json: { historyVerified: verify, reason } }
+        );
+        onUpdated(updated);
+        return { title: verify ? 'League history verified' : 'League verification removed', description: league.name };
+      }}
+    />
+  );
+}
+
 type AdminStep = { kind: 'list' } | { kind: 'remove'; admin: SiteLeagueAdmin };
 
 /** Lists the league's admins; adding or removing one is its own audited write, so the dialog stays open. */

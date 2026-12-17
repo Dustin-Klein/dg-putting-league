@@ -8,7 +8,8 @@ import {
   bracket_participant,
   event_players,
   frame_results,
-  player_profiles,
+  events,
+  league_player_settings,
   players,
   qualification_frames,
   team_member_substitutions,
@@ -196,13 +197,17 @@ export async function getFullTeamsForEvent(ex: Executor, eventId: string, includ
       full_name: players.full_name,
       nickname: players.nickname,
       player_created_at: players.created_at,
-      default_pool: player_profiles.default_pool,
+      default_pool: sql<'A' | 'B'>`coalesce(${league_player_settings.default_pool}, 'B')`,
     })
     .from(teams)
     .leftJoin(team_members, eq(team_members.team_id, teams.id))
     .leftJoin(event_players, eq(event_players.id, team_members.event_player_id))
     .leftJoin(players, eq(players.id, event_players.player_id))
-    .leftJoin(player_profiles, eq(player_profiles.player_id, players.id))
+    .innerJoin(events, eq(events.id, teams.event_id))
+    .leftJoin(league_player_settings, and(
+      eq(league_player_settings.player_id, players.id),
+      eq(league_player_settings.league_id, events.league_id)
+    ))
     .where(eq(teams.event_id, eventId))
     .orderBy(asc(teams.seed), asc(team_members.slot));
 

@@ -87,7 +87,7 @@ export async function getLeagueById(ex: Executor, leagueId: string): Promise<Lea
 
 /** Serialize membership and ownership changes without blocking event FK checks. */
 export async function lockLeagueForWrite(ex: Executor, leagueId: string, lock: 'no key update' | 'update' = 'no key update') {
-  const [row] = await ex.select({ name: leagues.name, city: leagues.city }).from(leagues)
+  const [row] = await ex.select({ name: leagues.name, city: leagues.city, historyVerified: leagues.history_verified }).from(leagues)
     .where(eq(leagues.id, leagueId)).for(lock);
   if (!row) throw new NotFoundError('League not found');
   return row;

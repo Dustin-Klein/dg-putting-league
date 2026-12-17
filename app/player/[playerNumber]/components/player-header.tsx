@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { PoolBadge } from '@/components/pool-badge';
 import type { Player } from '@/lib/types/player';
-import type { PlayerOngoingEvent } from '@/lib/types/player-statistics';
+import type { PlayerLeagueStatistics, PlayerOngoingEvent } from '@/lib/types/player-statistics';
 
 interface PlayerHeaderProps {
   player: Player;
+  leagues?: PlayerLeagueStatistics[];
   ongoingEvents?: PlayerOngoingEvent[];
 }
 
@@ -21,7 +22,8 @@ function initials(name: string): string {
 }
 
 /** Scoreboard band at the top of a player's page; dark in both themes. */
-export function PlayerHeader({ player, ongoingEvents = [] }: PlayerHeaderProps) {
+export function PlayerHeader({ player, leagues = [], ongoingEvents = [] }: PlayerHeaderProps) {
+  const defaultPools = leagues.filter((league) => league.defaultPool !== null);
   const live = ongoingEvents.find((event) => event.eventStatus === 'bracket');
 
   return (
@@ -46,9 +48,14 @@ export function PlayerHeader({ player, ongoingEvents = [] }: PlayerHeaderProps) 
             <div className="flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground">
               {player.player_number && <span>Player #{player.player_number}</span>}
               {player.nickname && <span>&quot;{player.nickname}&quot;</span>}
-              {player.default_pool && (
-                <span className="inline-flex items-center gap-1.5">
-                  Default Pool <PoolBadge pool={player.default_pool} />
+              {defaultPools.length > 0 && (
+                <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span>Default Pool</span>
+                  {defaultPools.map((league) => (
+                    <span key={league.leagueId} className="inline-flex items-center gap-1.5">
+                      {league.leagueName} <PoolBadge pool={league.defaultPool} />
+                    </span>
+                  ))}
                 </span>
               )}
             </div>
