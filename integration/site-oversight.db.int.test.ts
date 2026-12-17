@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray, like } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import postgres from 'postgres';
+import { PUT as verify } from '@/app/api/site-admin/leagues/[leagueId]/verification/route';
 import { POST as createLeague } from '@/app/api/league/route';
 import { GET as listLeagues } from '@/app/api/site-admin/leagues/route';
 import { DELETE as deleteLeague, PATCH as editLeague } from '@/app/api/site-admin/leagues/[leagueId]/route';
@@ -72,6 +73,7 @@ function leagueApi(leagueId: string) {
   const path = '/leagues/' + leagueId;
   const context = { params: Promise.resolve({ leagueId }) };
   return {
+    verify: (historyVerified: boolean) => verify(request('PUT', path + '/verification', { historyVerified, reason }), context),
     patch: (body: unknown) => editLeague(request('PATCH', path, body), context),
     add: (email: string) => addAdmin(request('POST', path + '/admins', { email, reason }), context),
     remove: (userId: string) => removeAdmin(request('DELETE', path + '/admins/' + userId, { reason }),
@@ -112,7 +114,7 @@ async function setup(tx: Tx) {
   return { leagueId, api: leagueApi(leagueId), expected: { name, city } };
 }
 
-it.each(['unverified', 'revoked'])('denies all nine endpoints with %s access even as a local owner', async mode => {
+it.each(['unverified', 'revoked'])('denies all ten endpoints with %s access even as a local owner', async mode => {
   await withRollback(db, async tx => {
     const { leagueId, eventId } = await seedEvent(tx, { players: 0 });
     await insertLeagueAdmin(tx, leagueId, actor.id, 'owner');
@@ -125,6 +127,7 @@ it.each(['unverified', 'revoked'])('denies all nine endpoints with %s access eve
     await response(listLeagues(request('GET', '/leagues')), 403);
     await response(listEvents(request('GET', '/events')), 403);
     await response(league.patch({ name: 'Test', expected: { name, city }, reason }), 403);
+    await response(league.verify(true), 403);
     await response(league.add(member.email), 403);
     await response(league.remove(member.id), 403);
     await response(league.transfer(member.email, name), 403);
@@ -585,4 +588,17 @@ it('serializes competing transfers and denies a waiting transfer when revocation
     await admin`delete from putting_league.site_admins where user_id in (${actor.id}, ${owner.id})`;
     await admin`delete from putting_league.site_admin_audit where actor_id in (${actor.id}, ${owner.id})`;
   }
+});
+
+it('audits both directions of history verification and skips retries', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId, api } = await setup(tx);
+    for (const historyVerified of [true, true, false]) {
+      expect(await response(api.verify(historyVerified))).toMatchObject({
+        success: true, league: { id: leagueId, historyVerified },
+      });
+    }
+    expect(await history()).toEqual(['unverify_league_history', 'verify_league_history'].map(action =>
+      expect.objectContaining({ action, targetId: leagueId, reason, changedFields: ['history_verified'] })));
+  });
 });

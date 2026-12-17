@@ -301,6 +301,7 @@ export function PlayerManagement({
         identifier: formData.get('identifier')?.toString().trim(),
         email: formData.get('email')?.toString().trim(),
         default_pool: selectedPool,
+        event_id: event.id,
       };
 
       const response = await fetch(`/api/players`, {

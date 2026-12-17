@@ -239,7 +239,9 @@ export function fillByeDb(ex: Executor, eventId: string, input: FillByeInput): P
     await lockMatches(tx, await bracketDb.getMatchIdsForEvent(tx, eventId), eventId);
     const context = await requireBracketContext(tx, eventId);
 
-    const scores = await computePfaScores(tx, input.playerIds);
+    const scores = await computePfaScores(tx, input.playerIds, {
+      leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
+    });
     const entrants = input.playerIds.map((playerId, i) => ({ playerId, payment: input.payments[i], ...scores.get(playerId)! }));
     // Pool-paired doubles: the higher score takes Pool A (slot 1), as every other team has one of each.
     const pooled = usesPools({ teamSize: config.team_size, teamAssignment: config.team_assignment });

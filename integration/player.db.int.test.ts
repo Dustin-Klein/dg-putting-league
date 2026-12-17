@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { player_profiles, players } from '@/lib/db/schema';
+import { league_player_settings, players } from '@/lib/db/schema';
 import {
   getPlayerIdsInEvent,
   insertPlayer,
@@ -19,7 +19,7 @@ describe('player repository (drizzle)', () => {
         full_name: 'Test Disc Golfer',
         email: 'test@example.com',
         nickname: 'Ace',
-        default_pool: 'A',
+        setting: { league_id: (await seedEvent(tx, { players: 0 })).leagueId, default_pool: 'A' },
       });
 
       expect(created.id).toBeDefined();
@@ -38,8 +38,8 @@ describe('player repository (drizzle)', () => {
       // The default pool is putting-league data, kept out of the shared players table
       const [profile] = await tx
         .select()
-        .from(player_profiles)
-        .where(eq(player_profiles.player_id, created.id));
+        .from(league_player_settings)
+        .where(eq(league_player_settings.player_id, created.id));
       expect(profile?.default_pool).toBe('A');
     });
   });
@@ -49,8 +49,8 @@ describe('player repository (drizzle)', () => {
       const created = await insertPlayer(tx, { full_name: 'Poolless Player' });
       const profiles = await tx
         .select()
-        .from(player_profiles)
-        .where(eq(player_profiles.player_id, created.id));
+        .from(league_player_settings)
+        .where(eq(league_player_settings.player_id, created.id));
       expect(profiles).toHaveLength(0);
     });
   });

@@ -158,7 +158,7 @@ export function TeamDisplay({ event, isAdmin = false, onChanged }: TeamDisplayPr
             <li>• Scores based on qualification round performance</li>
           ) : (
             <>
-              <li>• Scores based on PFA (Per Frame Average) from the last 18 months</li>
+              <li>• Scores based on PFA (Per Frame Average): putts made per frame over the last 18 months, from this league and verified leagues at the same distance</li>
               <li>
                 • Players with no frame history show &quot;X&quot;
                 {pooled && ' and are assigned pools by default pool setting'}

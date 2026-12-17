@@ -14,8 +14,9 @@ export async function POST(request: NextRequest) {
       name: z.string().trim().min(1),
       email: z.string().trim().email(),
       nickname: z.string().trim().optional(),
-      default_pool: z.enum(['A','B']).optional(),
-    });
+      event_id: z.uuid().optional(),
+      default_pool: z.enum(['A', 'B']).optional(),
+    }).refine(data => !data.default_pool || !!data.event_id);
 
     const body = await request.json();
     const parsed = schema.parse(body);
@@ -24,7 +25,8 @@ export async function POST(request: NextRequest) {
       name: parsed.name,
       email: parsed.email,
       nickname: parsed.nickname,
-      defaultPool: parsed.default_pool as 'A' | 'B' | undefined,
+      eventId: parsed.event_id,
+      defaultPool: parsed.default_pool,
     });
 
     logger.info('player_created', { playerId: result.id });

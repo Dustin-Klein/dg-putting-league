@@ -1,18 +1,18 @@
 import 'server-only';
 import { eq, ilike, inArray } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
-import { event_players, player_profiles, players } from '@/lib/db/schema';
+import { event_players, league_player_settings, players } from '@/lib/db/schema';
 import type { PlayerSearchResult } from '@/lib/types/player';
 
 export interface InsertPlayerInput {
   full_name: string;
   email?: string;
   nickname?: string;
-  default_pool?: 'A' | 'B';
+  setting?: { league_id: string; default_pool: 'A' | 'B' };
 }
 
 /**
- * Insert a new player, and their putting-league profile when they have a default pool.
+ * Insert a new player, and their league setting when they have a default pool.
  * Two inserts: run it in the caller's transaction.
  */
 export async function insertPlayer(
@@ -28,10 +28,10 @@ export async function insertPlayer(
     })
     .returning({ id: players.id });
 
-  if (playerData.default_pool) {
-    await ex.insert(player_profiles).values({
+  if (playerData.setting) {
+    await ex.insert(league_player_settings).values({
       player_id: newPlayer.id,
-      default_pool: playerData.default_pool,
+      ...playerData.setting,
     });
   }
 

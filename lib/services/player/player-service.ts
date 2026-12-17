@@ -3,6 +3,7 @@ import { withTransaction, type Executor } from '@/lib/db/tx';
 import { BadRequestError } from '@/lib/errors';
 import {
   authorizeAnyLeagueAdmin,
+  authorizeEventAdmin,
   authorizeAuthenticated,
   authorizeEventView,
   authorizePublicRead,
@@ -16,6 +17,7 @@ type CreatePlayerInput = {
   name: string;
   email: string;
   nickname?: string;
+  eventId?: string;
   defaultPool?: 'A' | 'B';
 };
 
@@ -23,7 +25,9 @@ type CreatePlayerInput = {
  * Create a new player
  */
 export async function createPlayer(input: CreatePlayerInput) {
-  const { pg } = await authorizeAnyLeagueAdmin();
+  if (input.defaultPool && !input.eventId) throw new BadRequestError('Default pool requires an event');
+  const access = input.eventId ? await authorizeEventAdmin(input.eventId) : null;
+  const { pg } = access ?? await authorizeAnyLeagueAdmin();
 
   const { name, email, nickname, defaultPool } = input;
 
@@ -40,7 +44,7 @@ export async function createPlayer(input: CreatePlayerInput) {
       full_name: name,
       email,
       nickname,
-      default_pool: defaultPool,
+      setting: access && defaultPool ? { league_id: access.event.league_id, default_pool: defaultPool } : undefined,
     })
   );
 }

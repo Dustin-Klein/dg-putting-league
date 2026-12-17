@@ -51,6 +51,7 @@ export interface SiteLeagueAdmin {
 }
 
 export interface SiteLeagueRow {
+  historyVerified: boolean;
   id: string;
   name: string;
   city: string | null;
@@ -79,6 +80,8 @@ export interface SiteEventRow {
 }
 
 const reason = z.enum(['organizer_request', 'correction', 'cleanup', 'security', 'coverage']);
+export const siteLeagueVerificationSchema = z.strictObject({ historyVerified: z.boolean(), reason });
+export type SiteLeagueVerification = z.infer<typeof siteLeagueVerificationSchema>;
 export type SiteAdminReason = z.infer<typeof reason>;
 
 const email = z.string().trim().toLowerCase().pipe(z.email());
@@ -133,10 +136,11 @@ export interface SiteAdminAuditEntry {
    * Null when there is no corresponding account or email. */
   subjectEmail: string | null;
   action: 'bootstrap' | SiteAdminChange['action'] | 'correct_player'
+    | 'verify_league_history' | 'unverify_league_history'
     | 'update_league' | 'transfer_league_owner' | 'add_league_admin' | 'remove_league_admin'
     | 'delete_league' | 'update_event' | 'delete_event';
   reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'] | SiteAdminReason;
-  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location')[];
+  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location' | 'history_verified')[];
 }
 
 export interface SiteAdminDashboard {

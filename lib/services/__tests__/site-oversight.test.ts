@@ -8,7 +8,7 @@ import { authorizeSiteAdmin } from '@/lib/services/auth';
 import { deleteEventTx } from '@/lib/services/event';
 import {
   addSiteLeagueAdmin, deleteSiteEvent, deleteSiteLeague, getSiteEvents, getSiteLeagues, removeSiteLeagueAdmin,
-  transferSiteLeagueOwner, updateSiteEvent, updateSiteLeague,
+  setLeagueVerification, transferSiteLeagueOwner, updateSiteEvent, updateSiteLeague,
 } from '@/lib/services/site-admin';
 
 jest.mock('@/lib/services/auth', () => ({ authorizeSiteAdmin: jest.fn() }));
@@ -45,7 +45,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   (authorizeSiteAdmin as jest.Mock).mockResolvedValue({ user: { id: actorId }, pg });
   jest.mocked(isSiteAdmin).mockResolvedValue(true);
-  jest.mocked(leagues.lockLeagueForWrite).mockResolvedValue(expected);
+  jest.mocked(leagues.lockLeagueForWrite).mockResolvedValue({ ...expected, historyVerified: false });
   jest.mocked(leagues.getUserIdByEmail).mockResolvedValue('member');
   jest.mocked(leagues.getLeagueAdminRole).mockResolvedValue('admin');
   jest.mocked(events.listLeagueEventIds).mockResolvedValue([eventId]);
@@ -66,6 +66,7 @@ it.each([getSiteLeagues, getSiteEvents])('checks membership inside each read sna
 });
 
 it.each([
+  ['verify', () => setLeagueVerification(leagueId, { historyVerified: true, reason })],
   ['update league', () => updateSiteLeague(leagueId, { expected, name: 'After', reason })],
   ['transfer', () => transferSiteLeagueOwner(leagueId, transfer)],
   ['add', () => addSiteLeagueAdmin(leagueId, admin)],
@@ -137,4 +138,13 @@ it('refuses a league cascade onto a newly created event without its lock', async
   expect(calls).toEqual([...calls].sort((a, b) => a - b));
   expect(leagues.deleteLeague).not.toHaveBeenCalled();
   expect(appendSiteAudit).not.toHaveBeenCalled();
+});
+
+it('records the league and changed field for verification', async () => {
+  await setLeagueVerification(leagueId, { historyVerified: true, reason });
+  expect(oversight.updateSiteLeague).toHaveBeenCalledWith(pg, leagueId, { history_verified: true });
+  expect(appendSiteAudit).toHaveBeenCalledWith(pg, {
+    actorId, targetId: leagueId, targetLabel: expected.name, subjectId: null,
+    action: 'verify_league_history', reason, changedFields: ['history_verified'],
+  });
 });

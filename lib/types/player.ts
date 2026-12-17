@@ -10,7 +10,6 @@ export interface Player {
   nickname?: string | null;
   email?: string | null;
   created_at: string;
-  default_pool?: 'A' | 'B' | null;
   player_number?: number | null;
   // Computed display field (not in database)
   display_identifier?: string;
@@ -42,7 +41,7 @@ export interface EventPlayer {
   /** Admin-only: the player's first event in this league (no earlier-dated entry). */
   is_new?: boolean;
   created_at: string;
-  player: Player;
+  player: Player & { default_pool?: 'A' | 'B' | null };
 }
 
 export interface SearchPlayerResponse {

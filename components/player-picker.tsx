@@ -82,7 +82,12 @@ export function PlayerPicker({
       const response = await fetch('/api/players', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newPlayer.name.trim(), email: newPlayer.email.trim(), default_pool: newPlayer.pool }),
+        body: JSON.stringify({
+          name: newPlayer.name.trim(),
+          email: newPlayer.email.trim(),
+          default_pool: newPlayer.pool,
+          event_id: eventId,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not create the player');

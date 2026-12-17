@@ -16,7 +16,7 @@ import {
   league_admins,
   leagues,
   match_frames,
-  player_profiles,
+  league_player_settings,
   players,
   team_members,
   teams,
@@ -36,10 +36,8 @@ export async function getPlayerByNumber(
       full_name: players.full_name,
       nickname: players.nickname,
       created_at: players.created_at,
-      default_pool: player_profiles.default_pool,
     })
     .from(players)
-    .leftJoin(player_profiles, eq(player_profiles.player_id, players.id))
     .where(eq(players.player_number, playerNumber))
     .limit(1);
 
@@ -47,7 +45,17 @@ export async function getPlayerByNumber(
   return player ? { ...player, created_at: toIsoTimestamp(player.created_at) } : null;
 }
 
+/** Pool badges are public even for a setting created before the first entry. */
+export function getLeaguePools(ex: Executor, playerId: string) {
+  return ex.select({
+    leagueId: leagues.id, leagueName: leagues.name, defaultPool: league_player_settings.default_pool,
+  }).from(league_player_settings)
+    .innerJoin(leagues, eq(leagues.id, league_player_settings.league_id))
+    .where(eq(league_player_settings.player_id, playerId));
+}
+
 export interface EventParticipation {
+  puttCountsReliable: boolean;
   eventPlayerId: string;
   eventId: string;
   eventDate: string;
@@ -107,6 +115,7 @@ export async function getPlayerParticipations(
       leagueName: leagues.name,
       location: events.location,
       eventStatus: events.status,
+      puttCountsReliable: events.putt_counts_reliable,
       teamId: teams.id,
       seed: teams.seed,
       teammateEventPlayerId: teammateMember.event_player_id,
@@ -152,6 +161,7 @@ export async function getPlayerParticipations(
         leagueName: row.leagueName,
         location: row.location,
         eventStatus: row.eventStatus,
+        puttCountsReliable: row.puttCountsReliable,
       });
     }
 
@@ -181,6 +191,7 @@ export interface FrameResultData {
   frameNumber: number;
   puttsMade: number;
   pointsEarned: number;
+  distanceFt: number;
 }
 
 export interface EventPlacementData {
@@ -237,6 +248,7 @@ export async function getCompletedProfileData(
         'frameId', mf.id,
         'frameNumber', mf.frame_number,
         'puttsMade', fr.putts_made,
+        'distanceFt', round(fr.putt_distance_ft),
         'pointsEarned', fr.points_earned
       ))
       from ${frame_results} fr

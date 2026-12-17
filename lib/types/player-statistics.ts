@@ -50,9 +50,27 @@ export interface PlayerStatistics {
 }
 
 /**
- * Combined player profile response
+ * Completed events and league-specific pool preference
  */
+export interface PlayerLeagueStatistics {
+  leagueId: string;
+  leagueName: string;
+  eventsPlayed: number;
+  totalWins: number;
+  totalLosses: number;
+  perFrameAverage: number | null;   // points per frame, this league only
+  defaultPool: 'A' | 'B' | null;    // league_player_settings for this league
+}
+
+export interface PlayerMakeRateByDistance {
+  distanceFt: number;               // whole feet
+  puttsMade: number;
+  puttsAttempted: number;           // frames × 3
+}
+
 export interface PlayerProfile {
+  leagues: PlayerLeagueStatistics[];
+  makeRateByDistance: PlayerMakeRateByDistance[];
   player: Player;
   statistics: PlayerStatistics;
   eventHistory: PlayerEventHistory[];

@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, inArray, lt, notExists, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Executor } from '@/lib/db/tx';
-import { bracket_match, event_players, events, lanes, league_admins, player_profiles, players, qualification_frames, qualification_rounds, team_member_substitutions, team_members, teams } from '@/lib/db/schema';
+import { bracket_match, event_players, events, lanes, league_admins, league_player_settings, players, qualification_frames, qualification_rounds, team_member_substitutions, team_members, teams } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import type { BracketFormat, EventLinkType, EventStatus, PayoutPlace, TeamAssignment } from '@/lib/types/event';
@@ -123,7 +123,7 @@ export async function getEventWithPlayers(
       full_name: players.full_name,
       nickname: players.nickname,
       player_created_at: players.created_at,
-      default_pool: player_profiles.default_pool,
+      default_pool: sql<'A' | 'B'>`coalesce(${league_player_settings.default_pool}, 'B')`,
       player_number: players.player_number,
       // Admin-only: payment and the handicap bookkeeping behind the public zone/distance.
       ...(opts.includePaymentType
@@ -139,7 +139,11 @@ export async function getEventWithPlayers(
     .select(playerSelection)
     .from(event_players)
     .innerJoin(players, eq(players.id, event_players.player_id))
-    .leftJoin(player_profiles, eq(player_profiles.player_id, players.id))
+    .innerJoin(events, eq(events.id, event_players.event_id))
+    .leftJoin(league_player_settings, and(
+      eq(league_player_settings.player_id, players.id),
+      eq(league_player_settings.league_id, events.league_id)
+    ))
     .where(eq(event_players.event_id, eventId));
 
   const eventPlayerById = new Map<string, EventPlayer>();

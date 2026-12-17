@@ -285,6 +285,10 @@ describe('Event Player Service', () => {
 
       await computePoolAssignments(eventId, event);
 
+      expect(eventPlayerRepo.getPfaScoresBulk).toHaveBeenCalledWith(
+        expect.anything(), players.map(p => p.player_id), expect.any(Date),
+        { leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft }
+      );
       const sinceArg = (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mock.calls[0][2] as Date;
       const now = new Date();
       const diffMs = now.getTime() - sinceArg.getTime();
@@ -368,8 +372,8 @@ describe('Event Player Service', () => {
       );
 
       // Mock bulk queries - first player has PFA history, second doesn't
-      const pfaScores = new Map<string, { totalPoints: number; frameCount: number }>();
-      pfaScores.set(players[0].player_id, { totalPoints: 3, frameCount: 1 });
+      const pfaScores = new Map<string, { totalPutts: number; frameCount: number }>();
+      pfaScores.set(players[0].player_id, { totalPutts: 3, frameCount: 1 });
       // Second player has no PFA data
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
@@ -395,13 +399,13 @@ describe('Event Player Service', () => {
       );
 
       // Players 0-3: no PFA (default), Players 4-9: have PFA scores
-      const pfaScores = new Map<string, { totalPoints: number; frameCount: number }>();
-      pfaScores.set(players[4].player_id, { totalPoints: 50, frameCount: 10 }); // 5.0
-      pfaScores.set(players[5].player_id, { totalPoints: 45, frameCount: 10 }); // 4.5
-      pfaScores.set(players[6].player_id, { totalPoints: 40, frameCount: 10 }); // 4.0
-      pfaScores.set(players[7].player_id, { totalPoints: 35, frameCount: 10 }); // 3.5
-      pfaScores.set(players[8].player_id, { totalPoints: 30, frameCount: 10 }); // 3.0
-      pfaScores.set(players[9].player_id, { totalPoints: 25, frameCount: 10 }); // 2.5
+      const pfaScores = new Map<string, { totalPutts: number; frameCount: number }>();
+      pfaScores.set(players[4].player_id, { totalPutts: 50, frameCount: 20 }); // 2.5
+      pfaScores.set(players[5].player_id, { totalPutts: 45, frameCount: 20 }); // 2.25
+      pfaScores.set(players[6].player_id, { totalPutts: 40, frameCount: 20 }); // 2.0
+      pfaScores.set(players[7].player_id, { totalPutts: 35, frameCount: 20 }); // 1.75
+      pfaScores.set(players[8].player_id, { totalPutts: 30, frameCount: 20 }); // 1.5
+      pfaScores.set(players[9].player_id, { totalPutts: 25, frameCount: 20 }); // 1.25
       // Players 0-3 have no PFA data (will be 'default' scoring method)
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
@@ -480,11 +484,11 @@ describe('Event Player Service', () => {
         players
       );
 
-      const pfaScores = new Map<string, { totalPoints: number; frameCount: number }>();
-      pfaScores.set(players[4].player_id, { totalPoints: 40, frameCount: 10 }); // 4.0
-      pfaScores.set(players[5].player_id, { totalPoints: 30, frameCount: 10 }); // 3.0
-      pfaScores.set(players[6].player_id, { totalPoints: 20, frameCount: 10 }); // 2.0
-      pfaScores.set(players[7].player_id, { totalPoints: 10, frameCount: 10 }); // 1.0
+      const pfaScores = new Map<string, { totalPutts: number; frameCount: number }>();
+      pfaScores.set(players[4].player_id, { totalPutts: 40, frameCount: 20 }); // 2.0
+      pfaScores.set(players[5].player_id, { totalPutts: 30, frameCount: 20 }); // 1.5
+      pfaScores.set(players[6].player_id, { totalPutts: 20, frameCount: 20 }); // 1.0
+      pfaScores.set(players[7].player_id, { totalPutts: 10, frameCount: 20 }); // 0.5
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
@@ -503,7 +507,7 @@ describe('Event Player Service', () => {
       expect(pfaInB).toHaveLength(3);
 
       // The one PFA player in A should be the highest scored
-      expect(pfaInA[0].pfaScore).toBe(4.0);
+      expect(pfaInA[0].pfaScore).toBe(2.0);
     });
 
     it('should behave as before when all players have PFA scores', async () => {
@@ -514,13 +518,13 @@ describe('Event Player Service', () => {
         players
       );
 
-      const pfaScores = new Map<string, { totalPoints: number; frameCount: number }>();
-      pfaScores.set(players[0].player_id, { totalPoints: 60, frameCount: 10 }); // 6.0
-      pfaScores.set(players[1].player_id, { totalPoints: 50, frameCount: 10 }); // 5.0
-      pfaScores.set(players[2].player_id, { totalPoints: 40, frameCount: 10 }); // 4.0
-      pfaScores.set(players[3].player_id, { totalPoints: 30, frameCount: 10 }); // 3.0
-      pfaScores.set(players[4].player_id, { totalPoints: 20, frameCount: 10 }); // 2.0
-      pfaScores.set(players[5].player_id, { totalPoints: 10, frameCount: 10 }); // 1.0
+      const pfaScores = new Map<string, { totalPutts: number; frameCount: number }>();
+      pfaScores.set(players[0].player_id, { totalPutts: 60, frameCount: 20 }); // 3.0
+      pfaScores.set(players[1].player_id, { totalPutts: 50, frameCount: 20 }); // 2.5
+      pfaScores.set(players[2].player_id, { totalPutts: 40, frameCount: 20 }); // 2.0
+      pfaScores.set(players[3].player_id, { totalPutts: 30, frameCount: 20 }); // 1.5
+      pfaScores.set(players[4].player_id, { totalPutts: 20, frameCount: 20 }); // 1.0
+      pfaScores.set(players[5].player_id, { totalPutts: 10, frameCount: 20 }); // 0.5
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
@@ -535,8 +539,8 @@ describe('Event Player Service', () => {
       // Pool A should have the highest scores
       const poolAScores = poolA.map(p => p.pfaScore).sort((a, b) => b - a);
       const poolBScores = poolB.map(p => p.pfaScore).sort((a, b) => b - a);
-      expect(poolAScores).toEqual([6.0, 5.0, 4.0]);
-      expect(poolBScores).toEqual([3.0, 2.0, 1.0]);
+      expect(poolAScores).toEqual([3.0, 2.5, 2.0]);
+      expect(poolBScores).toEqual([1.5, 1.0, 0.5]);
     });
 
     it('should handle odd number of players', async () => {
@@ -592,9 +596,8 @@ describe('Event Player Service', () => {
     });
 
     it('should balance pools when all players have null default_pool', async () => {
-      // Simulates the common case: null default_pool falls back to 'B'
       const players = createMockEventPlayers(8, eventId);
-      players.forEach(p => { p.player.default_pool = 'B'; });
+      players.forEach(p => { delete p.player.default_pool; });
 
       const event = createMockEventWithDetails(
         { id: eventId, qualification_round_enabled: false },
@@ -605,6 +608,7 @@ describe('Event Player Service', () => {
 
       const result = await computePoolAssignments(eventId, event);
 
+      expect(result.every(row => row.defaultPool === 'B')).toBe(true);
       expect(result.filter(r => r.pool === 'A')).toHaveLength(4);
       expect(result.filter(r => r.pool === 'B')).toHaveLength(4);
     });

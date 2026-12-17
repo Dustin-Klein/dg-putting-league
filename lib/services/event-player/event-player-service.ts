@@ -176,20 +176,21 @@ function assignPools(players: PoolInput[]): { pool: 'A' | 'B' }[] {
 }
 
 /**
- * Each player's PFA over the lookback window (every event's frames, not one event's),
+ * Each player's PFA over the lookback window (own and eligible verified history),
  * or a 'default' score of 0 when they have no frames in it. Callers authorize first.
  */
 export async function computePfaScores(
   ex: Executor,
-  playerIds: string[]
+  playerIds: string[],
+  context: { leagueId: string; puttDistanceFt: number }
 ): Promise<Map<string, { score: number; scoringMethod: 'pfa' | 'default' }>> {
-  const pfaData = await eventPlayerRepo.getPfaScoresBulk(ex, playerIds, getPfaSinceDate());
+  const pfaData = await eventPlayerRepo.getPfaScoresBulk(ex, playerIds, getPfaSinceDate(), context);
   return new Map(playerIds.map((playerId) => {
     const data = pfaData.get(playerId);
     return [
       playerId,
       data && data.frameCount > 0
-        ? { score: data.totalPoints / data.frameCount, scoringMethod: 'pfa' as const }
+        ? { score: data.totalPutts / data.frameCount, scoringMethod: 'pfa' as const }
         : { score: 0, scoringMethod: 'default' as const },
     ];
   }));
@@ -247,7 +248,9 @@ export async function computePlayerScoresDb(
       defaultPool: (eventPlayer.player.default_pool || 'B') as 'A' | 'B',
     }));
   } else {
-    const pfaScores = await computePfaScores(pg, event.players.map((ep) => ep.player_id));
+    const pfaScores = await computePfaScores(pg, event.players.map((ep) => ep.player_id), {
+      leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
+    });
 
     playersWithScores = event.players.map((eventPlayer) => {
       const { score, scoringMethod } = pfaScores.get(eventPlayer.player_id)!;

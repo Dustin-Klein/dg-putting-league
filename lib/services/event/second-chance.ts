@@ -161,7 +161,9 @@ export async function syncSecondChancePlayers(
     }
     const newPlayerIds = playerId === undefined ? pending : [playerId];
     if (newPlayerIds.length > 0) {
-      const pfaScores = await computePfaScores(tx, newPlayerIds);
+      const pfaScores = await computePfaScores(tx, newPlayerIds, {
+        leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
+      });
       await eventPlayerDb.insertScoredEventPlayers(tx, eventId, newPlayerIds.map((playerId) => {
         const { score, scoringMethod } = pfaScores.get(playerId)!;
         return { player_id: playerId, pfa_score: score, scoring_method: scoringMethod };
