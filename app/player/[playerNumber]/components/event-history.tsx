@@ -4,99 +4,53 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils/utils';
 import { PoolBadge } from '@/components/pool-badge';
 import { formatPlacement } from '@/lib/utils/format-utils';
-import { formatShortDate, parseLocalDate } from '@/lib/utils/date-utils';
-import { EventsTable, type EventColumn } from './events-table';
+import { formatShortDate } from '@/lib/utils/date-utils';
 import type { PlayerEventHistory } from '@/lib/types/player-statistics';
 
-interface EventHistoryProps {
-  eventHistory: PlayerEventHistory[];
+interface EventListProps {
+  events: PlayerEventHistory[];
+  showLeague?: boolean;
 }
 
-const columns: EventColumn<PlayerEventHistory>[] = [
-  {
-    header: 'Place',
-    cell: (event) =>
-      event.placement !== null ? (
-        <span
-          className={cn(
-            'inline-flex h-8 w-11 items-center justify-center rounded-lg font-score text-lg font-bold',
-            event.placement === 1 ? 'bg-gold/15 text-gold' : 'bg-muted text-foreground'
-          )}
-        >
-          {formatPlacement(event.placement)}
-        </span>
-      ) : (
-        '-'
-      ),
-  },
-  {
-    header: 'Date',
-    cell: (event) => (
-      <Link
-        href={`/event/${event.eventId}/bracket`}
-        className="hover:underline"
-      >
-        <time dateTime={event.eventDate}>
-          {formatShortDate(event.eventDate)}
-        </time>
-      </Link>
-    ),
-  },
-  {
-    header: 'Event',
-    cell: (event) => (
-      <div className="flex flex-col">
-        <Link
-          href={`/event/${event.eventId}/bracket`}
-          className="hover:underline"
-        >
-          {event.leagueName} -{' '}
-          <time dateTime={event.eventDate}>
-            {formatShortDate(event.eventDate)}
-          </time>
-        </Link>
-        {event.eventLocation && (
-          <span className="text-sm text-muted-foreground">
-            {event.eventLocation}
-          </span>
-        )}
-      </div>
-    ),
-  },
-  {
-    header: 'Pool',
-    cell: (event) =>
-      event.pool ? <PoolBadge pool={event.pool} /> : '-',
-  },
-  {
-    header: 'Teammate',
-    cell: (event) => event.teammateName || '-',
-  },
-  {
-    header: 'Record',
-    align: 'right',
-    cell: (event) =>
-      event.wins > 0 || event.losses > 0 ? (
-        <span className="font-score text-xl font-bold tabular-nums">
-          {event.wins}W - {event.losses}L
-        </span>
-      ) : (
-        '-'
-      ),
-  },
-];
-
-export function EventHistory({ eventHistory }: EventHistoryProps) {
-  const sorted = [...eventHistory].sort(
-    (a, b) => parseLocalDate(b.eventDate).getTime() - parseLocalDate(a.eventDate).getTime()
-  );
-
+/** Newest-first rows of completed events; callers sort and filter. */
+export function EventList({ events, showLeague = true }: EventListProps) {
   return (
-    <EventsTable
-      title="Event History"
-      events={sorted}
-      columns={columns}
-      emptyMessage="No events played yet."
-    />
+    <ul className="flex flex-col">
+      {events.map((event) => (
+        <li key={event.eventId} className="flex items-center gap-3.5 border-b px-4 py-3 md:px-5">
+          <span
+            className={cn(
+              'inline-flex h-8 w-11 shrink-0 items-center justify-center rounded-lg font-score text-lg font-bold',
+              event.placement === 1 ? 'bg-gold/15 text-gold' : 'bg-muted text-foreground'
+            )}
+          >
+            {event.placement !== null ? formatPlacement(event.placement) : '–'}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="font-medium">
+              <Link href={`/event/${event.eventId}/bracket`} className="hover:underline">
+                <time dateTime={event.eventDate}>{formatShortDate(event.eventDate)}</time>
+              </Link>
+              {showLeague && <span className="font-normal text-muted-foreground"> · {event.leagueName}</span>}
+            </span>
+            {(event.pool || event.teammateName || event.eventLocation) && (
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+                <PoolBadge pool={event.pool} />
+                {event.teammateName && <span>with {event.teammateName}</span>}
+                {event.eventLocation && (
+                  <span>
+                    {event.teammateName && '· '}
+                    {event.eventLocation}
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+          <span className="shrink-0 font-score text-xl font-semibold tabular-nums">
+            {event.wins > 0 || event.losses > 0 ? `${event.wins}–${event.losses}` : '–'}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

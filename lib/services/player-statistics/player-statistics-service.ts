@@ -11,10 +11,15 @@ import type {
 import * as playerStatsRepo from '@/lib/repositories/player-statistics-repository.db';
 import { authorizePublicRead, getViewer } from '@/lib/services/auth';
 
+export const CURRENT_LEAGUE_DAYS = 120;
+
 /**
  * Get complete player profile with statistics and event history
  */
-export async function getPlayerProfile(playerNumber: number): Promise<PlayerProfile> {
+export async function getPlayerProfile(
+  playerNumber: number,
+  today = new Date().toISOString().slice(0, 10)
+): Promise<PlayerProfile> {
   const { pg } = authorizePublicRead();
   const viewer = await getViewer();
 
@@ -53,18 +58,10 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
 
   const ongoingEvents = buildOngoingEvents(ongoingParticipations, teamInfoMap);
 
-  const statistics = calculateStatistics(
-    completedParticipations,
-    matchRecordsByTeam,
-    frameResults,
-    placements,
-    teamInfoMap
-  );
-
   return {
     player,
-    ...leagueBreakdown(eventParticipations, eventHistory, frameResults),
-    statistics,
+    ...leagueBreakdown(eventParticipations, eventHistory, frameResults, today),
+    statistics: calculateStatistics(eventHistory, matchRecordsByTeam, frameResults),
     eventHistory,
     ongoingEvents,
   };
@@ -73,46 +70,78 @@ export async function getPlayerProfile(playerNumber: number): Promise<PlayerProf
 function leagueBreakdown(
   entries: playerStatsRepo.EventParticipation[],
   history: PlayerEventHistory[],
-  frames: playerStatsRepo.FrameResultData[]
+  frames: playerStatsRepo.FrameResultData[],
+  today: string
 ) {
-  const byLeague = new Map<string, PlayerLeagueStatistics>();
-  for (const { leagueId, leagueName, defaultPool } of entries) {
-    if (!byLeague.has(leagueId)) {
-      byLeague.set(leagueId, {
-        leagueId, leagueName, eventsPlayed: 0, totalWins: 0, totalLosses: 0,
-        defaultPool, perFrameAverage: null,
-      });
-    }
+  const cutoff = new Date(today);
+  cutoff.setUTCDate(cutoff.getUTCDate() - CURRENT_LEAGUE_DAYS);
+  const earliest = cutoff.toISOString().slice(0, 10);
+  const byLeague = new Map<string, {
+    leagueName: string;
+    defaultPool: PlayerLeagueStatistics['defaultPool'];
+    isCurrent: boolean;
+    events: PlayerEventHistory[];
+    frames: playerStatsRepo.FrameResultData[];
+  }>();
+  for (const { leagueId, leagueName, defaultPool, eventStatus, eventDate } of entries) {
+    const league = byLeague.get(leagueId) ?? {
+      leagueName, defaultPool, isCurrent: false, events: [], frames: [],
+    };
+    league.isCurrent ||= eventStatus !== 'completed' || (eventDate >= earliest && eventDate <= today);
+    byLeague.set(leagueId, league);
   }
-  for (const event of history) {
-    const row = byLeague.get(event.leagueId)!;
-    row.eventsPlayed++;
-    row.totalWins += event.wins;
-    row.totalLosses += event.losses;
-  }
+  for (const event of history) byLeague.get(event.leagueId)!.events.push(event);
 
   const byEntry = new Map(entries.map(entry => [entry.eventPlayerId, entry]));
-  const totals = new Map<string, { points: number; frames: number }>();
-  const distances = new Map<number, PlayerMakeRateByDistance>();
   for (const frame of frames) {
     const entry = byEntry.get(frame.eventPlayerId)!;
-    const total = totals.get(entry.leagueId) ?? { points: 0, frames: 0 };
-    total.points += frame.pointsEarned;
-    total.frames++;
-    totals.set(entry.leagueId, total);
-    if (!entry.puttCountsReliable) continue;
+    byLeague.get(entry.leagueId)!.frames.push(frame);
+  }
+
+  const leagues: PlayerLeagueStatistics[] = [];
+  for (const [leagueId, league] of byLeague) {
+    const { leagueName, defaultPool, isCurrent, events } = league;
+    let firstEventDate: string | null = null;
+    let latestEventDate: string | null = null;
+    let totalWins = 0;
+    let totalLosses = 0;
+    for (const event of events) {
+      if (!firstEventDate || event.eventDate < firstEventDate) firstEventDate = event.eventDate;
+      if (!latestEventDate || event.eventDate > latestEventDate) latestEventDate = event.eventDate;
+      totalWins += event.wins;
+      totalLosses += event.losses;
+    }
+    leagues.push({
+      leagueId, leagueName, defaultPool, isCurrent, firstEventDate, latestEventDate,
+      eventsPlayed: events.length, totalWins, totalLosses,
+      ...frameAndPlacementStats(events, league.frames),
+      makeRateByDistance: makeRates(league.frames, byEntry),
+    });
+  }
+
+  leagues.sort((a, b) =>
+    Number(b.isCurrent) - Number(a.isCurrent) ||
+    (b.latestEventDate ?? '').localeCompare(a.latestEventDate ?? '') ||
+    a.leagueName.localeCompare(b.leagueName)
+  );
+  return { leagues, makeRateByDistance: makeRates(frames, byEntry) };
+}
+
+function makeRates(
+  frames: playerStatsRepo.FrameResultData[],
+  byEntry: Map<string, playerStatsRepo.EventParticipation>
+) {
+  const distances = new Map<number, PlayerMakeRateByDistance>();
+  for (const frame of frames) {
+    if (!byEntry.get(frame.eventPlayerId)!.puttCountsReliable) continue;
     const distanceFt = frame.distanceFt;
     const rate = distances.get(distanceFt) ?? { distanceFt, puttsMade: 0, puttsAttempted: 0 };
     rate.puttsMade += frame.puttsMade;
     rate.puttsAttempted += 3;
     distances.set(distanceFt, rate);
   }
-  for (const [id, total] of totals) byLeague.get(id)!.perFrameAverage = total.points / total.frames;
-  return {
-    leagues: [...byLeague.values()].sort((a, b) => b.eventsPlayed - a.eventsPlayed || a.leagueName.localeCompare(b.leagueName)),
-    makeRateByDistance: [...distances.values()].filter(rate => rate.puttsAttempted >= 30)
-      .sort((a, b) => a.distanceFt - b.distanceFt),
-  };
+  return [...distances.values()].filter(rate => rate.puttsAttempted >= 30)
+    .sort((a, b) => a.distanceFt - b.distanceFt);
 }
 
 function buildEventHistory(
@@ -173,14 +202,10 @@ function buildOngoingEvents(
 }
 
 function calculateStatistics(
-  participations: playerStatsRepo.EventParticipation[],
+  history: PlayerEventHistory[],
   matchRecordsByTeam: Map<string, { wins: number; losses: number }>,
-  frameResults: playerStatsRepo.FrameResultData[],
-  placements: playerStatsRepo.EventPlacementData[],
-  teamInfoMap: Map<string, playerStatsRepo.TeamInfo>
+  frameResults: playerStatsRepo.FrameResultData[]
 ): PlayerStatistics {
-  const eventsPlayed = participations.length;
-
   let totalWins = 0;
   let totalLosses = 0;
 
@@ -192,6 +217,16 @@ function calculateStatistics(
   const totalMatches = totalWins + totalLosses;
   const winRate = totalMatches > 0 ? totalWins / totalMatches : 0;
 
+  return {
+    eventsPlayed: history.length, totalWins, totalLosses, winRate,
+    ...frameAndPlacementStats(history, frameResults),
+  };
+}
+
+function frameAndPlacementStats(
+  history: PlayerEventHistory[],
+  frameResults: playerStatsRepo.FrameResultData[]
+) {
   // Calculate PFA
   let perFrameAverage: number | null = null;
   if (frameResults.length > 0) {
@@ -206,34 +241,12 @@ function calculateStatistics(
   let firstPlaceFinishes = 0;
   let topThreeFinishes = 0;
 
-  const placementMap = new Map<string, number>();
-  for (const p of placements) {
-    placementMap.set(`${p.eventId}:${p.teamId}`, p.placement);
+  for (const { placement } of history) {
+    if (placement === 1) firstPlaceFinishes++;
+    if (placement && placement <= 3) topThreeFinishes++;
   }
 
-  for (const p of participations) {
-    const teamInfo = teamInfoMap.get(p.eventPlayerId);
-    if (teamInfo) {
-      const placement = placementMap.get(`${p.eventId}:${teamInfo.teamId}`);
-      if (placement === 1) {
-        firstPlaceFinishes++;
-        topThreeFinishes++;
-      } else if (placement && placement <= 3) {
-        topThreeFinishes++;
-      }
-    }
-  }
-
-  return {
-    eventsPlayed,
-    totalWins,
-    totalLosses,
-    winRate,
-    perFrameAverage,
-    perfectMatches,
-    firstPlaceFinishes,
-    topThreeFinishes,
-  };
+  return { perFrameAverage, perfectMatches, firstPlaceFinishes, topThreeFinishes };
 }
 
 /**
