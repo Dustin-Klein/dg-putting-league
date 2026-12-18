@@ -148,3 +148,43 @@ B codes against the contracts above; A lands the types first.
 
 Editing a player's default pool after creation, league history import, self-service
 league verification requests, merging duplicate players.
+
+## Player page layout (tabbed)
+
+Old per-league rows piled up at the top of the player page. The page becomes a tabbed
+profile (mockup: board "C · Tabbed profile" in the player stats canvas artifact).
+
+**Season = league.** Organizers start a new league each season; no season field.
+A league is *current* for a player when the player has a non-completed event in it, or a
+completed event in it within the last `CURRENT_LEAGUE_DAYS = 120` days. The headline uses
+the current league with the newest event (ties: name); when the player has more than one
+current league, a small league picker next to the headline switches between them.
+No current league: the headline shows career figures only.
+
+**Contract** (`lib/types/player-statistics.ts`), added to `PlayerLeagueStatistics`:
+
+```ts
+firstEventDate: string | null;      // completed events only, YYYY-MM-DD
+latestEventDate: string | null;
+isCurrent: boolean;                 // rule above, using today's date in the service
+perfectMatches: number;
+firstPlaceFinishes: number;
+topThreeFinishes: number;
+makeRateByDistance: PlayerMakeRateByDistance[];  // this league only, reliable counts, >= 30 putts
+```
+
+`leagues` is sorted newest first by `latestEventDate` (current leagues first, then by
+latest event, then name). Career `makeRateByDistance` and `statistics` are unchanged.
+
+**Layout**
+- Header: name, number, per-league default pool badges (as today), live badge when playing.
+- Headline strip (current league): Win %, points per frame, events, and the make % at
+  the event's main distance if it has >= 30 putts; each with the career figure underneath.
+- Tabs: **Overview** (current-league tiles with career subtext, recent events, ongoing
+  event card, make % by distance: career bar per distance with a tick for the current
+  league when it has >= 30 putts there, else "This season: under 30 putts"; card hidden
+  when no distance qualifies), **Seasons** (one row per played league, newest first:
+  dates, events, W–L, points per frame, default pool, 1st, top 3; career total row),
+  **Events** (full history with league filter chips). Handicap card stays on Overview.
+- Tab state in the URL (`?tab=seasons`, `?league=<id>`) so reloads and links keep it.
+- 375px: headline 2×2, tabs scroll horizontally.
