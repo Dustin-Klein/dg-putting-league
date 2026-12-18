@@ -5,38 +5,52 @@
 Follow the user's scope and platform permissions. Use this workflow for code
 changes only. Skip it for questions and standalone reviews.
 
-1. **Coordinate.** The lead orchestrates only. Announce assignments, delegate
-   implementation, verification and independent review to focused subagents,
-   inspect their results and report progress. Subagents stay within their
-   assignments and do not delegate further. Prefer Codex Astra or Claude Opus 5.5
-   at medium effort when available. Prefer Claude for UI work and follow the
-   frontend templates and mockups linked from the relevant plan in `docs/plans/`.
-2. **Isolate each feature.** Start one fresh branch and worktree from updated
-   `origin/main`. Check `git status` and `git log origin/main..HEAD` before editing.
-   Share that worktree within the feature, assigning non-overlapping files to
-   concurrent writers. Install dependencies there with `npm ci`.
-3. **Verify locally.** Run targeted checks from Project context below. Use the
-   installed `supabase` CLI when needed. Exercise affected flows with Playwright
-   against the hydrated dev server (`npm run dev -- --port 3100` at
-   `http://localhost:3100`). Check each relevant event status and perform the UI
-   actions that change data or status. Verify the result immediately and after
-   reload. Seeded page loads alone can miss stale UI state.
-4. **Review and retest.** Have a fresh reviewer inspect the combined diff against
-   the request and the review guidance below. Prefer Codex and scale review depth
-   to risk. Send confirmed findings back to implementers and repeat affected
-   checks and review before opening the PR.
-5. **Deliver.** When authorized, commit, push and open a PR with verification
-   results. For UI changes, include screenshots of each changed screen (desktop,
-   plus 375px when the layout changed), captured after animations settle and
-   checked to show only seeded test data. Upload them as PR attachments with
-   `gh pr edit <N> --body-file body.md --attach ./shot.png` (reference each as
-   markdown `![alt](./shot.png)`; `<img>` tags are not rewritten). Never commit
-   screenshots to the repository.
-   Omit AI attribution from commits, PR titles and bodies. Check CI on
-   the latest revision and address failures. Use reviewed Visual workflow
-   baselines for intentional screenshot changes. Report pending approval gates
-   such as **Migrate preview DB** (PR → **Review deployments**) separately,
-   without waiting indefinitely. Disclose any steps that could not run.
+1. **Coordinate.** The lead orchestrates only: it announces assignments, gives each one
+   to the matching role below, checks the results against the request and reports progress.
+   Roles stay within their assignments and do not delegate further.
+2. **Isolate.** Start one fresh branch and worktree from updated `origin/main`. Check
+   `git status` and `git log origin/main..HEAD` before editing. Install dependencies there
+   with `npm ci`. All roles on the feature share that worktree.
+3. **Plan.** Skip this step if the change is clearly one task by the size rules in
+   `.claude/agents/planner.md`. Otherwise `planner` writes `docs/plans/<feature>.md` split
+   into tasks of that size, and `plan-reviewer` challenges it. Show the user the task list,
+   and wait only for open questions that the user must answer.
+4. **Build each task.** `dev` implements it, `tester` verifies it in the running app and
+   `code-reviewer` reviews its diff. Send confirmed findings back to `dev`, then repeat the
+   affected checks and the review of the fix. When commits are authorized, the lead commits
+   each finished task locally before starting one that shares its files. Tasks with no
+   shared files or dependencies may run at the same time.
+5. **Check the whole.** When there was more than one task, `tester` exercises the complete
+   flow and `code-reviewer` reviews the combined diff, focusing on how the tasks interact.
+6. **Deliver.** When authorized, `shipper` opens the PR with one commit per task and follows
+   CI. Report pending approval gates such as **Migrate preview DB** without waiting
+   indefinitely. Disclose any steps that could not run.
+
+## Agent roles
+
+| Role | Job | Writes |
+|---|---|---|
+| `planner` | Split a feature into tasks a person can review in one sitting | `docs/plans/` |
+| `plan-reviewer` | Challenge the plan before any code is written | nothing |
+| `dev` | Implement one task with its tests, fix confirmed findings | assigned files |
+| `tester` | Run checks, exercise the app, capture screenshots | nothing in the repo |
+| `code-reviewer` | Review a diff against its task and the guidance below | nothing |
+| `shipper` | Commits, PR, visual baselines, CI | git and the PR |
+
+- `.claude/agents/<role>.md` holds each role's instructions. `.codex/agents/<role>.toml`
+  points Codex at the same file. Put lasting lessons about a role there, not in prompts.
+- Keep assignments short, since the role already knows its job: the worktree, the plan and
+  task number (or the request), the files it owns, the base to diff against, and anything
+  unusual. Start reviewers fresh, without the author's reasoning.
+- **Reviews use a different model from the author when usage allows.** Claude's work goes to
+  Codex and Codex's to Claude; for mixed work, use the model that wrote less of it. This
+  covers plans and code. If that model is unavailable or near its limit, use a fresh
+  reviewer on the author's model, and say so in the report and the PR.
+- Otherwise prefer Claude for UI and split the remaining work about evenly. Use Claude
+  Opus 5.5 or Codex Astra at medium effort when available.
+- To run a role on the other model, write the assignment to a file outside the repository
+  and run `tools/agent.sh <claude|codex> <role> <file>`. Exit code 75 means Codex is near
+  its usage limit. Roles on the lead's own model run as native subagents.
 
 ## Project context
 

@@ -58,6 +58,7 @@ supabase/.temp/storage-version
 
 **/.claude/*
 !/.claude/skills/
+!/.claude/agents/
 
 # Claude Code temp files
 nul
