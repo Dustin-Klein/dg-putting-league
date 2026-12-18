@@ -53,6 +53,13 @@ export interface PlayerStatistics {
  * Completed events and league-specific pool preference
  */
 export interface PlayerLeagueStatistics {
+  firstEventDate: string | null;   // completed events only, YYYY-MM-DD
+  latestEventDate: string | null;
+  isCurrent: boolean;
+  perfectMatches: number;
+  firstPlaceFinishes: number;
+  topThreeFinishes: number;
+  makeRateByDistance: PlayerMakeRateByDistance[];
   leagueId: string;
   leagueName: string;
   eventsPlayed: number;

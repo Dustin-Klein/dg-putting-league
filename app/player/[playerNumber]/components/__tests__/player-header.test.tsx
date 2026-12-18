@@ -14,6 +14,13 @@ function league(overrides: Partial<PlayerLeagueStatistics>): PlayerLeagueStatist
     totalLosses: 1,
     perFrameAverage: 2.1,
     defaultPool: null,
+    firstEventDate: '2026-09-01',
+    latestEventDate: '2026-12-01',
+    isCurrent: true,
+    perfectMatches: 0,
+    firstPlaceFinishes: 0,
+    topThreeFinishes: 0,
+    makeRateByDistance: [],
     ...overrides,
   };
 }
