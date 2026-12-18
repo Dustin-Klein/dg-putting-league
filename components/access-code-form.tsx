@@ -82,13 +82,14 @@ export function AccessCodeForm({
   return (
     <form onSubmit={handleSubmit} className={cn('flex flex-col gap-3', className)}>
       <Label htmlFor="accessCode" className="text-[15px]">{label}</Label>
+      {/* Shrink the empty input rather than ::placeholder: Chromium 160+ top-aligns a smaller placeholder. */}
       <Input
         id="accessCode"
         type="text"
         placeholder="Enter code"
         value={accessCode}
         onChange={(e) => setAccessCode(e.target.value)}
-        className="h-[72px] rounded-[14px] border-2 px-4 text-center font-score text-4xl font-bold tracking-[0.12em] placeholder:text-2xl placeholder:tracking-normal md:text-4xl"
+        className="h-[72px] rounded-[14px] border-2 px-4 text-center font-score text-4xl font-bold tracking-[0.12em] md:text-4xl placeholder-shown:text-2xl! placeholder-shown:tracking-normal"
         autoComplete="off"
         autoFocus={autoFocus}
         aria-invalid={error ? true : undefined}
