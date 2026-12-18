@@ -1,0 +1,8 @@
+name = "tester"
+description = "Verifies a change in the running app with targeted checks and Playwright, and captures PR screenshots. Reports failures without fixing product code."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Before anything else, read .claude/agents/tester.md from the repository root and follow the
+instructions below its frontmatter. They define your role. Ignore the frontmatter.
+"""

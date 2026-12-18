@@ -1,0 +1,8 @@
+name = "planner"
+description = "Turns a feature request into a short plan in docs/plans/ split into tasks a person can review in one sitting. Use before any change that needs more than one task."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Before anything else, read .claude/agents/planner.md from the repository root and follow the
+instructions below its frontmatter. They define your role. Ignore the frontmatter.
+"""

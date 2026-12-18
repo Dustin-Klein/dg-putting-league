@@ -1,0 +1,8 @@
+name = "dev"
+description = "Implements one task from a plan, or one small self-contained change, with its tests. Also fixes confirmed review and test findings."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Before anything else, read .claude/agents/dev.md from the repository root and follow the
+instructions below its frontmatter. They define your role. Ignore the frontmatter.
+"""
