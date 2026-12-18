@@ -1,0 +1,8 @@
+name = "code-reviewer"
+description = "Independently reviews a diff against its task and the AGENTS.md review guidance. Read-only. Prefer a different model from the one that wrote the code."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Before anything else, read .claude/agents/code-reviewer.md from the repository root and follow the
+instructions below its frontmatter. They define your role. Ignore the frontmatter.
+"""
