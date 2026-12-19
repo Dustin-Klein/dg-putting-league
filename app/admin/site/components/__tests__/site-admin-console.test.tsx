@@ -124,6 +124,7 @@ it('shows recent activity and shortcuts on the overview', async () => {
   const shortcuts = screen.getByRole('list', { name: 'Site admin areas' });
   expect(within(shortcuts).getByRole('link', { name: /Leagues/ })).toHaveAttribute('href', '/admin/site/leagues');
   expect(within(shortcuts).getByRole('link', { name: /Events/ })).toHaveAttribute('href', '/admin/site/events');
+  expect(within(shortcuts).getByRole('link', { name: /^Deleted/ })).toHaveAttribute('href', '/admin/site/deleted');
 });
 
 it('shows the site admin navigation only after verification, replacing the all-leagues link', async () => {
@@ -137,6 +138,7 @@ it('shows the site admin navigation only after verification, replacing the all-l
     ['Overview', '/admin/site'],
     ['Leagues', '/admin/site/leagues'],
     ['Events', '/admin/site/events'],
+    ['Deleted', '/admin/site/deleted'],
     ['Access & players', '/admin/site?view=access'],
   ]);
   expect(within(nav).getByRole('link', { name: 'Access & players' })).toHaveAttribute('aria-current', 'page');

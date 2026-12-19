@@ -2,9 +2,9 @@ import 'server-only';
 import { and, asc, count, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { user_emails } from '@/lib/db/auth-schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
-import { event_players, events, league_admins, leagues } from '@/lib/db/schema';
+import { deletion_copies, event_players, events, league_admins, leagues } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
-import type { SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow } from '@/lib/types/site-admin';
+import type { DeletedItem, SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow } from '@/lib/types/site-admin';
 
 /** Keep event aggregates independent of the number of admins. Both reads share a transaction. */
 export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<SiteLeagueRow[]> {
@@ -86,4 +86,27 @@ export async function listSiteEvents(ex: Executor, filters: SiteEventFilters, ev
       filters.to ? lte(events.event_date, filters.to) : undefined,
     ))
     .orderBy(desc(events.event_date), asc(events.id));
+}
+
+/** Never select `rows` here: it holds the whole copy, including access codes and payment types. */
+export async function listDeletedItems(ex: Executor): Promise<DeletedItem[]> {
+  const newest = ex.selectDistinctOn([deletion_copies.kind, deletion_copies.target_id], { id: deletion_copies.id })
+    .from(deletion_copies)
+    .orderBy(deletion_copies.kind, deletion_copies.target_id, desc(deletion_copies.id))
+    .as('newest');
+  const rows = await ex.select({
+    id: deletion_copies.id,
+    kind: sql<DeletedItem['kind']>`${deletion_copies.kind}`,
+    targetId: deletion_copies.target_id,
+    label: deletion_copies.label,
+    deletedAt: deletion_copies.deleted_at,
+    deletedBy: user_emails.email,
+    restored: sql<boolean>`case ${deletion_copies.kind}
+      when 'event' then exists (select 1 from ${events} where ${events.id} = ${deletion_copies.target_id})
+      else exists (select 1 from ${leagues} where ${leagues.id} = ${deletion_copies.target_id}) end`,
+  }).from(deletion_copies)
+    .innerJoin(newest, eq(newest.id, deletion_copies.id))
+    .leftJoin(user_emails, eq(user_emails.id, deletion_copies.deleted_by))
+    .orderBy(desc(deletion_copies.id));
+  return rows.map(row => ({ ...row, deletedAt: toIsoTimestamp(row.deletedAt) }));
 }

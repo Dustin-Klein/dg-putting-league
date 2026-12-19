@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils/utils';
 
-export type SiteAdminSection = 'overview' | 'leagues' | 'events' | 'access';
+export type SiteAdminSection = 'overview' | 'leagues' | 'events' | 'deleted' | 'access';
 
 const SECTIONS: { id: SiteAdminSection; label: string; href: string }[] = [
   { id: 'overview', label: 'Overview', href: '/admin/site' },
   { id: 'leagues', label: 'Leagues', href: '/admin/site/leagues' },
   { id: 'events', label: 'Events', href: '/admin/site/events' },
+  { id: 'deleted', label: 'Deleted', href: '/admin/site/deleted' },
   { id: 'access', label: 'Access & players', href: '/admin/site?view=access' },
 ];
 

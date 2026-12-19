@@ -19,6 +19,10 @@ export function getSiteLeagues() {
   return siteRead(async tx => ({ leagues: await oversight.listSiteLeagues(tx) }));
 }
 
+export function getDeletedItems() {
+  return siteRead(async tx => ({ items: await oversight.listDeletedItems(tx) }));
+}
+
 async function updatedLeague(tx: Tx, leagueId: string) {
   const [row] = await oversight.listSiteLeagues(tx, leagueId);
   if (!row) throw new NotFoundError('League not found.');
