@@ -55,7 +55,7 @@ export class BadRequestError extends Error {
 
 /** Maps a valid request that conflicts with current server state to HTTP 409. */
 export class ConflictError extends Error {
-  constructor(message = 'Conflict') {
+  constructor(message = 'Conflict', readonly details?: unknown) {
     super(message);
     this.name = 'ConflictError';
   }

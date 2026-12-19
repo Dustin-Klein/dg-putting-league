@@ -7,13 +7,12 @@ import { deletion_copies, events, frame_results, league_admins, leagues, match_f
 import type { Tx } from '@/lib/db/tx';
 import { deleteEventTx } from '@/lib/services/event/event-service';
 import { deleteLeagueTx, lockLeagueForDelete } from '@/lib/services/league/league-service';
-import { restore } from '@/tools/restore-deleted/restore';
+import { restoreCopyTx as restore } from '@/lib/services/site-admin/restore';
 import { closeDb, createTestDb, TEST_DATABASE_URL, withRollback } from './db/harness';
 import { cleanupLeague, seedBracket, seedEvent } from './db/seed';
 
 const db = createTestDb();
 const actor = randomUUID();
-const apply = { apply: true };
 afterAll(() => closeDb(db));
 
 async function remove(tx: Tx, target: string, league = false) {
@@ -42,10 +41,8 @@ it.each(['event', 'league'])('restores exact rows for a completed handicap %s co
     }
     const target = league ? leagueId : eventId;
     const id = await remove(tx, target, league);
-    await restore(tx, id);
-    expect(await tx.select().from(events).where(eq(events.id, eventId))).toHaveLength(0);
-    await restore(tx, id, apply);
-    await expect(restore(tx, id, apply)).rejects.toThrow(/^\w+ [\w-]+ already restored or id already taken$/);
+    expect(await restore(tx, id)).toMatchObject({ kind, targetId: target, changedFields: [], lendLanes: false });
+    await expect(restore(tx, id)).rejects.toMatchObject({ name: 'ConflictError', details: undefined });
     expect(await tx.select().from(player_zone_periods).where(eq(player_zone_periods.id, period.id))).toEqual([period]);
     const again = await remove(tx, target, league);
     const differences = await tx.execute(sql`select a.key from putting_league.deletion_copies x,
@@ -65,11 +62,13 @@ it.each([true, false])('shares a hand-entered frame across leagues (reverse %s)'
     })));
     const ids = [await remove(tx, seeds[0].leagueId, true), await remove(tx, seeds[1].leagueId, true)];
     if (reverse) ids.reverse();
-    await restore(tx, ids[0], apply);
+    await restore(tx, ids[0]);
     const linked = await alterCopy(tx, ids[1], sql`jsonb_set(rows, '{match_frames,0,bracket_match_id}', '1')`);
-    await expect(restore(tx, linked, apply)).rejects.toThrow('match_frames: 1');
+    await expect(restore(tx, linked)).rejects.toMatchObject({
+      details: [{ kind: 'incompatible', detail: expect.stringContaining('match_frames: 1') }],
+    });
     const older = await alterCopy(tx, ids[1], sql`rows #- '{match_frames,0,is_overtime}'`);
-    expect(await restore(tx, older, apply)).toContain('Skipped shared match frames: 1');
+    expect((await restore(tx, older)).report).toContain('Skipped shared match frames: 1');
     expect(await tx.select().from(frame_results).where(eq(frame_results.match_frame_id, frame.id))).toHaveLength(2);
   }));
 
@@ -84,14 +83,19 @@ it('reports name and multiple code conflicts together and applies both overrides
       const other = await seedEvent(tx, { leagueId: replacement.id, players: 0 });
       await tx.update(events).set({ access_code: seed.accessCode }).where(eq(events.id, other.eventId));
     }
-    const error = await restore(tx, id, apply).catch(e => e);
-    for (const token of ['--league-name', a.accessCode, b.accessCode]) expect(error.message).toContain(token);
+    const error = await restore(tx, id).catch(e => e);
+    expect(error.details).toEqual(expect.arrayContaining([
+      { kind: 'league_name_taken', name, city },
+      ...[a,b].map(seed => ({ kind: 'access_code_taken', eventId: seed.eventId, label: '2026-10-08' })),
+    ]));
+    for (const seed of [a,b]) expect(error.message + JSON.stringify(error.details)).not.toContain(seed.accessCode);
     expect(await tx.select().from(leagues).where(eq(leagues.id, a.leagueId))).toHaveLength(0);
-    const codes = new Map([a,b].map(s => [s.accessCode, randomUUID()]));
-    await restore(tx, id, { ...apply, leagueName: name + ' new', codes });
+    const codes = Object.fromEntries([a,b].map(s => [s.eventId, randomUUID()]));
+    const result = await restore(tx, id, { leagueName: name + ' new', accessCodes: codes });
+    expect(result.changedFields).toEqual(['name', 'access_code']);
     expect(await tx.select().from(leagues).where(eq(leagues.id, a.leagueId))).toMatchObject([{ name: name + ' new' }]);
     const restored = await tx.select().from(events).where(eq(events.league_id, a.leagueId));
-    expect(restored.map(e => e.access_code).sort()).toEqual([...codes.values()].sort());
+    expect(restored.map(e => e.access_code).sort()).toEqual(Object.values(codes).sort());
   }));
 
 it('refuses a replacement second chance, missing parent, missing league and missing players', () =>
@@ -105,19 +109,23 @@ it('refuses a replacement second chance, missing parent, missing league and miss
     const seed = await child();
     const id = await remove(tx, seed.eventId);
     await child();
-    await expect(restore(tx, id, apply)).rejects.toThrow('replacement');
+    await expect(restore(tx, id)).rejects.toMatchObject({ details: [{ kind: 'second_chance_replaced', leagueId }] });
     const leagueCopy = await remove(tx, leagueId, true);
     const [league] = await tx.select().from(deletion_copies).where(eq(deletion_copies.id, leagueCopy));
     const [nested] = await tx.execute(sql`insert into putting_league.deletion_copies
       (kind, target_id, deleted_by, label, rows) select 'event', gen_random_uuid(), deleted_by,
       'Newest event copy', rows from putting_league.deletion_copies where id = ${leagueCopy} returning id`);
     for (const player of seed.playerIds) await tx.delete(players).where(eq(players.id, player));
-    const error = await restore(tx, id, apply).catch(e => e);
-    expect(error.message).toContain(`Restore league ${leagueId} first (copy #${leagueCopy} ${league.label})`);
-    expect(error.message).toContain(`Restore main event ${eventId} first (copy #${nested.id} Newest event copy)`);
+    const error = await restore(tx, id).catch(e => e);
+    expect(error.details).toEqual([
+      { kind: 'league_missing', copy: { id: leagueCopy, label: league.label } },
+      { kind: 'main_event_missing', copy: { id: nested.id, label: 'Newest event copy' } },
+      { kind: 'players_missing', playerIds: expect.arrayContaining(seed.playerIds) },
+    ]);
     const orphan = await alterCopy(tx, id, sql`jsonb_set(rows, '{events,0,parent_event_id}', to_jsonb(gen_random_uuid()))`);
-    await expect(restore(tx, orphan)).rejects.toThrow(/Restore main event .*no copy exists/);
-    for (const token of seed.playerIds) expect(error.message).toContain(token);
+    await expect(restore(tx, orphan)).rejects.toMatchObject({
+      details: expect.arrayContaining([{ kind: 'main_event_missing', copy: null }]),
+    });
     expect(await tx.select().from(events).where(eq(events.id, seed.eventId))).toHaveLength(0);
   }));
 
@@ -132,7 +140,7 @@ it('uses the database default when a league copy predates updated_at', () => wit
   const { leagueId } = await seedEvent(tx, { players: 0 });
   const id = await remove(tx, leagueId, true);
   const older = await alterCopy(tx, id, sql`rows #- '{leagues,0,updated_at}'`);
-  const report = await restore(tx, older, apply);
+  const { report } = await restore(tx, older);
   const [league] = await tx.select().from(leagues).where(eq(leagues.id, leagueId));
   expect(league.updated_at).toEqual(expect.any(String));
   expect(report).toContain('leagues.updated_at is newer than this copy, using its default');
@@ -142,20 +150,31 @@ it('checks schema drift and rolls back a late constraint failure', () => withRol
   const seed = await seedEvent(tx, { players: 1 });
   const id = await remove(tx, seed.eventId);
   const removed = await alterCopy(tx, id, sql`jsonb_set(rows, '{events,0,obsolete}', '1')`);
-  await expect(restore(tx, removed, apply)).rejects.toThrow('obsolete');
+  await expect(restore(tx, removed)).rejects.toMatchObject({
+    details: [{ kind: 'incompatible', detail: expect.stringContaining('obsolete') }],
+  });
   const unknown = await alterCopy(tx, id, sql`rows || '{"old_table":[]}'::jsonb`);
-  await expect(restore(tx, unknown)).rejects.toThrow('old_table');
+  await expect(restore(tx, unknown)).rejects.toMatchObject({
+    details: [{ kind: 'incompatible', detail: expect.stringContaining('old_table') }],
+  });
   for (const key of ['events', 'zone_period_references']) {
     const incomplete = await alterCopy(tx, id, sql`rows - ${key}::text`);
-    await expect(restore(tx, incomplete)).rejects.toThrow('Incomplete');
+    await expect(restore(tx, incomplete)).rejects.toMatchObject({
+      details: [{ kind: 'incompatible', detail: expect.stringContaining('Incomplete') }],
+    });
   }
   const required = await alterCopy(tx, id, sql`rows #- '{events,0,lane_count}'`);
-  await expect(restore(tx, required, apply)).rejects.toThrow('No default');
+  await expect(restore(tx, required)).rejects.toMatchObject({
+    details: [{ kind: 'incompatible', detail: expect.stringContaining('No default') }],
+  });
   const broken = await alterCopy(tx, id, sql`jsonb_set(rows, '{event_players,0,event_id}', to_jsonb(gen_random_uuid()))`);
-  await expect(restore(tx, broken, apply)).rejects.toThrow();
+  const failure = await tx.transaction(inner => restore(inner, broken)).catch(e => e);
+  expect(failure.message).toMatch(/^Restore failed 23503 \w+$/);
+  expect(failure.message).not.toContain(seed.accessCode);
+  expect(failure.cause).toBeUndefined();
   expect(await tx.select().from(events).where(eq(events.id, seed.eventId))).toHaveLength(0);
   const older = await alterCopy(tx, id, sql`(rows #- '{events,0,bonus_point_enabled}' #- '{events,0,location}') - 'lane_loans'`);
-  const report = await restore(tx, older, apply);
+  const { report } = await restore(tx, older);
   expect(report.filter(line => line.includes('events.location'))).toEqual(['events.location is newer than this copy, restoring as NULL']);
   expect(report).toContain('lane_loans is newer than this copy, treating as empty');
   expect(await tx.select().from(events).where(eq(events.id, seed.eventId)))
@@ -170,7 +189,9 @@ it('skips a missing owner and clears a missing scorer', () => withRollback(db, a
     jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'league_id', ${leagueId}::uuid,
       'user_id', ${actor}::uuid, 'role', 'owner', 'created_at', now()))),
     '{qualification_rounds,0,created_by}', to_jsonb(${actor}::uuid))`);
-  const report = (await restore(tx, changed, apply)).join('\n');
+  const result = await restore(tx, changed);
+  expect(result).toMatchObject({ ownerless: true, adminsSkipped: 1 });
+  const report = result.report.join('\n');
   for (const token of ['Skipped admin', 'Cleared', 'no owner']) expect(report).toContain(token);
   expect(report).toMatch(/Warning: league has no owner$/);
   expect(await tx.select().from(league_admins).where(eq(league_admins.league_id, leagueId))).toHaveLength(0);
@@ -189,8 +210,8 @@ it('lists, dry runs, applies and refuses a second apply through npm', async () =
     expect(run(id)).toContain('Dry run rolled back');
     expect(await db.select().from(events).where(eq(events.id, seed.eventId))).toHaveLength(0);
     const next = randomUUID();
-    const pair = ` ${seed.accessCode.toUpperCase()} = ${next.toUpperCase()} `;
-    expect(() => run(id, '--access-code', pair, '--access-code', `${seed.accessCode}=another`)).toThrow('npm run restore:deleted');
+    const pair = ` ${seed.eventId.toUpperCase()} = ${next.toUpperCase()} `;
+    expect(() => run(id, '--access-code', pair, '--access-code', `${seed.eventId}=another`)).toThrow('npm run restore:deleted');
     expect(run(id, '--access-code', pair, '--apply')).toContain('Restored');
     expect(await db.select().from(events).where(eq(events.id, seed.eventId))).toMatchObject([{ access_code: next }]);
     expect(() => run(id, '--apply')).toThrow('id already taken');
@@ -210,7 +231,46 @@ it('keeps a zone reference claimed since deletion', () => withRollback(db, async
   }).returning();
   const id = await remove(tx, seed.eventId);
   await tx.update(player_zone_periods).set({ started_by_event_id: other.eventId }).where(eq(player_zone_periods.id, period.id));
-  expect(await restore(tx, id, apply)).toContain('Zone references restored: 0, skipped: 1');
+  expect((await restore(tx, id)).report).toContain('Zone references restored: 0, skipped: 1');
   expect(await tx.select().from(player_zone_periods).where(eq(player_zone_periods.id, period.id)))
     .toMatchObject([{ started_by_event_id: other.eventId }]);
 }));
+
+it('discards query parameters when the event insert fails', () => withRollback(db, async tx => {
+  const { eventId } = await seedEvent(tx, { players: 0 });
+  const id = await remove(tx, eventId);
+  const accessCodes = { [eventId]: 'NOT-NORMALIZED' };
+  const failure = await tx.transaction(inner => restore(inner, id, { accessCodes })).catch(e => e);
+  expect(failure.message).toBe('Restore failed 23514 access_code_normalized');
+  expect(failure.cause).toBeUndefined();
+}));
+
+it('turns a competing access code insert after the snapshot into a retryable conflict', () =>
+  withRollback(db, async tx => {
+    await tx.execute(sql`set transaction isolation level repeatable read`);
+    const seed = await seedEvent(tx, { players: 0 });
+    const id = await remove(tx, seed.eventId);
+    const other = await seedEvent(db, { players: 0 });
+    try {
+      const accessCodes = { [seed.eventId]: other.accessCode };
+      await expect(tx.transaction(inner => restore(inner, id, { accessCodes }))).rejects.toMatchObject({
+        name: 'ConflictError', message: 'Something changed. Try again.',
+      });
+    } finally {
+      await cleanupLeague(db, other);
+    }
+  }));
+
+it('rejects unrelated overrides and flags a restored second chance needing lanes', () =>
+  withRollback(db, async tx => {
+    const parent = await seedEvent(tx, { players: 0 });
+    const child = await seedEvent(tx, { leagueId: parent.leagueId, players: 0 });
+    await tx.update(events).set({ parent_event_id: parent.eventId, link_type: 'second_chance' })
+      .where(eq(events.id, child.eventId));
+    const id = await remove(tx, child.eventId);
+    await expect(restore(tx, -1)).rejects.toMatchObject({ name: 'NotFoundError' });
+    await expect(restore(tx, id, { leagueName: 'Other' })).rejects.toMatchObject({ name: 'BadRequestError' });
+    await expect(restore(tx, id, { accessCodes: { [parent.eventId]: randomUUID() } }))
+      .rejects.toMatchObject({ name: 'BadRequestError' });
+    expect(await restore(tx, id)).toMatchObject({ lendLanes: true, ownerless: false, adminsSkipped: 0 });
+  }));

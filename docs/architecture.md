@@ -311,7 +311,7 @@ npm run --silent restore:deleted -- 123 --apply
 
 Choose the copy by id, date and label. Without `--apply` the tool performs the inserts
 and rolls back. Review counts, skipped rows, missing users and any owner warning.
-For conflicts, repeat `--access-code old=new` once per reused code or supply
+For conflicts, repeat `--access-code EVENT_ID=new` using each event id in the report or supply
 `--league-name "New name"` for a league. Dry-run again and use the same arguments
 with `--apply`. Restore a missing league or main event first. A replacement second
 chance must be deleted before restoring the original.
