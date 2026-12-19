@@ -192,7 +192,7 @@ export function DeleteLeagueDialog({ league, onClose, onDone, onReload, onAccess
       idPrefix="site-league-delete"
       thing="league"
       title={`Delete ${titleName(league)}?`}
-      description={`This permanently removes the league and its ${plural(league.eventCount, 'event')}, rosters, scores and results for its owner and every admin. This can't be undone.`}
+      description={`This removes the league and its ${plural(league.eventCount, 'event')}, rosters, scores and results for its owner and every admin. Only a site admin can recover it, and only in an emergency.`}
       submitLabel="Delete league"
       destructive
       confirmation={{ expected: league.name, label: 'League name' }}

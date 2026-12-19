@@ -56,7 +56,7 @@ describe('My Leagues', () => {
   it('uses the plain owner delete confirmation', () => {
     render(<LeaguesList leagues={leagues} />);
     fireEvent.click(within(cardFor('Owned')).getByRole('button', { name: 'Delete Owned' }));
-    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to delete this league? This action cannot be undone.');
+    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to delete this league? Only a site admin can recover it, and only in an emergency.');
   });
 
   it('keeps the first-league empty state', () => {

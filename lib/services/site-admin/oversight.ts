@@ -1,5 +1,5 @@
 import 'server-only';
-import { lockEvent, lockEvents, lockLeagueHandicap, type Tx } from '@/lib/db/tx';
+import { lockEvent, type Tx } from '@/lib/db/tx';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import { getBracketProgressRows } from '@/lib/repositories/bracket-repository.db';
 import * as eventRepo from '@/lib/repositories/event-repository.db';
@@ -7,7 +7,7 @@ import * as leagueRepo from '@/lib/repositories/league-repository.db';
 import { appendSiteAudit } from '@/lib/repositories/site-admin-repository.db';
 import * as oversight from '@/lib/repositories/site-oversight-repository.db';
 import { deleteEventTx, eventLabel } from '@/lib/services/event';
-import { deleteLeagueTx, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
+import { deleteLeagueTx, lockLeagueForDelete, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
 import type {
   SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
   SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerTransfer,
@@ -140,24 +140,11 @@ export function removeSiteLeagueAdmin(leagueId: string, userId: string, reason: 
 
 export function deleteSiteLeague(leagueId: string, { confirmName, reason }: SiteLeagueDelete) {
   return siteWrite(async (tx, actorId) => {
-    const ids = await eventRepo.listLeagueEventIds(tx, leagueId);
-    await lockEvents(tx, ids);
-    const league = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    const league = await lockLeagueForDelete(tx, leagueId);
     confirmLeague(league.name, confirmName);
-    const events = await eventRepo.lockEventRows(tx, ids);
-    if (events.some(event => event.league_id !== leagueId)) throw new ConflictError('League events changed.');
-    await eventRepo.lockEventMatchesAndLanes(tx, ids);
-    await lockLeagueHandicap(tx, leagueId);
-    // Event creation takes the handicap lock before its FK check. Only now block
-    // new references and reject a cascade onto an event whose lock we missed.
-    await leagueRepo.lockLeagueForWrite(tx, leagueId, 'update');
-    const locked = new Set(ids);
-    if ((await eventRepo.listLeagueEventIds(tx, leagueId)).some(id => !locked.has(id))) {
-      throw new ConflictError('League events changed. Reload the league before deleting.');
-    }
-    await deleteLeagueTx(tx, leagueId);
+    await deleteLeagueTx(tx, league, actorId);
     await appendSiteAudit(tx, {
-      actorId, targetId: leagueId, targetLabel: league.name, subjectId: null, action: 'delete_league', reason, changedFields: [],
+      actorId, targetId: league.leagueId, targetLabel: league.name, subjectId: null, action: 'delete_league', reason, changedFields: [],
     });
     return { deleted: true };
   });

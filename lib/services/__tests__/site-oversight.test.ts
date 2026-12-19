@@ -133,9 +133,12 @@ it('rejects stale omitted fields and no-op edits without writing or auditing', a
 it('refuses a league cascade onto a newly created event without its lock', async () => {
   jest.mocked(events.listLeagueEventIds).mockResolvedValueOnce([eventId]).mockResolvedValueOnce([eventId, 'new']);
   await expect(deleteSiteLeague(leagueId, transfer)).rejects.toThrow(ConflictError);
-  const calls = [lockSiteAdministration, lockEvents, events.lockEventRows, events.lockEventMatchesAndLanes, lockLeagueHandicap]
+  const calls = [lockSiteAdministration, lockEvents, leagues.lockLeagueForWrite, events.lockEventRows, events.lockEventMatchesAndLanes, lockLeagueHandicap]
     .map(fn => (fn as jest.Mock).mock.invocationCallOrder[0]);
   expect(calls).toEqual([...calls].sort((a, b) => a - b));
+  expect(leagues.lockLeagueForWrite).toHaveBeenLastCalledWith(pg, leagueId, 'update');
+  expect(jest.mocked(leagues.lockLeagueForWrite).mock.invocationCallOrder[1])
+    .toBeGreaterThan(jest.mocked(lockLeagueHandicap).mock.invocationCallOrder[0]);
   expect(leagues.deleteLeague).not.toHaveBeenCalled();
   expect(appendSiteAudit).not.toHaveBeenCalled();
 });
