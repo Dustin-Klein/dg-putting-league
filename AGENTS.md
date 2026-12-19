@@ -14,7 +14,8 @@ changes only. Skip it for questions and standalone reviews.
 3. **Plan.** Skip this step if the change is clearly one task by the size rules in
    `.claude/agents/planner.md`. Otherwise `planner` writes `docs/plans/<feature>.md` split
    into tasks of that size, and `plan-reviewer` challenges it. Show the user the task list,
-   and wait only for open questions that the user must answer.
+   and wait only for open questions that the user must answer. Plans stay local: `docs/plans/`
+   is gitignored, so never commit one.
 4. **Build each task.** `dev` implements it, `tester` verifies it in the running app and
    `code-reviewer` reviews its diff. Send confirmed findings back to `dev`, then repeat the
    affected checks and the review of the fix. When commits are authorized, the lead commits
@@ -30,7 +31,7 @@ changes only. Skip it for questions and standalone reviews.
 
 | Role | Job | Writes |
 |---|---|---|
-| `planner` | Split a feature into tasks a person can review in one sitting | `docs/plans/` |
+| `planner` | Split a feature into tasks a person can review in one sitting | `docs/plans/` (gitignored) |
 | `plan-reviewer` | Challenge the plan before any code is written | nothing |
 | `dev` | Implement one task with its tests, fix confirmed findings | assigned files |
 | `tester` | Run checks, exercise the app, capture screenshots | nothing in the repo |
