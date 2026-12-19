@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq, inArray, like } from 'drizzle-orm';
+import { eq, inArray, like, sql } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import postgres from 'postgres';
 import { PUT as verify } from '@/app/api/site-admin/leagues/[leagueId]/verification/route';
@@ -9,6 +9,7 @@ import { DELETE as deleteLeague, PATCH as editLeague } from '@/app/api/site-admi
 import { POST as transferOwner } from '@/app/api/site-admin/leagues/[leagueId]/owner/route';
 import { POST as addAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/route';
 import { DELETE as removeAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/[userId]/route';
+import { GET as listDeleted } from '@/app/api/site-admin/deleted/route';
 import { GET as listEvents } from '@/app/api/site-admin/events/route';
 import { DELETE as deleteEvent, PATCH as editEvent } from '@/app/api/site-admin/events/[eventId]/route';
 import { _createDbForTests, _getDb } from '@/lib/db/client';
@@ -17,10 +18,11 @@ import type { Executor, Tx } from '@/lib/db/tx';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { getLeagueById, insertLeagueAdmin } from '@/lib/repositories/league-repository.db';
 import { deleteSiteAdmin, insertSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
+import { deleteEvent as deleteCoordinatorEvent } from '@/lib/services/event';
 import { deleteLeague as deleteCoordinatorLeague } from '@/lib/services/league';
 import { addSiteLeagueAdmin, changeSiteAdmin, getSiteAdminDashboard, transferSiteLeagueOwner } from '@/lib/services/site-admin';
 import { createClient } from '@/lib/supabase/server';
-import type { SiteEventRow, SiteLeagueRow } from '@/lib/types/site-admin';
+import type { DeletedItem, SiteEventRow, SiteLeagueRow } from '@/lib/types/site-admin';
 import { closeDb, createTestDb, TEST_DATABASE_URL, withRollback } from './db/harness';
 import { playOutBracket } from './db/play';
 import { cleanupLeague, seedBracket, seedEvent, seedLeague } from './db/seed';
@@ -114,7 +116,7 @@ async function setup(tx: Tx) {
   return { leagueId, api: leagueApi(leagueId), expected: { name, city } };
 }
 
-it.each(['unverified', 'revoked'])('denies all ten endpoints with %s access even as a local owner', async mode => {
+it.each(['unverified', 'revoked'])('denies all eleven endpoints with %s access even as a local owner', async mode => {
   await withRollback(db, async tx => {
     const { leagueId, eventId } = await seedEvent(tx, { players: 0 });
     await insertLeagueAdmin(tx, leagueId, actor.id, 'owner');
@@ -126,6 +128,7 @@ it.each(['unverified', 'revoked'])('denies all ten endpoints with %s access even
     const { name, city } = (await getLeagueById(tx, leagueId))!;
     await response(listLeagues(request('GET', '/leagues')), 403);
     await response(listEvents(request('GET', '/events')), 403);
+    await response(listDeleted(request('GET', '/deleted')), 403);
     await response(league.patch({ name: 'Test', expected: { name, city }, reason }), 403);
     await response(league.verify(true), 403);
     await response(league.add(member.email), 403);
@@ -600,5 +603,83 @@ it('audits both directions of history verification and skips retries', async () 
     }
     expect(await history()).toEqual(['unverify_league_history', 'verify_league_history'].map(action =>
       expect.objectContaining({ action, targetId: leagueId, reason, changedFields: ['history_verified'] })));
+  });
+});
+
+async function deletedItems(targetIds: string[]) {
+  const { items }: { items: DeletedItem[] } = await response(listDeleted(request('GET', '/deleted')));
+  return items.filter(item => targetIds.includes(item.targetId));
+}
+
+it.each(['coordinator', 'site admin'])('lists events and a league deleted by a %s, newest first', async path => {
+  await withRollback(db, async tx => {
+    const { leagueId, api, expected } = await setup(tx);
+    const created = await seedEvent(tx, { leagueId, players: 0, status: 'created' });
+    const completed = await seedEvent(tx, { leagueId, players: 1, status: 'completed' });
+    const before = Date.now();
+    const site = path === 'site admin';
+    if (!site) signIn(tx, 'aal1', owner);
+    for (const { eventId } of [created, completed]) {
+      if (site) await response(eventApi(eventId).delete(expectedEvent.event_date));
+      else await deleteCoordinatorEvent(eventId);
+    }
+    if (site) await response(api.delete(expected.name));
+    else await deleteCoordinatorLeague(leagueId);
+    signIn(tx);
+
+    const items = await deletedItems([created.eventId, completed.eventId, leagueId]);
+    const deletedBy = site ? actor.email : owner.email;
+    const label = `${expected.name} · ${expectedEvent.event_date}`;
+    // Exact objects: nothing else from the copy may reach the browser.
+    const common = { id: expect.any(Number), deletedAt: expect.any(String), deletedBy, restored: false };
+    expect(items).toEqual([
+      { ...common, kind: 'league', targetId: leagueId, label: expected.name },
+      { ...common, kind: 'event', targetId: completed.eventId, label },
+      { ...common, kind: 'event', targetId: created.eventId, label },
+    ]);
+    for (const { deletedAt } of items) {
+      expect(new Date(deletedAt).toISOString()).toBe(deletedAt);
+      expect(Math.abs(Date.parse(deletedAt) - before)).toBeLessThan(60_000);
+    }
+  });
+});
+
+it('keeps one row for an item that came back and was deleted again, and never reads the copy', async () => {
+  const queries: string[] = [];
+  const loggedDb = _createDbForTests(TEST_DATABASE_URL, { onQuery: query => { queries.push(query); } });
+  try {
+    await withRollback(loggedDb, async tx => {
+      const { leagueId } = await setup(tx);
+      const { eventId } = await seedEvent(tx, { leagueId, players: 0 });
+      const [event] = await tx.select().from(events).where(eq(events.id, eventId));
+      await response(eventApi(eventId).delete(expectedEvent.event_date));
+      const [first] = await deletedItems([eventId]);
+      await tx.insert(events).values(event);
+      expect(await deletedItems([eventId])).toEqual([{ ...first, restored: true }]);
+
+      signIn(tx, 'aal1', owner);
+      await deleteCoordinatorEvent(eventId);
+      signIn(tx);
+      queries.length = 0;
+      const items = await deletedItems([eventId]);
+      expect(items).toEqual([{ ...first, id: expect.any(Number), deletedAt: expect.any(String), deletedBy: owner.email }]);
+      expect(items[0].id).toBeGreaterThan(first.id);
+      const reads = queries.filter(query => query.includes('deletion_copies'));
+      expect(reads).toHaveLength(1);
+      expect(reads[0]).not.toMatch(/\brows\b|\*/);
+    });
+  } finally {
+    await closeDb(loggedDb);
+  }
+});
+
+it('shows no email once the deleting account is gone', async () => {
+  await withRollback(db, async tx => {
+    await setup(tx);
+    const targetId = randomUUID();
+    // app_server may insert only these columns, so Drizzle's insert builder is refused.
+    await tx.execute(sql`insert into putting_league.deletion_copies (kind, target_id, deleted_by, label, rows)
+      values ('league', ${targetId}, ${randomUUID()}, 'Gone', '{}')`);
+    expect(await deletedItems([targetId])).toMatchObject([{ label: 'Gone', deletedBy: null }]);
   });
 });

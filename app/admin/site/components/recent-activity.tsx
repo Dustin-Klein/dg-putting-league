@@ -5,6 +5,7 @@ import type { SiteAdminAuditEntry } from '@/lib/types/site-admin';
 import { Button } from '@/components/ui/button';
 import { StatusBadge, type StatusTone } from '@/components/status-badge';
 import { REASON_LABELS, formatTimestamp } from './site-admin-api';
+import { TargetValue } from './target-value';
 import { UuidText } from './uuid-text';
 
 type Subject = 'account' | 'player' | 'league' | 'event';
@@ -47,36 +48,6 @@ function targetLabelOf(entry: SiteAdminAuditEntry, action: ActionStyle, userId: 
     return entry.subjectEmail;
   }
   return entry.targetLabel;
-}
-
-/** Keeps YYYY-MM-DD dates on one line; a narrow screen otherwise breaks them at the hyphens. */
-function KeepDates({ text }: { text: string }) {
-  return text.split(/(\d{4}-\d{2}-\d{2})/).map((part, i) =>
-    i % 2 === 1 ? (
-      <span key={i} className="whitespace-nowrap">
-        {part}
-      </span>
-    ) : (
-      part
-    )
-  );
-}
-
-/** A readable label with its ID one click away (labels such as an event's league and date aren't unique); the ID alone when there's no label. */
-function TargetValue({ label, id, idLabel }: { label: string | null; id: string; idLabel: string }) {
-  if (!label) return <UuidText value={id} label={idLabel} />;
-  return (
-    <details className="group min-w-0 pt-1.5">
-      <summary className="flex cursor-pointer list-none items-baseline gap-2 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 break-words">
-          <KeepDates text={label} />
-        </span>
-        <span className="shrink-0 text-muted-foreground underline-offset-2 group-open:hidden hover:underline">Show ID</span>
-        <span className="hidden shrink-0 text-muted-foreground underline-offset-2 group-open:inline hover:underline">Hide ID</span>
-      </summary>
-      <UuidText value={id} label={idLabel} className="mt-1" />
-    </details>
-  );
 }
 
 const COLLAPSED_COUNT = 10;

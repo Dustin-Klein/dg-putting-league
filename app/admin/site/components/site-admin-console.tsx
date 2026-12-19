@@ -26,6 +26,7 @@ type Phase =
 const SHORTCUTS = [
   { href: '/admin/site/leagues', title: 'Leagues', text: 'Owners, admins and events for every league. Edit, transfer or delete.' },
   { href: '/admin/site/events', title: 'Events', text: 'Every event on the site. Open, fix a date or location, or delete.' },
+  { href: '/admin/site/deleted', title: 'Deleted', text: 'Every deleted event and league, with when it was deleted and by whom.' },
   { href: '/admin/site?view=access', title: 'Access & players', text: 'Correct player names and manage site admin access.' },
 ];
 

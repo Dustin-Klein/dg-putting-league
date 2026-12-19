@@ -7,7 +7,7 @@ import * as oversight from '@/lib/repositories/site-oversight-repository.db';
 import { authorizeSiteAdmin } from '@/lib/services/auth';
 import { deleteEventTx } from '@/lib/services/event';
 import {
-  addSiteLeagueAdmin, deleteSiteEvent, deleteSiteLeague, getSiteEvents, getSiteLeagues, removeSiteLeagueAdmin,
+  addSiteLeagueAdmin, deleteSiteEvent, deleteSiteLeague, getDeletedItems, getSiteEvents, getSiteLeagues, removeSiteLeagueAdmin,
   setLeagueVerification, transferSiteLeagueOwner, updateSiteEvent, updateSiteLeague,
 } from '@/lib/services/site-admin';
 
@@ -21,7 +21,7 @@ jest.mock('@/lib/repositories/site-admin-repository.db', () => ({
   isSiteAdmin: jest.fn(), lockSiteAdministration: jest.fn(), appendSiteAudit: jest.fn(),
 }));
 jest.mock('@/lib/repositories/site-oversight-repository.db', () => ({
-  listSiteLeagues: jest.fn(), listSiteEvents: jest.fn(), updateSiteLeague: jest.fn(), setLeagueOwner: jest.fn(),
+  listSiteLeagues: jest.fn(), listSiteEvents: jest.fn(), listDeletedItems: jest.fn(), updateSiteLeague: jest.fn(), setLeagueOwner: jest.fn(),
 }));
 jest.mock('@/lib/repositories/event-repository.db', () => ({
   lockEventRows: jest.fn(), updateEvent: jest.fn(), listLeagueEventIds: jest.fn(), lockEventMatchesAndLanes: jest.fn(),
@@ -55,7 +55,7 @@ beforeEach(() => {
   (oversight.listSiteLeagues as jest.Mock).mockResolvedValue([{ id: leagueId }]);
 });
 
-it.each([getSiteLeagues, getSiteEvents])('checks membership inside each read snapshot', async read => {
+it.each([getSiteLeagues, getSiteEvents, getDeletedItems])('checks membership inside each read snapshot', async read => {
   jest.mocked(isSiteAdmin).mockResolvedValue(false);
   await expect(read()).rejects.toThrow(ForbiddenError);
   expect(withTransaction).toHaveBeenCalledWith(pg, expect.any(Function), {

@@ -79,6 +79,18 @@ export interface SiteEventRow {
   completedMatchCount: number;
 }
 
+/** The newest copy of one deleted event or league. `restored` means the item exists again. */
+export interface DeletedItem {
+  id: number;
+  kind: 'event' | 'league';
+  targetId: string;
+  label: string;
+  deletedAt: string;
+  /** Current account email, null when the account is gone. */
+  deletedBy: string | null;
+  restored: boolean;
+}
+
 const reason = z.enum(['organizer_request', 'correction', 'cleanup', 'security', 'coverage']);
 export const siteLeagueVerificationSchema = z.strictObject({ historyVerified: z.boolean(), reason });
 export type SiteLeagueVerification = z.infer<typeof siteLeagueVerificationSchema>;
