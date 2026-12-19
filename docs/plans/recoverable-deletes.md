@@ -1,6 +1,6 @@
 # Recoverable deletes: plan
 
-Status: draft · 2026-12-19
+Status: implemented · 2026-12-19
 
 ## Goal
 Deleting an event or a league first saves a full copy, then removes it as today. In an emergency a

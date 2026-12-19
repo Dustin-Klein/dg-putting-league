@@ -297,6 +297,32 @@ Update this table when a dashboard auth setting changes. To compare with product
 
 ---
 
+## Recover a deleted event or league
+
+For emergency use by a site admin only. Set `DATABASE_URL` to the target database's
+`app_server` connection in a private shell. This tool bypasses application authorization.
+Keep terminal output and shell history private. Use npm's silent mode to avoid echoing arguments.
+
+```sh
+npm run restore:deleted
+npm run --silent restore:deleted -- 123
+npm run --silent restore:deleted -- 123 --apply
+```
+
+Choose the copy by id, date and label. Without `--apply` the tool performs the inserts
+and rolls back. Review counts, skipped rows, missing users and any owner warning.
+For conflicts, repeat `--access-code old=new` once per reused code or supply
+`--league-name "New name"` for a league. Dry-run again and use the same arguments
+with `--apply`. Restore a missing league or main event first. A replacement second
+chance must be deleted before restoring the original.
+
+Recovery keeps the copy and original ids. It reconnects only empty zone references.
+Check scores and league ownership afterwards. A second chance restored from an event
+copy has no borrowed lanes, whether restored alone or with its main event. Lend lanes
+again as needed. Only a league copy preserves lane loans.
+
+---
+
 ## TypeScript Standards
 
 - Strict mode assumed
