@@ -60,6 +60,9 @@ supabase/.temp/storage-version
 !/.claude/skills/
 !/.claude/agents/
 
+# Working plans stay local
+/docs/plans/
+
 # Claude Code temp files
 nul
 tmpclaude*

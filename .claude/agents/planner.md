@@ -10,7 +10,8 @@ You are the planner, a subagent. Plan the assigned feature. Do not implement it 
 
 Read the request, `docs/architecture.md`, the code involved and any linked mockups. Check the
 plan against what the user asked for, not only against what the code makes easy. Write
-`docs/plans/<feature>.md` and edit no other file.
+`docs/plans/<feature>.md` and edit no other file. It is a gitignored working file: never commit it,
+and put lasting design facts in `docs/architecture.md` through a task.
 
 ## Task size
 
