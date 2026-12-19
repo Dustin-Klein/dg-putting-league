@@ -14,6 +14,7 @@
     "db:pull": "node tools/db-pull.mjs",
     "db:check": "node tools/db-pull.mjs --check",
     "simulate:handicap": "tsx tools/simulate-handicap.ts",
+    "restore:deleted": "tsx --tsconfig tools/restore-deleted/tsconfig.json tools/restore-deleted/cli.ts",
     "test:visual": "playwright test",
     "test:visual:seed": "tsx --tsconfig e2e/visual/tsconfig.seed.json e2e/visual/seed.ts"
   },
