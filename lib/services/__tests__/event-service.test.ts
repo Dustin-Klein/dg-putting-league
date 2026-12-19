@@ -1,3 +1,4 @@
+import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { createMockEvent, createMockEventPlayers, createMockEventWithDetails, createMockUser } from './test-utils';
 
@@ -6,6 +7,8 @@ jest.mock('@/lib/services/auth', () => ({
   authorizeEventView: jest.fn(),
   authorizeLeagueAdmin: jest.fn(),
 }));
+jest.mock('@/lib/repositories/deletion-copy-repository.db', () => ({ saveDeletionCopy: jest.fn() }));
+jest.mock('@/lib/repositories/league-repository.db', () => ({ getLeagueById: async () => ({ name: 'League' }) }));
 jest.mock('@/lib/repositories/event-repository.db', () => ({
   getEventWithPlayers: jest.fn(), getEventAccessCode: jest.fn(), getReopenedTeamDraft: jest.fn(), getNewEventPlayerIds: jest.fn(async () => []), getEventsByLeagueId: jest.fn(),
   isAccessCodeUnique: jest.fn(), getEventLeagueId: jest.fn(), createEvent: jest.fn(),
@@ -25,7 +28,6 @@ jest.mock('@/lib/repositories/handicap-repository.db', () => ({
   getLeagueZones: jest.fn(async () => []),
   getEventZoneDistances: jest.fn(async () => []),
   replaceEventZoneDistances: jest.fn(),
-  hasEvaluationsForEvent: jest.fn(async () => false),
 }));
 jest.mock('@/lib/services/handicap/snapshot', () => ({ refreshEntrySnapshots: jest.fn() }));
 jest.mock('@/lib/services/handicap/evaluate', () => ({ evaluateEventHandicaps: jest.fn(async () => null) }));
@@ -425,6 +427,7 @@ describe('deleteEvent with linked events', () => {
     expect(lockEvents).toHaveBeenCalledWith(pg, ['event-1', 'child-1']);
     expect(eventDb.lockEventRows).toHaveBeenCalledWith(pg, ['event-1', 'child-1']);
     expect(eventDb.lockEventMatchesAndLanes).toHaveBeenCalledWith(pg, ['event-1', 'child-1']);
+    expect(saveDeletionCopy).toHaveBeenCalledWith(pg, expect.objectContaining({ eventIds: ['child-1', 'event-1'] }));
     expect((eventDb.deleteEvent as jest.Mock).mock.calls).toEqual([[pg, 'child-1'], [pg, 'event-1']]);
     // Lanes lent to the child go back before it is deleted.
     expect(returnAllLanesTx).toHaveBeenCalledWith(pg, 'event-1', 'child-1');

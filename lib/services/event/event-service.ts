@@ -37,6 +37,8 @@ import {
 } from '@/lib/services/bracket';
 import { autoAssignLanesTx, lendLanesTx, returnAllLanesTx } from '@/lib/services/lane';
 import { lockEvent, lockEvents, lockLeagueHandicap, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
+import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
+import { getLeagueById } from '@/lib/repositories/league-repository.db';
 import * as eventDb from '@/lib/repositories/event-repository.db';
 import * as eventPlayerDb from '@/lib/repositories/event-player-repository.db';
 import * as teamDb from '@/lib/repositories/team-repository.db';
@@ -416,6 +418,13 @@ export async function createSecondChanceEvent(
   return child;
 }
 
+export async function eventLabel(tx: Tx, event: Pick<eventDb.EventData, 'league_id' | 'event_date' | 'link_type'>) {
+  const league = await getLeagueById(tx, event.league_id);
+  if (!league) throw new NotFoundError('League not found.');
+  const label = `${league.name} · ${event.event_date}`;
+  return event.link_type ? `${label} · ${event.link_type.replaceAll('_', ' ')}` : label;
+}
+
 /**
  * Delete an event and all related records, including hand-entered frames that only
  * reach the event through their results.
@@ -423,17 +432,14 @@ export async function createSecondChanceEvent(
  * Linked events still in 'created' status go with it; once one has moved past
  * 'created' (players paying a second entry, a bracket, results) the delete is refused.
  * The parent_event_id FK is ON DELETE RESTRICT as the backstop.
- *
- * An event that has contributed to handicaps can't be deleted: its evaluations are the
- * evidence for zone changes that stand, and its putts are part of open periods.
  */
 export async function deleteEvent(eventId: string) {
-  const { pg } = await requireEventAdmin(eventId);
-  await withTransaction(pg, tx => deleteEventTx(tx, eventId.toLowerCase()));
+  const { pg, user } = await requireEventAdmin(eventId);
+  await withTransaction(pg, tx => deleteEventTx(tx, eventId.toLowerCase(), user.id));
 }
 
 /** Shared by coordinator and site deletion after authorization. Check the date under lock. */
-export async function deleteEventTx(tx: Tx, eventId: string, confirmation?: { confirmDate: string }) {
+export async function deleteEventTx(tx: Tx, eventId: string, actorId: string, confirmation?: { confirmDate: string }) {
   const childIds = (await eventDb.getChildEvents(tx, eventId)).map(child => child.id);
   const ownParentId = (await eventDb.getEventLink(tx, eventId))?.parent_event_id ?? null;
   // The parent too when deleting a second chance: its borrowed lanes go back first.
@@ -459,22 +465,20 @@ export async function deleteEventTx(tx: Tx, eventId: string, confirmation?: { co
       'This event has a linked event (such as a second-chance tournament) that has already started. Delete the linked event first.'
     );
   }
-  if (await handicapDb.hasEvaluationsForEvent(tx, eventId)) {
-    throw new ConflictError(
-      'This event has been counted toward player handicaps and can no longer be deleted.'
-    );
-  }
-
   await eventDb.lockEventMatchesAndLanes(tx, ids);
   for (const child of children) await returnAllLanesTx(tx, eventId, child.id);
   if (ownParentId) await returnAllLanesTx(tx, ownParentId, eventId);
 
-  for (const id of [...children.map((child) => child.id), eventId]) {
+  await lockLeagueHandicap(tx, event.league_id);
+  const label = await eventLabel(tx, event);
+  const eventIds = [...children.map(child => child.id), eventId];
+  await saveDeletionCopy(tx, { kind: 'event', actorId, targetId: eventId, label, eventIds });
+  for (const id of eventIds) {
     const unlinkedFrameIds = await frameDb.getUnlinkedMatchFrameIdsForEvent(tx, id);
     await eventDb.deleteEvent(tx, id);
     await frameDb.deleteEmptyUnlinkedMatchFrames(tx, unlinkedFrameIds);
   }
-  return event;
+  return label;
 }
 
 /**

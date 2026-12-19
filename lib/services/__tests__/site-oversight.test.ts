@@ -12,7 +12,7 @@ import {
 } from '@/lib/services/site-admin';
 
 jest.mock('@/lib/services/auth', () => ({ authorizeSiteAdmin: jest.fn() }));
-jest.mock('@/lib/services/event', () => ({ deleteEventTx: jest.fn() }));
+jest.mock('@/lib/services/event', () => ({ deleteEventTx: jest.fn(), eventLabel: jest.fn() }));
 jest.mock('@/lib/db/tx', () => ({
   withTransaction: jest.fn(async (pg, fn) => fn(pg)), lockEvent: jest.fn(),
   lockEvents: jest.fn(), lockLeagueHandicap: jest.fn(),

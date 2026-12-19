@@ -2,9 +2,10 @@
  * Linked events (plan 07, Decision 2): second-chance creation from a completed doubles
  * event, the one-level-deep rule, the parent deletion guard, and cross-event locking.
  */
+import postgres from 'postgres';
 import { randomUUID } from 'node:crypto';
 import { and, count, eq, inArray, sum } from 'drizzle-orm';
-import { event_placements, event_players, events, frame_results, team_members, teams } from '@/lib/db/schema';
+import { deletion_copies, event_placements, event_players, events, frame_results, team_members, teams } from '@/lib/db/schema';
 import { lockEvents, withTransaction, type Executor } from '@/lib/db/tx';
 import * as eventDb from '@/lib/repositories/event-repository.db';
 import {
@@ -26,10 +27,10 @@ jest.mock('@/lib/repositories/event-repository.db', () => {
   return { __esModule: true, ...actual, isAccessCodeUnique: jest.fn(actual.isAccessCodeUnique) };
 });
 jest.mock('@/lib/services/auth', () => ({
-  authorizeEventAdmin: async () => ({ user: { id: 'integration-user' }, event: {}, pg: mockAuth.pg }),
-  authorizeLeagueAdmin: async () => ({ user: { id: 'integration-user' }, pg: mockAuth.pg }),
+  authorizeEventAdmin: async () => ({ user: { id: '00000000-0000-4000-8000-000000000001' }, event: {}, pg: mockAuth.pg }),
+  authorizeLeagueAdmin: async () => ({ user: { id: '00000000-0000-4000-8000-000000000001' }, pg: mockAuth.pg }),
   authorizeEventView: async (eventId: string) => ({
-    user: { id: 'integration-user' },
+    user: { id: '00000000-0000-4000-8000-000000000001' },
     event: { id: eventId },
     isAdmin: true,
     pg: mockAuth.pg,
@@ -39,6 +40,16 @@ jest.mock('@/lib/services/auth', () => ({
 const db = createTestDb(20);
 const committed: SeededEvent[] = [];
 afterAll(async () => {
+  if (committed.length) {
+    const admin = postgres(process.env.TEST_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres');
+    try {
+      await admin`delete from putting_league.deletion_copies
+        where deleted_by = '00000000-0000-4000-8000-000000000001' and kind = 'event'
+        and target_id in ${admin(committed.map(event => event.eventId))}`;
+    } finally {
+      await admin.end();
+    }
+  }
   for (const event of committed) {
     await cleanupLeague(db, event);
   }
@@ -203,6 +214,10 @@ describe('deleteEvent with a linked event', () => {
       const child = await createSecondChanceEvent(parent.eventId, { access_code: accessCode() });
 
       await deleteEvent(parent.eventId);
+      const [copy] = await tx.select().from(deletion_copies).where(eq(deletion_copies.target_id, parent.eventId));
+      expect(copy.rows).toMatchObject({ events: expect.arrayContaining([
+        expect.objectContaining({ id: parent.eventId }), expect.objectContaining({ id: child.id }),
+      ]) });
       const remaining = await tx.select({ id: events.id }).from(events)
         .where(inArray(events.id, [parent.eventId, child.id]));
       expect(remaining).toEqual([]);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
-import { event_players, events, frame_results, match_frames, team_members, teams } from '@/lib/db/schema';
+import { deletion_copies, event_players, events, frame_results, match_frames, team_members, teams } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import * as eventDb from '@/lib/repositories/event-repository.db';
 import * as placementDb from '@/lib/repositories/event-placement-repository.db';
@@ -17,16 +17,16 @@ const mockAuth: { tx?: Executor; isAdmin: boolean } = { isAdmin: false };
 const mockRepo = { failCopy: false };
 jest.mock('@/lib/services/auth', () => ({
   authorizeLeagueAdmin: async () => ({
-    user: { id: 'integration-user' },
+    user: { id: '00000000-0000-4000-8000-000000000001' },
     pg: mockAuth.tx,
   }),
   authorizeEventAdmin: async () => ({
-    user: { id: 'integration-user' },
+    user: { id: '00000000-0000-4000-8000-000000000001' },
     event: {},
     pg: mockAuth.tx,
   }),
   authorizeEventView: async (eventId: string) => ({
-    user: mockAuth.isAdmin ? { id: 'integration-user' } : null,
+    user: mockAuth.isAdmin ? { id: '00000000-0000-4000-8000-000000000001' } : null,
     event: { id: eventId },
     isAdmin: mockAuth.isAdmin,
     pg: mockAuth.tx,
@@ -208,6 +208,11 @@ describe('event Drizzle repository and service', () => {
       ]);
 
       await deleteEventService(deleted.eventId);
+      const [copy] = await tx.select().from(deletion_copies).where(eq(deletion_copies.target_id, deleted.eventId));
+      expect(copy.rows).toMatchObject({
+        match_frames: expect.arrayContaining([expect.objectContaining(ownFrame), expect.objectContaining(sharedFrame)]),
+        frame_results: [ownFrame, sharedFrame].map(() => ({ event_player_id: deleted.eventPlayerIds[0] })),
+      });
 
       const remaining = await tx.select({ id: match_frames.id }).from(match_frames)
         .where(inArray(match_frames.id, [ownFrame.id, sharedFrame.id]));
