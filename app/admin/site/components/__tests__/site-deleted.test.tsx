@@ -60,11 +60,13 @@ it('tells two items with the same label apart by ID', async () => {
   }
 });
 
-it('marks restored items and links only those', async () => {
+it('marks restored items, which have Open instead of Restore', async () => {
   list = { body: { items: [event, { ...twin, restored: true }, league] } };
   const [deleted, restoredEvent, restoredLeague] = await rows();
   expect(within(deleted).queryByText('Restored')).not.toBeInTheDocument();
   expect(within(deleted).queryByRole('link')).not.toBeInTheDocument();
+  expect(within(deleted).getByRole('button', { name: `Restore ${event.label}` })).toBeInTheDocument();
+  expect(within(restoredEvent).queryByRole('button', { name: /^Restore/ })).not.toBeInTheDocument();
   expect(within(restoredEvent).getByRole('link')).toHaveAttribute('href', `/admin/event/${twin.targetId}`);
   expect(within(restoredLeague).getByText('Restored')).toBeInTheDocument();
   expect(within(restoredLeague).getByRole('link', { name: 'Open Chains Club' }))

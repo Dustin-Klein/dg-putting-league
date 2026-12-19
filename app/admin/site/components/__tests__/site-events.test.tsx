@@ -145,6 +145,7 @@ it('deletes an event only after typing its date', async () => {
   fireEvent.click(within(row('Tuesday Putts on 2026-12-15')).getByRole('button', { name: /Delete event/ }));
   const dialog = await screen.findByRole('dialog');
   const submit = within(dialog).getByRole('button', { name: 'Delete event' });
+  expect(within(dialog).getByText(/You can restore it from Deleted\./)).toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'cleanup' } });
   fireEvent.change(within(dialog).getByLabelText('Event date'), { target: { value: '2026-12-16' } });
   expect(submit).toBeDisabled();

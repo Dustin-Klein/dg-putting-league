@@ -223,7 +223,7 @@ it('deletes a league with a reason and the typed name', async () => {
   await renderList();
   fireEvent.click(screen.getByRole('button', { name: 'Delete Tuesday Putts' }));
   const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText(/removes the league and its 12 events.*Only a site admin can recover it, and only in an emergency\./)).toBeInTheDocument();
+  expect(within(dialog).getByText(/removes the league and its 12 events.*You can restore it from Deleted\./)).toBeInTheDocument();
   const submit = within(dialog).getByRole('button', { name: 'Delete league' });
   fireEvent.change(within(dialog).getByLabelText('League name'), { target: { value: 'Tuesday Putts' } });
   expect(submit).toBeDisabled();

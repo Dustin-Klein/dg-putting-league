@@ -1,7 +1,7 @@
 import { UuidText } from './uuid-text';
 
 /** Keeps YYYY-MM-DD dates on one line; a narrow screen otherwise breaks them at the hyphens. */
-function KeepDates({ text }: { text: string }) {
+export function KeepDates({ text }: { text: string }) {
   return text.split(/(\d{4}-\d{2}-\d{2})/).map((part, i) =>
     i % 2 === 1 ? (
       <span key={i} className="whitespace-nowrap">

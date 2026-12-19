@@ -5,6 +5,9 @@ import {
   isAccessFailure,
   siteAdminFetch,
 } from '../site-admin-api';
+import { writeErrorOf } from '../oversight-shared';
+
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn() }) }));
 
 function respond(response: Omit<Partial<Response>, 'body'> & { body?: unknown }) {
   const { body, ...rest } = response;
@@ -59,6 +62,19 @@ describe('siteAdminFetch', () => {
   it('treats 403 as an access failure', async () => {
     respond({ status: 403, ok: false, body: { error: 'Forbidden' } });
     expect(isAccessFailure(await failure())).toBe(true);
+  });
+
+  it('carries conflict details, and only offers a reload without them', async () => {
+    const details = [{ kind: 'league_name_taken', name: 'Chains', city: null }];
+    respond({ status: 409, ok: false, body: { error: 'Cannot restore this copy', details } });
+    const fixable = await failure();
+    expect(fixable.details).toEqual(details);
+    expect(writeErrorOf(fixable, 'item').stale).toBe(false);
+
+    respond({ status: 409, ok: false, body: { error: 'Already restored' } });
+    const stale = await failure();
+    expect(stale.details).toBeUndefined();
+    expect(writeErrorOf(stale, 'item')).toEqual({ message: 'Already restored', stale: true });
   });
 });
 
