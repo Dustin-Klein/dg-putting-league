@@ -57,6 +57,21 @@ it('labels oversight actions, reasons, edited fields and the affected account', 
   expect(within(items[3]).queryByText('Account')).not.toBeInTheDocument();
 });
 
+it('shows replaced access codes on event and renamed league restores', () => {
+  render(
+    <RecentActivity
+      userId={ME}
+      audit={[
+        entry({ action: 'restore_event', targetId: EVENT, changedFields: ['access_code'] }),
+        entry({ action: 'restore_league', changedFields: ['name', 'access_code'] }),
+      ]}
+    />
+  );
+  const items = screen.getAllByRole('listitem');
+  expect(within(items[0]).getByText(/Correction/)).toHaveTextContent('Correction · Access code');
+  expect(within(items[1]).getByText(/Correction/)).toHaveTextContent('Correction · Name, Access code');
+});
+
 it('names the added or removed league admin', () => {
   render(
     <RecentActivity

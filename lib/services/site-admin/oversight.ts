@@ -10,9 +10,10 @@ import { deleteEventTx, eventLabel } from '@/lib/services/event';
 import { deleteLeagueTx, lockLeagueForDelete, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
 import type {
   SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
-  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerTransfer,
+  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerTransfer, SiteRestore,
 } from '@/lib/types/site-admin';
 import { matchProgress } from '@/lib/utils/event-progress';
+import { restoreCopyTx } from './restore';
 import { siteRead, siteWrite } from './transaction';
 
 export function getSiteLeagues() {
@@ -201,5 +202,33 @@ export function deleteSiteEvent(eventId: string, { confirmDate, reason }: SiteEv
       action: 'delete_event', reason, changedFields: [],
     });
     return { deleted: true };
+  });
+}
+
+async function requireLatestCopy(tx: Tx, copyId: number) {
+  if (await oversight.hasNewerCopy(tx, copyId)) {
+    throw new ConflictError('A newer copy exists. Reload the list before restoring.');
+  }
+}
+
+export function restoreDeleted(copyId: number, { reason, leagueName, accessCodes }: SiteRestore) {
+  return siteWrite(async (tx, actorId) => {
+    await requireLatestCopy(tx, copyId);
+    const { kind, targetId, label, adminsSkipped, ownerless, lendLanes, changedFields } =
+      await restoreCopyTx(tx, copyId, {
+        leagueName: leagueName === undefined ? undefined : parseLeagueName(leagueName),
+        accessCodes,
+      }).catch(async (error: unknown) => {
+        // Only detailed conflicts come from validation. A database error may have aborted the transaction.
+        if (error instanceof ConflictError && error.details !== undefined) await requireLatestCopy(tx, copyId);
+        throw error;
+      });
+    // A coordinator may have deleted the item again while we waited for its locks.
+    await requireLatestCopy(tx, copyId);
+    await appendSiteAudit(tx, {
+      actorId, targetId, targetLabel: label, subjectId: null, reason, changedFields,
+      action: kind === 'event' ? 'restore_event' : 'restore_league',
+    });
+    return { kind, targetId, label, adminsSkipped, ownerless, lendLanes };
   });
 }

@@ -9,12 +9,14 @@ import { DELETE as deleteLeague, PATCH as editLeague } from '@/app/api/site-admi
 import { POST as transferOwner } from '@/app/api/site-admin/leagues/[leagueId]/owner/route';
 import { POST as addAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/route';
 import { DELETE as removeAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/[userId]/route';
+import { POST as restore } from '@/app/api/site-admin/deleted/[copyId]/restore/route';
+import { restoreCopyTx } from '@/lib/services/site-admin/restore';
 import { GET as listDeleted } from '@/app/api/site-admin/deleted/route';
 import { GET as listEvents } from '@/app/api/site-admin/events/route';
 import { DELETE as deleteEvent, PATCH as editEvent } from '@/app/api/site-admin/events/[eventId]/route';
 import { _createDbForTests, _getDb } from '@/lib/db/client';
 import { events, frame_results, league_admins, leagues, match_frames, rate_limits } from '@/lib/db/schema';
-import type { Executor, Tx } from '@/lib/db/tx';
+import { lockEvent, type Executor, type Tx } from '@/lib/db/tx';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { getLeagueById, insertLeagueAdmin } from '@/lib/repositories/league-repository.db';
 import { deleteSiteAdmin, insertSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
@@ -116,7 +118,7 @@ async function setup(tx: Tx) {
   return { leagueId, api: leagueApi(leagueId), expected: { name, city } };
 }
 
-it.each(['unverified', 'revoked'])('denies all eleven endpoints with %s access even as a local owner', async mode => {
+it.each(['unverified', 'revoked'])('denies all oversight endpoints with %s access even as a local owner', async mode => {
   await withRollback(db, async tx => {
     const { leagueId, eventId } = await seedEvent(tx, { players: 0 });
     await insertLeagueAdmin(tx, leagueId, actor.id, 'owner');
@@ -129,6 +131,7 @@ it.each(['unverified', 'revoked'])('denies all eleven endpoints with %s access e
     await response(listLeagues(request('GET', '/leagues')), 403);
     await response(listEvents(request('GET', '/events')), 403);
     await response(listDeleted(request('GET', '/deleted')), 403);
+    await response(restoreApi(1), 403);
     await response(league.patch({ name: 'Test', expected: { name, city }, reason }), 403);
     await response(league.verify(true), 403);
     await response(league.add(member.email), 403);
@@ -682,4 +685,165 @@ it('shows no email once the deleting account is gone', async () => {
       values ('league', ${targetId}, ${randomUUID()}, 'Gone', '{}')`);
     expect(await deletedItems([targetId])).toMatchObject([{ label: 'Gone', deletedBy: null }]);
   });
+});
+
+function restoreApi(id: number, overrides = {}) {
+  return restore(request('POST', '/deleted/' + id + '/restore', { reason, ...overrides }),
+    { params: Promise.resolve({ copyId: String(id) }) });
+}
+
+it('rejects stale copies before code conflicts and restores the newest event edits', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId } = await setup(tx);
+    const { eventId, accessCode } = await seedEvent(tx, { leagueId, players: 0, status: 'created' });
+    const api = eventApi(eventId);
+    await response(api.delete(expectedEvent.event_date));
+    const [first] = await deletedItems([eventId]);
+    await response(restoreApi(first.id, { accessCodes: { [eventId]: ' AbCd12 ' } }));
+    await response(api.patch({ expected: expectedEvent, location: 'New location', reason }));
+    await response(api.delete(expectedEvent.event_date));
+    const [latest] = await deletedItems([eventId]);
+    const replacement = await seedEvent(tx, { leagueId, players: 0 });
+    await tx.update(events).set({ access_code: accessCode }).where(eq(events.id, replacement.eventId));
+    expect(await response(restoreApi(first.id), 409)).toEqual({ error: expect.stringMatching(/newer/) });
+    expect((await history()).filter(r => r.action === 'restore_event')).toMatchObject([
+      { targetId: eventId, changedFields: ['access_code'], reason },
+    ]);
+    await response(restoreApi(latest.id));
+    expect(await tx.select().from(events).where(eq(events.id, eventId))).toMatchObject([
+      { location: 'New location', access_code: 'abcd12' },
+    ]);
+    await response(api.delete(expectedEvent.event_date));
+    await tx.delete(events).where(eq(events.id, replacement.eventId));
+    await restoreCopyTx(tx, first.id);
+  });
+});
+
+it.each([
+  { scenario: 'with the original code available', reuseCode: false },
+  { scenario: 'with the original code taken', reuseCode: true },
+])('rejects a stale restore after waiting for a coordinator deletion on the event lock $scenario', async ({ reuseCode }) => {
+  const seeded = await seedEvent(db, { players: 0, status: 'created' });
+  const { eventId, leagueId } = seeded;
+  let pending: Promise<Response> | undefined;
+  try {
+    await insertSiteAdmin(db, actor.id);
+    await insertLeagueAdmin(db, leagueId, owner.id, 'owner');
+    signIn(db);
+    const api = eventApi(eventId);
+    await response(api.delete(expectedEvent.event_date));
+    const [first] = await deletedItems([eventId]);
+    await response(restoreApi(first.id));
+    await response(api.patch({ expected: expectedEvent, location: 'New location', reason }));
+
+    await db.transaction(async tx => {
+      await lockEvent(tx, eventId);
+      const [lock] = await tx.execute<{ classid: number; objid: number }>(sql`
+        select classid, objid from pg_locks
+        where pid = pg_backend_pid() and locktype = 'advisory' and granted
+      `);
+      signIn(tx, 'aal1', owner);
+      await deleteCoordinatorEvent(eventId);
+      if (reuseCode) {
+        const replacement = await seedEvent(tx, { leagueId, players: 0 });
+        await tx.update(events).set({ access_code: seeded.accessCode }).where(eq(events.id, replacement.eventId));
+      }
+      signIn(db);
+      pending = restoreApi(first.id);
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const waiting = await tx.execute(sql`
+          select 1 from pg_locks where locktype = 'advisory' and not granted
+            and classid = ${lock.classid} and objid = ${lock.objid} and objsubid = 1
+            and pg_backend_pid() = any(pg_blocking_pids(pid))
+        `);
+        if (waiting.length) return;
+      }
+      throw new Error('Restore did not wait on the event lock');
+    });
+
+    expect(await response(pending!, 409)).toEqual({ error: expect.stringMatching(/newer/) });
+    expect(await db.select().from(events).where(eq(events.id, eventId))).toEqual([]);
+    expect((await history()).filter(r => r.action === 'restore_event')).toHaveLength(1);
+  } finally {
+    await pending;
+    await cleanupLeague(db, seeded);
+    await admin`delete from putting_league.deletion_copies where target_id = ${eventId}`;
+    await admin`delete from putting_league.rate_limits where key like ${actor.id + ':site-admin:%'}`;
+    await admin`delete from putting_league.site_admins where user_id = ${actor.id}`;
+    await admin`delete from putting_league.site_admin_audit where actor_id = ${actor.id}`;
+  }
+});
+
+it('reports all conflicts without codes and audits only a successful league restore', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId, api, expected } = await setup(tx);
+    const original = await seedEvent(tx, { leagueId, players: 0 });
+    await response(api.delete(expected.name));
+    const [copy] = await deletedItems([leagueId]);
+    const taken = await seedEvent(tx, { players: 0 });
+    await tx.update(leagues).set({ name: expected.name }).where(eq(leagues.id, taken.leagueId));
+    await tx.update(events).set({ access_code: original.accessCode }).where(eq(events.id, taken.eventId));
+    expect(await response(restoreApi(copy.id), 409)).toEqual({
+      error: 'Cannot restore this copy', details: [
+        { kind: 'league_name_taken', ...expected },
+        { kind: 'access_code_taken', eventId: original.eventId, label: expectedEvent.event_date },
+      ],
+    });
+    expect(await getLeagueById(tx, leagueId)).toBeFalsy();
+    expect(await history()).toHaveLength(1);
+    await response(restoreApi(copy.id, { leagueName: '  ' }), 400);
+    for (const code of [' 12345 ', 'a'.repeat(51)]) {
+      await response(restoreApi(copy.id, { accessCodes: { [original.eventId]: code } }), 400);
+    }
+    expect(await response(restoreApi(copy.id, {
+      leagueName: 'New ' + expected.name, accessCodes: { [original.eventId]: randomUUID() },
+    }))).toEqual({
+      kind: 'league', targetId: leagueId, label: expected.name, adminsSkipped: 0, ownerless: false, lendLanes: false,
+    });
+    expect((await history()).filter(r => r.action === 'restore_league')).toMatchObject([
+      { targetId: leagueId, targetLabel: expected.name, changedFields: ['name', 'access_code'], reason },
+    ]);
+  });
+});
+
+it('serializes restores and rechecks the grant after waiting for a revocation', async () => {
+  const seeded = await seedEvent(db, { players: 0, status: 'created' });
+  const { eventId } = seeded;
+  const waiting = Promise.withResolvers<void>();
+  const pendingDb = _createDbForTests(TEST_DATABASE_URL, {
+    onQuery(query) {
+      if (query.includes('pg_advisory_xact_lock')) waiting.resolve();
+    },
+  });
+  try {
+    await insertSiteAdmin(db, actor.id);
+    await insertSiteAdmin(db, owner.id);
+    signIn(db);
+    await response(eventApi(eventId).delete(expectedEvent.event_date));
+    const [copy] = await deletedItems([eventId]);
+    const results = await Promise.all([restoreApi(copy.id), restoreApi(copy.id)]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(await results.find(r => r.status === 409)!.json()).toEqual({ error: expect.stringMatching(/Already restored/) });
+    await response(eventApi(eventId).delete(expectedEvent.event_date));
+    const [latest] = await deletedItems([eventId]);
+    let pending!: Promise<Response>;
+    await db.transaction(async tx => {
+      signIn(tx, 'aal2', owner);
+      await changeSiteAdmin({ action: 'revoke', userId: actor.id, reason: 'security' });
+      signIn(pendingDb);
+      pending = restoreApi(latest.id);
+      await Promise.race([waiting.promise, pending.then(() => { throw new Error('Restore skipped the site lock'); })]);
+    });
+    await response(pending, 403);
+    signIn(db, 'aal2', owner);
+    expect((await history()).filter(r => r.action === 'restore_event')).toHaveLength(1);
+  } finally {
+    await closeDb(pendingDb);
+    await cleanupLeague(db, seeded);
+    await admin`delete from putting_league.deletion_copies where target_id = ${eventId}`;
+    await admin`delete from putting_league.rate_limits where key like ${actor.id + ':site-admin:%'}`;
+    await admin`delete from putting_league.site_admins where user_id in (${actor.id}, ${owner.id})`;
+    await admin`delete from putting_league.site_admin_audit where actor_id in (${actor.id}, ${owner.id})`;
+  }
 });
