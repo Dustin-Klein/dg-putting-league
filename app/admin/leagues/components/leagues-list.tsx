@@ -211,7 +211,7 @@ export default function LeaguesList({ leagues }: LeaguesListProps) {
   const [deletingLeagueId, setDeletingLeagueId] = useState<string | null>(null);
 
   const handleDeleteLeague = async (leagueId: string) => {
-    if (!confirm('Are you sure you want to delete this league? This action cannot be undone.')) {
+    if (!confirm('Are you sure you want to delete this league? Only a site admin can recover it, and only in an emergency.')) {
       return;
     }
 

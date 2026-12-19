@@ -9,7 +9,8 @@ import {
   authorizePublicRead,
   getViewer,
 } from '@/lib/services/auth';
-import { withTransaction, type Tx } from '@/lib/db/tx';
+import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
+import { lockEvents, lockLeagueHandicap, withTransaction, type Tx } from '@/lib/db/tx';
 import { isSiteAdmin as hasSiteGrant, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
 import { isUuid } from '@/lib/utils/uuid';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
@@ -251,32 +252,54 @@ export async function canManageLeague(leagueId: string): Promise<boolean> {
 
 /** Serialize site-authorized owner writes with grant revocation. A real
  * owner retains their own rights if the site grant was revoked while waiting. */
-async function ownerWrite(
+async function ownerWrite<T>(
   access: Awaited<ReturnType<typeof authorizeLeagueOwner>>,
   leagueId: string,
-  write: (tx: Tx) => Promise<void>
+  lock: (tx: Tx, leagueId: string) => Promise<T>,
+  write: (tx: Tx, locked: T) => Promise<void>
 ): Promise<void> {
   await withTransaction(access.pg, async tx => {
     if (access.isSiteAdmin) await lockSiteAdministration(tx);
     const siteAccess = access.isSiteAdmin && await hasSiteGrant(tx, access.user.id);
     // A transfer may have demoted the local owner since the initial authorization.
-    await leagueRepo.lockLeagueForWrite(tx, leagueId);
+    const locked = await lock(tx, leagueId);
     if (!siteAccess && await leagueRepo.getLeagueAdminRole(tx, leagueId, access.user.id) !== 'owner') {
       throw new ForbiddenError();
     }
-    await write(tx);
+    await write(tx, locked);
   });
 }
 
 export async function deleteLeague(leagueId: string): Promise<void> {
   const access = await authorizeLeagueOwner(leagueId);
-  await ownerWrite(access, leagueId, tx => deleteLeagueTx(tx, leagueId));
+  await ownerWrite(access, leagueId, lockLeagueForDelete, (tx, league) => deleteLeagueTx(tx, league, access.user.id));
 }
 
-/** Both deletion paths hold the league row. The cascade deletes results but
- * hand-entered frames can also contain results belonging to other leagues. */
-export async function deleteLeagueTx(tx: Tx, leagueId: string): Promise<void> {
+export async function lockLeagueForDelete(tx: Tx, id: string) {
+  const leagueId = id.toLowerCase();
+  const ids = await eventRepo.listLeagueEventIds(tx, leagueId);
+  await lockEvents(tx, ids);
+  const league = await leagueRepo.lockLeagueForWrite(tx, leagueId);
+  const events = await eventRepo.lockEventRows(tx, ids);
+  if (events.some(event => event.league_id !== leagueId)) throw new ConflictError('League events changed.');
+  await eventRepo.lockEventMatchesAndLanes(tx, ids);
+  await lockLeagueHandicap(tx, leagueId);
+  // Event creation takes the handicap lock before its FK check. Only now block
+  // new references and reject a cascade onto an event whose lock we missed.
+  await leagueRepo.lockLeagueForWrite(tx, leagueId, 'update');
+  const locked = new Set(ids);
+  if ((await eventRepo.listLeagueEventIds(tx, leagueId)).some(id => !locked.has(id))) {
+    throw new ConflictError('League events changed. Reload the league before deleting.');
+  }
+  return { leagueId, name: league.name, eventIds: ids };
+}
+
+/** Hand-entered frames can also contain results belonging to other leagues. */
+export async function deleteLeagueTx(
+  tx: Tx, { leagueId, name, eventIds }: Awaited<ReturnType<typeof lockLeagueForDelete>>, actorId: string
+): Promise<void> {
   const frameIds = await frameRepo.getUnlinkedMatchFrameIdsForLeague(tx, leagueId);
+  await saveDeletionCopy(tx, { kind: 'league', targetId: leagueId, actorId, label: name, eventIds });
   await leagueRepo.deleteLeague(tx, leagueId);
   await frameRepo.deleteEmptyUnlinkedMatchFrames(tx, frameIds);
 }
@@ -300,7 +323,7 @@ export async function addLeagueAdmin(leagueId: string, email: string): Promise<v
     throw new BadRequestError('Invalid email format');
   }
 
-  await ownerWrite(access, leagueId, async tx => {
+  await ownerWrite(access, leagueId, leagueRepo.lockLeagueForWrite, async tx => {
     const targetUserId = await leagueRepo.getUserIdByEmail(tx, normalizedEmail);
     if (!targetUserId) {
       throw new NotFoundError('No account found with that email');
@@ -330,7 +353,7 @@ export async function removeLeagueAdmin(leagueId: string, targetUserId: string):
     throw new BadRequestError('You cannot remove yourself as a league administrator');
   }
 
-  await ownerWrite(access, leagueId, async tx => {
+  await ownerWrite(access, leagueId, leagueRepo.lockLeagueForWrite, async tx => {
     if (!await leagueRepo.deleteLeagueAdmin(tx, leagueId, targetUserId)) {
       throw new BadRequestError('Only existing non-owner administrators can be removed');
     }

@@ -104,7 +104,7 @@ export function DeleteEventDialog({ event, onClose, onDone, onReload, onAccessLo
       idPrefix="site-event-delete"
       thing="event"
       title="Delete this event?"
-      description={`${eventLabel(event)}. This permanently removes the event and its players, matches, scores and results. A linked second chance that hasn't started is deleted with it. This can't be undone.`}
+      description={`${eventLabel(event)}. This removes the event and its players, matches, scores and results. A linked second chance that hasn't started is deleted with it. Only a site admin can recover it, and only in an emergency.`}
       submitLabel="Delete event"
       destructive
       confirmation={{ expected: event.eventDate, label: 'Event date' }}

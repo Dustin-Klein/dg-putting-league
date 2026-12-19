@@ -16,7 +16,7 @@ jest.mock('@/lib/services/auth', () => ({
 }));
 
 jest.mock('@/lib/db/tx', () => ({
-  withTransaction: jest.fn(),
+  withTransaction: jest.fn(), lockEvents: jest.fn(), lockLeagueHandicap: jest.fn(),
 }));
 
 jest.mock('@/lib/repositories/site-admin-repository.db', () => ({
@@ -29,6 +29,9 @@ jest.mock('@/lib/repositories/bracket-repository.db', () => ({
 }));
 
 jest.mock('@/lib/repositories/event-repository.db', () => ({
+  listLeagueEventIds: jest.fn(async () => []),
+  lockEventRows: jest.fn(async () => []),
+  lockEventMatchesAndLanes: jest.fn(),
   getEventsByLeagueIds: jest.fn(async () => []),
 }));
 
@@ -45,7 +48,7 @@ jest.mock('@/lib/repositories/league-repository.db', () => ({
   getAllLeagues: jest.fn(),
   getLeagueWithEvents: jest.fn(),
   getLeagueById: jest.fn(),
-  lockLeagueForWrite: jest.fn(),
+  lockLeagueForWrite: jest.fn(async () => ({ name: 'Test' })),
   listManagedLeagues: jest.fn(),
   insertLeague: jest.fn(),
   insertLeagueAdmin: jest.fn(),
@@ -58,7 +61,10 @@ jest.mock('@/lib/repositories/league-repository.db', () => ({
   deleteLeague: jest.fn(),
 }));
 
-import { withTransaction } from '@/lib/db/tx';
+jest.mock('@/lib/repositories/deletion-copy-repository.db', () => ({ saveDeletionCopy: jest.fn() }));
+
+import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
+import { lockEvents, lockLeagueHandicap, withTransaction } from '@/lib/db/tx';
 import {
   authorizeAuthenticated,
   authorizeLeagueCreation,
@@ -377,7 +383,8 @@ describe('League Service', () => {
     it('rejects an owner demoted by a concurrent transfer while waiting for the league', async () => {
       jest.mocked(leagueRepo.getLeagueAdminRole).mockResolvedValueOnce('admin');
       await expect(deleteLeague(leagueId)).rejects.toThrow(ForbiddenError);
-      expect(jest.mocked(leagueRepo.lockLeagueForWrite).mock.invocationCallOrder[0])
+      expect(saveDeletionCopy).not.toHaveBeenCalled();
+      expect(jest.mocked(leagueRepo.lockLeagueForWrite).mock.invocationCallOrder[1])
         .toBeLessThan(jest.mocked(leagueRepo.getLeagueAdminRole).mock.invocationCallOrder[0]);
       expect(leagueRepo.deleteLeague).not.toHaveBeenCalled();
     });
@@ -445,8 +452,15 @@ describe('League Service', () => {
       expect(leagueRepo.deleteLeague).toHaveBeenCalledWith(mockTx, leagueId);
     });
 
-    it('uses owner-authorized pg for deletion', async () => {
+    it('locks events before the league and copies after rechecking ownership', async () => {
       await deleteLeague(leagueId);
+      const calls = [lockEvents, leagueRepo.lockLeagueForWrite, eventRepo.lockEventRows,
+        eventRepo.lockEventMatchesAndLanes, lockLeagueHandicap, leagueRepo.getLeagueAdminRole,
+        saveDeletionCopy, leagueRepo.deleteLeague].map(fn => jest.mocked(fn).mock.invocationCallOrder[0]);
+      expect(calls).toEqual([...calls].sort((a, b) => a - b));
+      expect(saveDeletionCopy).toHaveBeenCalledWith(mockTx, {
+        kind: 'league', targetId: leagueId, actorId: user.id, label: 'Test', eventIds: [],
+      });
       expect(leagueRepo.deleteLeague).toHaveBeenCalledWith(mockTx, leagueId);
       expect(lockSiteAdministration).not.toHaveBeenCalled();
     });

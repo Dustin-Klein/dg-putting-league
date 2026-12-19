@@ -55,7 +55,7 @@ export function EventsList({ events = [], leagueId, leagueName, isAdmin = false,
   const { toast } = useToast();
 
   const handleDeleteEvent = async (eventId: string) => {
-    if (!confirm('Are you sure you want to delete this event? This action cannot be undone.')) {
+    if (!confirm('Are you sure you want to delete this event? Only a site admin can recover it, and only in an emergency.')) {
       return;
     }
 

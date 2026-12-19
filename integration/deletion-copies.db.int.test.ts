@@ -1,12 +1,17 @@
 import postgres from 'postgres';
 import { eq, sql } from 'drizzle-orm';
-import { deletion_copies, event_players, event_status, events, frame_results, match_frames, player_zone_periods } from '@/lib/db/schema';
-import type { Executor } from '@/lib/db/tx';
-import { InternalError } from '@/lib/errors';
+import { _createDbForTests } from '@/lib/db/client';
+import {
+  deletion_copies, event_players, event_status, events, frame_results, lane_loans, lanes, league_admins,
+  league_handicap_settings, league_handicap_zones, league_player_settings, leagues, match_frames, player_zone_periods,
+} from '@/lib/db/schema';
+import { lockEvent, lockLeagueHandicap, type Executor } from '@/lib/db/tx';
+import { ConflictError, ForbiddenError, InternalError } from '@/lib/errors';
 import { eventTables, leagueTables, saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
 import { deleteEvent } from '@/lib/services/event';
-import { deleteSiteEvent } from '@/lib/services/site-admin/oversight';
-import { closeDb, createTestDb, withRollback } from './db/harness';
+import { deleteLeague } from '@/lib/services/league';
+import { deleteSiteEvent, deleteSiteLeague } from '@/lib/services/site-admin/oversight';
+import { closeDb, createTestDb, TEST_DATABASE_URL, withRollback } from './db/harness';
 import { cleanupLeague, seedEvent } from './db/seed';
 import { testUsers } from './db/users';
 
@@ -15,6 +20,7 @@ const users = testUsers();
 const mockAuth: { user?: { id: string }; pg?: Executor } = {};
 jest.mock('@/lib/services/auth', () => ({
   authorizeEventAdmin: async () => mockAuth,
+  authorizeLeagueOwner: async () => mockAuth,
   authorizeSiteAdmin: async () => mockAuth,
 }));
 
@@ -32,6 +38,45 @@ it.each(['event', 'league'])('covers all foreign keys into the %s copy', async k
 });
 
 describe.each(['coordinator', 'site'])('%s deletion', path => {
+  it('copies the league, started second chance and loan together', async () => {
+    await withRollback(db, async tx => {
+      mockAuth.pg = tx;
+      const actor = mockAuth.user!.id;
+      const { leagueId, eventId, playerIds } = await seedEvent(tx, { status: 'bracket', players: 1 });
+      const child = await seedEvent(tx, { leagueId, status: 'bracket', players: 0 });
+      await tx.update(events).set({ parent_event_id: eventId, link_type: 'second_chance' }).where(eq(events.id, child.eventId));
+      const [lane] = await tx.insert(lanes).values({ event_id: child.eventId, label: '1' }).returning();
+      const loan = { lane_id: lane.id, from_event_id: eventId, to_event_id: child.eventId };
+      await tx.insert(lane_loans).values(loan);
+      const league = { league_id: leagueId };
+      const player = { ...league, player_id: playerIds[0] };
+      await tx.insert(league_admins).values({ ...league, user_id: actor, role: 'owner' });
+      await tx.insert(league_handicap_settings).values({ ...league, enabled: true });
+      await tx.insert(league_handicap_zones).values({ ...league, zone: 2, distance_ft: '25' });
+      await tx.insert(league_player_settings).values({ ...player, default_pool: 'A' });
+      await tx.insert(player_zone_periods).values({
+        ...player, zone: 2, distance_ft: '25', start_reason: 'initial', started_by_event_id: eventId,
+      });
+      const [{ name }] = await tx.select().from(leagues).where(eq(leagues.id, leagueId));
+      if (path === 'site') {
+        await tx.execute(sql`insert into putting_league.site_admins (user_id) values (${actor})`);
+        await deleteSiteLeague(leagueId.toUpperCase(), { confirmName: name, reason: 'organizer_request' });
+      } else {
+        await deleteLeague(leagueId.toUpperCase());
+      }
+      expect(await tx.select().from(leagues).where(eq(leagues.id, leagueId))).toEqual([]);
+      expect(await tx.select().from(deletion_copies).where(eq(deletion_copies.target_id, leagueId)))
+        .toMatchObject([{ kind: 'league', deleted_by: actor, label: name, rows: {
+          leagues: [{ id: leagueId }], league_admins: [{ user_id: actor, role: 'owner' }],
+          league_handicap_settings: [{ enabled: true }], league_handicap_zones: [{ zone: 2 }],
+          league_player_settings: [{ ...player, default_pool: 'A' }], player_zone_periods: [{ started_by_event_id: eventId }],
+          events: expect.arrayContaining([expect.objectContaining({ id: eventId }),
+            expect.objectContaining({ id: child.eventId, parent_event_id: eventId, status: 'bracket' })]),
+          lanes: [{ id: lane.id }], lane_loans: [loan],
+        } }]);
+    });
+  });
+
   it.each(event_status.enumValues)('copies a %s event once', async status => {
     await withRollback(db, async tx => {
       mockAuth.pg = tx;
@@ -50,6 +95,37 @@ describe.each(['coordinator', 'site'])('%s deletion', path => {
         }]);
     });
   });
+});
+
+it.each(['demotion', 'creation'])('rechecks after concurrent %s while waiting for an event', async change => {
+  const seed = await seedEvent(db, { players: 0 });
+  const { leagueId } = seed;
+  const waiting = Promise.withResolvers<void>();
+  const pendingDb = _createDbForTests(TEST_DATABASE_URL, {
+    onQuery(query) { if (query.includes('pg_advisory_xact_lock')) waiting.resolve(); },
+  });
+  try {
+    await db.insert(league_admins).values({ league_id: leagueId, user_id: mockAuth.user!.id, role: 'owner' });
+    let pending!: Promise<void>;
+    await db.transaction(async tx => {
+      await lockEvent(tx, seed.eventId);
+      pending = withRollback(pendingDb, async other => {
+        mockAuth.pg = other;
+        await deleteLeague(leagueId);
+      });
+      await Promise.race([waiting.promise, pending]);
+      if (change === 'demotion') {
+        await tx.update(league_admins).set({ role: 'admin' }).where(eq(league_admins.league_id, leagueId));
+      } else {
+        await lockLeagueHandicap(tx, leagueId);
+        await seedEvent(tx, { leagueId, players: 0 });
+      }
+    });
+    await expect(pending).rejects.toThrow(change === 'demotion' ? ForbiddenError : ConflictError);
+  } finally {
+    await closeDb(pendingDb);
+    await cleanupLeague(db, seed);
+  }
 });
 
 it('rolls the copy back with the deletion', async () => {
