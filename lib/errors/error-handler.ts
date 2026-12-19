@@ -39,7 +39,7 @@ export async function handleError(error: unknown): Promise<NextResponse> {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
   if (error instanceof ConflictError) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return NextResponse.json({ error: error.message, details: error.details }, { status: 409 });
   }
   if (error instanceof NotFoundError) {
     return NextResponse.json({ error: error.message }, { status: 404 });

@@ -27,6 +27,8 @@ const ACTIONS: Record<string, ActionStyle> = {
   delete_league: { label: 'League deleted', tone: 'danger', target: 'league' },
   update_event: { label: 'Event edited', tone: 'neutral', target: 'event' },
   delete_event: { label: 'Event deleted', tone: 'danger', target: 'event' },
+  restore_event: { label: 'Event restored', tone: 'success', target: 'event' },
+  restore_league: { label: 'League restored', tone: 'success', target: 'league' },
 };
 
 const TARGET_LABELS: Record<Subject, string> = { account: 'Account', player: 'Player', league: 'League', event: 'Event' };
@@ -36,6 +38,7 @@ const FIELD_LABELS: Record<string, string> = {
   full_name: 'Full name',
   nickname: 'Nickname',
   name: 'Name',
+  access_code: 'Access code',
   city: 'City',
   event_date: 'Date',
   location: 'Location',

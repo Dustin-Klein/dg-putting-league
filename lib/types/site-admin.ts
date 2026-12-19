@@ -1,3 +1,4 @@
+import { ACCESS_CODE_MIN_LENGTH, normalizeAccessCode } from '@/lib/utils/access-code';
 import { z } from 'zod';
 import type { EventLinkType, EventStatus } from './event';
 import { singleLineTextSchema } from './league';
@@ -150,9 +151,9 @@ export interface SiteAdminAuditEntry {
   action: 'bootstrap' | SiteAdminChange['action'] | 'correct_player'
     | 'verify_league_history' | 'unverify_league_history'
     | 'update_league' | 'transfer_league_owner' | 'add_league_admin' | 'remove_league_admin'
-    | 'delete_league' | 'update_event' | 'delete_event';
+    | 'delete_league' | 'update_event' | 'delete_event' | 'restore_event' | 'restore_league';
   reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'] | SiteAdminReason;
-  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location' | 'history_verified')[];
+  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location' | 'history_verified' | 'access_code')[];
 }
 
 export interface SiteAdminDashboard {
@@ -160,3 +161,11 @@ export interface SiteAdminDashboard {
   admins: { userId: string; grantedAt: string }[];
   audit: SiteAdminAuditEntry[];
 }
+
+export const siteRestoreSchema = z.strictObject({
+  reason,
+  leagueName: z.string().optional(),
+  accessCodes: z.record(z.uuid().toLowerCase(),
+    z.string().transform(normalizeAccessCode).pipe(z.string().min(ACCESS_CODE_MIN_LENGTH).max(50))).optional(),
+});
+export type SiteRestore = z.infer<typeof siteRestoreSchema>;

@@ -110,3 +110,12 @@ export async function listDeletedItems(ex: Executor): Promise<DeletedItem[]> {
     .orderBy(desc(deletion_copies.id));
   return rows.map(row => ({ ...row, deletedAt: toIsoTimestamp(row.deletedAt) }));
 }
+
+export async function hasNewerCopy(ex: Executor, copyId: number) {
+  const rows = await ex.execute(sql`
+    select 1 from putting_league.deletion_copies c
+    join putting_league.deletion_copies newer using (kind, target_id)
+    where c.id = ${copyId} and newer.id > c.id limit 1
+  `);
+  return rows.length > 0;
+}
