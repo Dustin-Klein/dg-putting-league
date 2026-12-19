@@ -6,7 +6,7 @@ import * as eventRepo from '@/lib/repositories/event-repository.db';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
 import { appendSiteAudit } from '@/lib/repositories/site-admin-repository.db';
 import * as oversight from '@/lib/repositories/site-oversight-repository.db';
-import { deleteEventTx } from '@/lib/services/event';
+import { deleteEventTx, eventLabel } from '@/lib/services/event';
 import { deleteLeagueTx, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
 import type {
   SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
@@ -177,13 +177,6 @@ export function getSiteEvents(filters: SiteEventFilters = {}) {
   return siteRead(async tx => ({ events: await eventRows(tx, filters) }));
 }
 
-async function eventLabel(tx: Tx, event: Pick<eventRepo.EventData, 'league_id' | 'event_date' | 'link_type'>) {
-  const league = await leagueRepo.getLeagueById(tx, event.league_id);
-  if (!league) throw new NotFoundError('League not found.');
-  const label = `${league.name} · ${event.event_date}`;
-  return event.link_type ? `${label} · ${event.link_type.replaceAll('_', ' ')}` : label;
-}
-
 export function updateSiteEvent(eventId: string, input: SiteEventUpdate) {
   return siteWrite(async (tx, actorId) => {
     await lockEvent(tx, eventId);
@@ -211,9 +204,9 @@ export function updateSiteEvent(eventId: string, input: SiteEventUpdate) {
 
 export function deleteSiteEvent(eventId: string, { confirmDate, reason }: SiteEventDelete) {
   return siteWrite(async (tx, actorId) => {
-    const event = await deleteEventTx(tx, eventId, { confirmDate });
+    const targetLabel = await deleteEventTx(tx, eventId, actorId, { confirmDate });
     await appendSiteAudit(tx, {
-      actorId, targetId: eventId, targetLabel: await eventLabel(tx, event), subjectId: null,
+      actorId, targetId: eventId, targetLabel, subjectId: null,
       action: 'delete_event', reason, changedFields: [],
     });
     return { deleted: true };

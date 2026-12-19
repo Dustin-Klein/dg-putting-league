@@ -188,6 +188,18 @@ export const bracket_stage = putting_league.table("bracket_stage", {
 	index("idx_bracket_stage_tournament").using("btree", table.tournament_id.asc().nullsLast().op("uuid_ops")),
 ]);
 
+export const deletion_copies = putting_league.table("deletion_copies", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity({ name: "putting_league.deletion_copies_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
+	deleted_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+	deleted_by: uuid().notNull(),
+	kind: text().notNull(),
+	target_id: uuid().notNull(),
+	label: text().notNull(),
+	rows: jsonb().notNull(),
+}, (table) => [
+	check("deletion_copies_kind_check", sql`kind = ANY (ARRAY['event'::text, 'league'::text])`),
+]);
+
 export const event_placements = putting_league.table("event_placements", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	event_id: uuid().notNull(),

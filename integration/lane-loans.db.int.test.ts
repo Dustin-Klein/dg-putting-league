@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
-import { bracket_match, event_players, events, lane_loans, lanes, players } from '@/lib/db/schema';
+import { deletion_copies, bracket_match, event_players, events, lane_loans, lanes, players } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import { createSecondChanceEvent, deleteEvent, startBracket, updateEventSettingsTx } from '@/lib/services/event/event-service';
 import { addLanes, getLaneLoans, lendLanes, returnLanes } from '@/lib/services/lane';
@@ -17,10 +17,10 @@ import { cleanupLeague, getBracketSnapshot, seedBracket, type SeededEvent } from
 
 const mockAuth: { pg?: Executor } = {};
 jest.mock('@/lib/services/auth', () => ({
-  authorizeEventAdmin: async () => ({ user: { id: 'integration-user' }, event: {}, pg: mockAuth.pg }),
-  authorizeLeagueAdmin: async () => ({ user: { id: 'integration-user' }, pg: mockAuth.pg }),
+  authorizeEventAdmin: async () => ({ user: { id: '00000000-0000-4000-8000-000000000001' }, event: {}, pg: mockAuth.pg }),
+  authorizeLeagueAdmin: async () => ({ user: { id: '00000000-0000-4000-8000-000000000001' }, pg: mockAuth.pg }),
   authorizeEventView: async (eventId: string) => ({
-    user: { id: 'integration-user' },
+    user: { id: '00000000-0000-4000-8000-000000000001' },
     event: { id: eventId },
     isAdmin: true,
     pg: mockAuth.pg,
@@ -267,6 +267,8 @@ describe('lane loans', () => {
       const idle = (await getLanesForEvent(tx, parent.eventId)).filter((lane) => lane.status === 'idle');
       await lendLanes(parent.eventId, [idle[0].id]);
       await deleteEvent(childId);
+      const [copy] = await tx.select().from(deletion_copies).where(eq(deletion_copies.target_id, childId));
+      expect(copy.rows).toMatchObject({ lanes: [], lane_loans: [] });
       expect(await laneIds(tx, parent.eventId)).toContain(idle[0].id);
       expect(await tx.select().from(lane_loans).where(eq(lane_loans.lane_id, idle[0].id))).toEqual([]);
     });

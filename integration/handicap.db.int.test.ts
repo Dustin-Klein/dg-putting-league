@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
+  deletion_copies,
   bracket_match,
   event_players,
   event_zone_distances,
@@ -956,7 +957,7 @@ describe('public and admin handicap DTOs', () => {
 // ---------------------------------------------------------------------------
 
 describe('completed handicap events', () => {
-  it('cannot be deleted, nor have their grand final format changed', async () => {
+  it('keep their grand final format fixed and preserve open zones on deletion', async () => {
     await withRollback(db, async (tx) => {
       mockAuth.pg = tx;
       const { leagueId } = await seedLeague(tx);
@@ -965,9 +966,23 @@ describe('completed handicap events', () => {
       await playEvent(tx, event);
       await complete(tx, event.eventId);
 
-      await expect(deleteEvent(event.eventId)).rejects.toThrow(ConflictError);
       await expect(withTransaction(tx, (inner) => updateEventSettingsTx(inner, event.eventId, { double_grand_final: true })))
         .rejects.toThrow(BadRequestError);
+      const periods = () => tx.select().from(player_zone_periods)
+        .where(and(eq(player_zone_periods.league_id, leagueId), isNull(player_zone_periods.ended_at)))
+        .orderBy(player_zone_periods.id);
+      const before = await periods();
+      const refs = before.filter(p => p.started_by_event_id === event.eventId)
+        .map(({ id, started_by_event_id }) => ({ id, started_by_event_id }));
+      expect(refs.length).toBeGreaterThan(0);
+      await deleteEvent(event.eventId);
+      expect(await periods()).toEqual(before.map(p => ({ ...p, started_by_event_id: null })));
+      expect(await evaluationsOf(tx, event.eventId)).toEqual([]);
+      const [copy] = await tx.select().from(deletion_copies).where(eq(deletion_copies.target_id, event.eventId));
+      expect(copy.rows).toMatchObject({
+        zone_period_references: expect.arrayContaining(refs),
+        player_zone_evaluations: event.playerIds.map(() => ({ event_id: event.eventId })),
+      });
     });
   });
 
