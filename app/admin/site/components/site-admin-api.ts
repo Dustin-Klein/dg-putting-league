@@ -1,3 +1,4 @@
+import type { RestoreConflict } from '@/lib/types/deletion-copy';
 import type {
   SiteAdminAuditEntry,
   SiteAdminChange,
@@ -10,7 +11,9 @@ export class SiteAdminApiError extends Error {
   constructor(
     /** HTTP status, or 0 when the response was not from a site admin API route. */
     readonly status: number,
-    message: string
+    message: string,
+    /** What stops a restore, on a 409 that reports it. */
+    readonly details?: RestoreConflict[]
   ) {
     super(message);
     this.name = 'SiteAdminApiError';
@@ -48,7 +51,11 @@ export async function siteAdminFetch<T>(url: string, init?: RequestInit & { json
   if (response.status === 401) throw new SiteAdminApiError(401, SESSION_ENDED_MESSAGE);
   if (!response.ok) {
     const message = typeof body?.error === 'string' && body.error ? body.error : 'Request failed. Try again.';
-    throw new SiteAdminApiError(response.status, message);
+    throw new SiteAdminApiError(
+      response.status,
+      message,
+      Array.isArray(body?.details) ? (body.details as RestoreConflict[]) : undefined
+    );
   }
   if (!body) throw new SiteAdminApiError(0, 'Unexpected response from the server. Try again.');
   return body as T;

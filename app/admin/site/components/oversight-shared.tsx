@@ -84,7 +84,8 @@ export function writeErrorOf(error: unknown, thing: string, { lookup = false }: 
     if (error.status === 404) {
       return { message: error.message || `This ${thing} no longer exists.`, stale: !lookup };
     }
-    if (error.status === 409) return { message: error.message, stale: true };
+    // Details describe what to fix in place; a reload would lose what was entered.
+    if (error.status === 409) return { message: error.message, stale: !error.details };
     if (error.status === 429) return { message: 'Too many requests. Wait a minute and try again.', stale: false };
   }
   return { message: errorMessage(error), stale: false };
@@ -215,6 +216,8 @@ export function ActionDialog({
   const [error, setError] = useState<WriteError | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  // Radix returns focus only to a DialogTrigger, and this dialog is opened without one.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
 
   // Exact match, no trimming: the server compares the typed value as sent.
   const confirmed = !confirmation || (typed !== '' && typed === confirmation.expected);
@@ -253,7 +256,12 @@ export function ActionDialog({
         if (!next && !submittingRef.current) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          opener?.focus();
+        }}
+      >
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
