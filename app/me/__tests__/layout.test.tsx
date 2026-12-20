@@ -29,14 +29,14 @@ const session = (userId: string) => ({
 const emit = (event: string, value: unknown) => act(() => mockListener(event, value));
 
 /** What the server sends for /me when this account is signed in. */
-async function serve(userId: string, pendingName: string | null) {
+async function serve(userId: string, playerName: string | null) {
   jest.mocked(getAdminSessionIdentity).mockResolvedValue({ userId, sessionId: `${userId}-session` });
   jest.mocked(requireAuthenticatedUser).mockResolvedValue({ email: `${userId}@example.com` } as User);
-  jest.mocked(getMyPlayerClaim).mockResolvedValue(pendingName === null ? null : {
+  jest.mocked(getMyPlayerClaim).mockResolvedValue(playerName === null ? null : {
     id: 'claim-1',
-    status: 'pending',
+    status: 'approved',
     requestedAt: '2026-12-19T00:00:00Z',
-    player: { id: 'player-1', player_number: 184, full_name: pendingName },
+    player: { id: 'player-1', player_number: 184, full_name: playerName },
   });
   const layout = MyPlayerLayout({ children: await MyPlayerPage() });
   return layout.type(layout.props);
@@ -46,7 +46,6 @@ async function openAsJamie() {
   const view = render(await serve('jamie', 'Jamie Fox'));
   emit('INITIAL_SESSION', session('jamie'));
   expect(screen.getByText('Signed in as jamie@example.com')).toBeInTheDocument();
-  expect(screen.getByText(/Jamie Fox/)).toBeInTheDocument();
   return view;
 }
 

@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { MyPlayerClaim, PlayerClaimStatus } from '@/lib/types/player-claim';
+import type { MyPlayerState } from '@/lib/types/player-claim';
 import { ClaimControl } from '../claim-control';
 
 let mockListener: (event: string, session: unknown) => void;
@@ -18,19 +18,24 @@ jest.mock('@/lib/supabase/client', () => ({
 const fetchMock = jest.fn();
 const realFetch = global.fetch;
 
-function claim(status: PlayerClaimStatus, here = true, id = 'c1'): MyPlayerClaim {
+function linked(here = true, id = 'c1'): MyPlayerState {
   return {
-    id,
-    status,
-    requestedAt: '2026-12-19T00:00:00Z',
-    player: here
-      ? { id: 'p1', player_number: 184, full_name: 'Sam Chains' }
-      : { id: 'p2', player_number: 185, full_name: 'Alex Putter' },
+    claim: {
+      id,
+      status: 'approved',
+      requestedAt: '2026-12-19T00:00:00Z',
+      player: here
+        ? { id: 'p1', player_number: 184, full_name: 'Sam Chains' }
+        : { id: 'p2', player_number: 185, full_name: 'Alex Putter' },
+    },
+    claimed: here,
   };
 }
+const FREE: MyPlayerState = { claim: null, claimed: false };
+const TAKEN: MyPlayerState = { claim: null, claimed: true };
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, type: 'basic', json: async () => body });
-const respond = (value: MyPlayerClaim | null) => fetchMock.mockResolvedValueOnce(reply({ claim: value }));
+const respond = (value: MyPlayerState) => fetchMock.mockResolvedValueOnce(reply(value));
 const signIn = (id: string | null, anonymous = false) =>
   act(async () => mockListener('SIGNED_IN', id && { user: { id, email: `${id}@example.com`, is_anonymous: anonymous } }));
 const sent = (call: number) => ({
@@ -38,7 +43,7 @@ const sent = (call: number) => ({
   body: JSON.parse(fetchMock.mock.calls[call][1].body),
 });
 
-async function show(value: MyPlayerClaim | null) {
+async function show(value: MyPlayerState) {
   respond(value);
   const view = render(<ClaimControl playerId="p1" playerNumber="184" />);
   await signIn('u1');
@@ -46,6 +51,7 @@ async function show(value: MyPlayerClaim | null) {
 }
 
 const signInLink = () => screen.findByRole('link', { name: 'Is this you? Sign in to link this profile' });
+const region = () => screen.getByRole('group', { name: 'Your link to this profile' });
 const askButton = () => screen.findByRole('button', { name: 'Is this you?' });
 
 beforeEach(() => {
@@ -82,134 +88,127 @@ describe('ClaimControl', () => {
     expect(await signInLink()).toBeInTheDocument();
   });
 
-  it('shows nothing when the request state cannot be loaded', async () => {
+  it('shows nothing when the link cannot be loaded', async () => {
     fetchMock.mockResolvedValueOnce(reply({ error: 'Internal' }, 500));
     const { container } = render(<ClaimControl playerId="p1" playerNumber="184" />);
     await signIn('u1');
     expect(container).toHaveTextContent(/^$/);
   });
 
-  it.each([
-    ['no request', null],
-    ['a rejected request for another player', claim('rejected', false)],
-  ])('asks after confirming with %s', async (_name, initial) => {
+  it('links an unclaimed profile after confirming', async () => {
     const user = userEvent.setup();
-    await show(initial);
+    await show(FREE);
     await user.click(await askButton());
-    expect(screen.getByRole('dialog')).toHaveTextContent(/will see your account email and may get in touch/);
-    expect(screen.getByRole('dialog')).toHaveTextContent(/stays public either way/);
-    expect(screen.getByRole('dialog')).toHaveTextContent("You're asking as u1@example.com");
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/me/player?playerId=p1');
+    expect(screen.getByRole('dialog')).toHaveTextContent(/links the profile to your account right away/);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/doesn't give you access to any league/);
+    expect(screen.getByRole('dialog')).toHaveTextContent('Signed in as u1@example.com');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    respond(claim('pending'));
-    await user.click(screen.getByRole('button', { name: 'Send request' }));
-    expect(await screen.findByText('Waiting for a site admin to confirm this is you')).toBeInTheDocument();
+    respond(linked());
+    await user.click(screen.getByRole('button', { name: 'Link profile' }));
+    expect(await screen.findByText('This is you')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(sent(1)).toEqual({ method: 'POST', body: { playerId: 'p1' } });
+    await waitFor(() => expect(region()).toHaveFocus());
   });
 
-  it('cancels the request it shows', async () => {
+  it('unlinks the profile after confirming', async () => {
     const user = userEvent.setup();
-    await show(claim('pending', true, 'c7'));
-    respond(null);
-    await user.click(await screen.findByRole('button', { name: 'Cancel request' }));
+    await show(linked(true, 'c7'));
+    await user.click(await screen.findByRole('button', { name: 'Unlink' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/someone else could claim it/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    respond(FREE);
+    await user.click(screen.getByRole('button', { name: 'Unlink' }));
     expect(await askButton()).toBeInTheDocument();
     expect(sent(1)).toEqual({ method: 'DELETE', body: { claimId: 'c7' } });
+    await waitFor(() => expect(region()).toHaveFocus());
   });
 
-  it('lets a rejected player ask again', async () => {
-    const user = userEvent.setup();
-    await show(claim('rejected'));
-    expect(await screen.findByText("Your request wasn't approved")).toBeInTheDocument();
-    respond(claim('pending', true, 'c2'));
-    await user.click(screen.getByRole('button', { name: 'Ask again' }));
-    await user.click(screen.getByRole('button', { name: 'Send request' }));
-    expect(await screen.findByRole('button', { name: 'Cancel request' })).toBeInTheDocument();
-  });
-
-  it('marks the linked profile', async () => {
-    await show(claim('approved'));
-    expect(await screen.findByText('This is you')).toBeInTheDocument();
+  it('says when someone else has claimed the profile', async () => {
+    await show(TAKEN);
+    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('links to the profile with the pending request', async () => {
-    await show(claim('pending', false));
-    expect(await screen.findByRole('link', { name: /Alex Putter/ })).toHaveAttribute('href', '/player/185');
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('shows nothing when linked to another player', async () => {
-    const { container } = await show(claim('approved', false));
+  it.each([false, true])('shows nothing when linked to another player (this one claimed: %s)', async (claimed) => {
+    const { container } = await show({ ...linked(false), claimed });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(container).toHaveTextContent(/^$/);
   });
 
-  it('reloads the state after a conflict', async () => {
+  it('shows the profile as claimed after losing a race for it', async () => {
     const user = userEvent.setup();
-    await show(claim('pending'));
-    fetchMock.mockResolvedValueOnce(reply({ error: 'This request is no longer pending.' }, 409));
-    respond(claim('approved'));
-    await user.click(await screen.findByRole('button', { name: 'Cancel request' }));
-    expect(await screen.findByText('This is you')).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('This request is no longer pending.');
-    expect(screen.queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
+    await show(FREE);
+    await user.click(await askButton());
+    fetchMock.mockResolvedValueOnce(reply({ error: 'This profile is already claimed.' }, 409));
+    respond(TAKEN);
+    await user.click(screen.getByRole('button', { name: 'Link profile' }));
+    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('This profile is already claimed.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(region()).toHaveFocus());
   });
 
-  it('keeps the dialog open with the error when asking fails', async () => {
+  it('reloads after unlinking a link that has changed', async () => {
     const user = userEvent.setup();
-    await show(null);
+    await show(linked());
+    await user.click(await screen.findByRole('button', { name: 'Unlink' }));
+    fetchMock.mockResolvedValueOnce(reply({ error: 'Your link to this player has changed.' }, 409));
+    respond(FREE);
+    await user.click(screen.getByRole('button', { name: 'Unlink' }));
+    expect(await askButton()).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Your link to this player has changed.');
+  });
+
+  it('keeps the dialog open with the error when linking fails', async () => {
+    const user = userEvent.setup();
+    await show(FREE);
     await user.click(await askButton());
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await user.click(screen.getByRole('button', { name: 'Send request' }));
+    await user.click(screen.getByRole('button', { name: 'Link profile' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server. Try again.');
-    expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Link profile' })).toBeEnabled();
   });
 
   it('names the new account in the dialog after a switch', async () => {
     const user = userEvent.setup();
-    await show(null);
-    respond(null);
+    await show(FREE);
+    respond(FREE);
     await signIn('u2');
     await user.click(await askButton());
-    expect(screen.getByRole('dialog')).toHaveTextContent("You're asking as u2@example.com");
+    expect(screen.getByRole('dialog')).toHaveTextContent('Signed in as u2@example.com');
     expect(screen.getByRole('dialog')).not.toHaveTextContent('u1@example.com');
   });
 
   describe.each([
-    ['Is this you?', null],
-    ['Ask again', claim('rejected')],
-  ])('focus after the dialog opened by "%s"', (name, initial) => {
+    ['Is this you?', FREE],
+    ['Unlink', linked()],
+  ])('closing the dialog opened by "%s"', (name, initial) => {
     it.each([
       ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
-      ['Not now', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Not now' }))],
-    ])('returns to that button on %s', async (_how, close) => {
+      ['Cancel', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ])('with %s changes nothing and returns focus to that button', async (_how, close) => {
       const user = userEvent.setup();
       await show(initial);
       await user.click(await screen.findByRole('button', { name }));
       await close(user);
       await waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
-    });
-
-    it('moves to the new status after sending', async () => {
-      const user = userEvent.setup();
-      await show(initial);
-      await user.click(await screen.findByRole('button', { name }));
-      respond(claim('pending', true, 'c2'));
-      await user.click(screen.getByRole('button', { name: 'Send request' }));
-      const region = await screen.findByRole('group', { name: 'Your link to this profile' });
-      await waitFor(() => expect(region).toHaveFocus());
-      expect(region).toHaveTextContent('Waiting for a site admin to confirm this is you');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('keeps focus in the control after cancelling a request', async () => {
-    const user = userEvent.setup();
-    await show(claim('pending'));
-    respond(null);
-    await user.click(await screen.findByRole('button', { name: 'Cancel request' }));
+  it('drops the previous player while the next one loads', async () => {
+    const { container, rerender } = await show(TAKEN);
+    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
+    let answer!: (value: unknown) => void;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    rerender(<ClaimControl playerId="p2" playerNumber="185" />);
+    expect(container).toHaveTextContent(/^$/);
+    await act(async () => answer(reply(FREE)));
     expect(await askButton()).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Your link to this profile' })).toHaveFocus();
   });
 
   it('drops the previous account and its late answer when the account changes', async () => {
@@ -217,7 +216,7 @@ describe('ClaimControl', () => {
     fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
     const { container } = render(<ClaimControl playerId="p1" playerNumber="184" />);
     await signIn('u1');
-    respond(claim('approved'));
+    respond(linked());
     await signIn('u2');
     expect(await screen.findByText('This is you')).toBeInTheDocument();
     await act(async () => answerFirst(reply({ error: 'Unauthorized' }, 401)));
