@@ -10,6 +10,23 @@ REVOKE ALL ON putting_league.player_claims FROM PUBLIC, anon, authenticated, app
 GRANT SELECT, DELETE, INSERT (user_id, player_id)
   ON putting_league.player_claims TO app_server;
 
+CREATE TABLE putting_league.player_claim_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  player_id uuid NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
+  note text NOT NULL CHECK (char_length(note) BETWEEN 1 AND 500),
+  reported_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  dismissed_at timestamptz
+);
+CREATE INDEX player_claim_reports_player_idx ON putting_league.player_claim_reports (player_id);
+
+ALTER TABLE putting_league.player_claim_reports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON putting_league.player_claim_reports FROM PUBLIC, anon, authenticated, app_server;
+-- A new report replaces the account's old one in place, under a new id.
+GRANT SELECT, DELETE, INSERT (reporter_id, player_id, note),
+  UPDATE (id, player_id, note, reported_at, dismissed_at)
+  ON putting_league.player_claim_reports TO app_server;
+
 ALTER TABLE putting_league.site_admin_audit
   DROP CONSTRAINT site_admin_audit_valid,
   ADD CONSTRAINT site_admin_audit_valid CHECK (
@@ -42,7 +59,12 @@ ALTER TABLE putting_league.site_admin_audit
       )
     )
     OR (actor_id IS NOT NULL AND subject_id IS NOT NULL AND target_label IS NOT NULL
-      AND changed_fields = '{}' AND action = 'remove_player_link'
-      AND reason IN ('wrong_player', 'player_request', 'account_unavailable', 'security')
+      AND changed_fields = '{}' AND (
+        (action = 'remove_player_link'
+          AND reason IN ('wrong_player', 'player_request', 'account_unavailable', 'security', 'moved'))
+        OR (action = 'assign_player_link'
+          AND reason IN ('confirmed_in_person', 'confirmed_by_contact', 'evidence'))
+        OR (action = 'dismiss_player_report' AND reason IN ('not_confirmed', 'holder_confirmed', 'misuse'))
+      )
     )
   );

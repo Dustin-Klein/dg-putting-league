@@ -1,7 +1,8 @@
--- Revert application first. Preserve claims and their audit history.
+-- Revert application first. Preserve claims, reports and their audit history.
 BEGIN;
 SELECT pg_advisory_xact_lock(hashtextextended('site-admin', 0));
 LOCK TABLE putting_league.player_claims IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE putting_league.player_claim_reports IN ACCESS EXCLUSIVE MODE;
 LOCK TABLE putting_league.site_admin_audit IN ACCESS EXCLUSIVE MODE;
 DO $$
 DECLARE
@@ -10,16 +11,17 @@ BEGIN
   EXECUTE format('CREATE SCHEMA %I', archive);
   EXECUTE format('REVOKE ALL ON SCHEMA %I FROM PUBLIC, anon, authenticated, app_server', archive);
   EXECUTE format('CREATE TABLE %I.player_claims AS TABLE putting_league.player_claims', archive);
+  EXECUTE format('CREATE TABLE %I.player_claim_reports AS TABLE putting_league.player_claim_reports', archive);
   EXECUTE format($query$
     CREATE TABLE %I.site_admin_audit AS
     WITH archived AS (
       DELETE FROM putting_league.site_admin_audit
-      WHERE action = 'remove_player_link'
+      WHERE action IN ('remove_player_link', 'assign_player_link', 'dismiss_player_report')
       RETURNING *
     )
     SELECT * FROM archived
   $query$, archive);
-  EXECUTE format('REVOKE ALL ON %1$I.player_claims, %1$I.site_admin_audit FROM PUBLIC, anon, authenticated, app_server', archive);
+  EXECUTE format('REVOKE ALL ON %1$I.player_claims, %1$I.player_claim_reports, %1$I.site_admin_audit FROM PUBLIC, anon, authenticated, app_server', archive);
 END $$;
 ALTER TABLE putting_league.site_admin_audit
   DROP CONSTRAINT site_admin_audit_valid,
@@ -53,5 +55,6 @@ ALTER TABLE putting_league.site_admin_audit
       )
     )
   );
+DROP TABLE putting_league.player_claim_reports;
 DROP TABLE putting_league.player_claims;
 COMMIT;
