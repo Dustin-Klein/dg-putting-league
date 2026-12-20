@@ -1,4 +1,5 @@
 import type { RestoreConflict } from '@/lib/types/deletion-copy';
+import type { PlayerClaimDecision, PlayerLinkRemoval } from '@/lib/types/player-claim';
 import type {
   SiteAdminAuditEntry,
   SiteAdminChange,
@@ -117,8 +118,33 @@ export const OVERSIGHT_REASONS: { value: SiteAdminReason; label: string }[] = [
   { value: 'coverage', label: 'Coverage' },
 ];
 
+export const CLAIM_APPROVE_REASONS: { value: Extract<PlayerClaimDecision, { decision: 'approve' }>['reason']; label: string }[] = [
+  { value: 'confirmed_in_person', label: 'Confirmed in person' },
+  { value: 'confirmed_by_contact', label: 'Confirmed through a trusted contact' },
+];
+
+export const CLAIM_REJECT_REASONS: { value: Extract<PlayerClaimDecision, { decision: 'reject' }>['reason']; label: string }[] = [
+  { value: 'not_confirmed', label: 'Not confirmed' },
+  { value: 'wrong_player', label: 'Wrong player' },
+  { value: 'already_linked', label: 'Already linked' },
+];
+
+export const LINK_REMOVAL_REASONS: { value: PlayerLinkRemoval['reason']; label: string }[] = [
+  { value: 'wrong_player', label: 'Wrong player' },
+  { value: 'player_request', label: 'Player request' },
+  { value: 'account_unavailable', label: 'Account unavailable' },
+  { value: 'security', label: 'Security' },
+];
+
 export const REASON_LABELS: Record<SiteAdminAuditEntry['reason'], string> = Object.fromEntries(
-  [...ACCESS_REASONS, ...CORRECTION_REASONS, ...OVERSIGHT_REASONS].map((r) => [r.value, r.label])
+  [
+    ...ACCESS_REASONS,
+    ...CORRECTION_REASONS,
+    ...OVERSIGHT_REASONS,
+    ...CLAIM_APPROVE_REASONS,
+    ...CLAIM_REJECT_REASONS,
+    ...LINK_REMOVAL_REASONS,
+  ].map((r) => [r.value, r.label])
 ) as Record<SiteAdminAuditEntry['reason'], string>;
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
