@@ -40,7 +40,6 @@ const PLAYER_ID = '44444444-4444-4444-8444-444444444444';
 
 const dashboard: SiteAdminDashboard = {
   userId: ME,
-  pendingPlayerClaims: 0,
   admins: [
     { userId: ME, grantedAt: '2026-12-01T10:00:00Z' },
     { userId: OTHER, grantedAt: '2026-12-02T10:00:00Z' },

@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
 import { isAnyLeagueAdmin } from '@/lib/repositories/league-repository.db';
 import { authorizeAnyLeagueAdmin, authorizeSiteAdmin, getAdminSessionIdentity, getSiteAdminAccess } from '@/lib/services/auth';
-import { changeSitePlayerClaim, getSitePlayerClaims, changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard, getSitePlayer } from '@/lib/services/site-admin';
+import { removeSitePlayerLink, getSitePlayerClaims, changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard, getSitePlayer } from '@/lib/services/site-admin';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { siteAdminChangeSchema, siteAdminCorrectionSchema } from '@/lib/types/site-admin';
 
@@ -61,8 +61,7 @@ it('returns no access anonymously and prevents unauthenticated operations', asyn
 
 async function expectClaimsForbidden() {
   await expect(getSitePlayerClaims()).rejects.toThrow(ForbiddenError);
-  await expect(changeSitePlayerClaim(id, { decision: 'approve', reason: 'confirmed_in_person' })).rejects.toThrow(ForbiddenError);
-  await expect(changeSitePlayerClaim(id, { decision: 'remove', reason: 'security' })).rejects.toThrow(ForbiddenError);
+  await expect(removeSitePlayerLink(id, { reason: 'security' })).rejects.toThrow(ForbiddenError);
 }
 
 it('denies every site operation to a league admin regardless of metadata or MFA', async () => {

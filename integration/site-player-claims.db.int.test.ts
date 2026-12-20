@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import { ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { authorizeEventView, authorizeLeagueAdmin } from '@/lib/services/auth';
 import { claimPlayer, unlinkPlayer } from '@/lib/services/player-claim';
-import { changeSitePlayerClaim, getSiteAdminDashboard, getSitePlayerClaims } from '@/lib/services/site-admin';
+import { removeSitePlayerLink, getSiteAdminDashboard, getSitePlayerClaims } from '@/lib/services/site-admin';
 import { createClient } from '@/lib/supabase/server';
 import { closeDb, createTestDb } from './db/harness';
 
@@ -13,8 +13,8 @@ jest.mock('@/lib/db/client', () => ({ ...jest.requireActual('@/lib/db/client'), 
 const mockDb = createTestDb();
 const admin = postgres(process.env.TEST_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres');
 const actor = randomUUID(), a = randomUUID(), b = randomUUID(), player = randomUUID();
-const league = randomUUID(), event = randomUUID(), started = randomUUID();
-const remove = (id: string) => changeSitePlayerClaim(id, { decision: 'remove', reason: 'account_unavailable' });
+const league = randomUUID(), event = randomUUID();
+const remove = (id: string) => removeSitePlayerLink(id, { reason: 'account_unavailable' });
 
 function session(id: string) {
   const user = { id, factors: [{ factor_type: 'totp', status: 'verified' }] };
@@ -35,10 +35,9 @@ beforeAll(async () => {
   await admin`insert into putting_league.leagues(id, name) values (${league}, ${league})`;
   await admin`insert into putting_league.league_admins(league_id, user_id, role) values (${league}, ${b}, 'owner')`;
   await admin`insert into putting_league.events(id, league_id, event_date, lane_count, putt_distance_ft, access_code, status)
-    values (${event}, ${league}, '2026-10-08', 2, 20, ${event}, 'created'),
-           (${started}, ${league}, '2026-10-01', 2, 20, ${started}, 'bracket')`;
+    values (${event}, ${league}, '2026-10-08', 2, 20, ${event}, 'created')`;
   await admin`insert into putting_league.event_players(event_id, player_id, putt_distance_ft)
-    values (${event}, ${player}, 20), (${started}, ${player}, 20)`;
+    values (${event}, ${player}, 20)`;
 });
 
 beforeEach(async () => {
@@ -132,13 +131,11 @@ it('denies owners and revoked admins, and gives linked players no additional acc
 });
 
 it('lists unavailable accounts and lets an operator replace a stale link', async () => {
-  const { pendingPlayerClaims } = await getSiteAdminDashboard();
   const first = await link(a);
-  expect((await getSiteAdminDashboard()).pendingPlayerClaims).toBe(pendingPlayerClaims);
   await admin`update auth.users set deleted_at=now() where id=${a}`;
-  expect((await getSitePlayerClaims()).claims.find(row => row.id === first.id)).toMatchObject({
+  expect((await getSitePlayerClaims()).claims.find(row => row.id === first.id)).toEqual({
+    id: first.id, userId: a, player: { ...first.player, nickname: null }, decidedAt: expect.any(String),
     email: a + '@example.test', accountAvailable: false, status: 'approved', requestedAt: first.requestedAt,
-    leagues: [{ leagueId: league, name: league, nights: 1, lastNight: '2026-10-01' }],
   });
   await remove(first.id);
   await link(b);
