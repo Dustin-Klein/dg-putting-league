@@ -10,6 +10,12 @@ export interface MyPlayerClaim {
   player: { id: string; player_number: number; full_name: string };
 }
 
+export interface MyPlayerState {
+  claim: MyPlayerClaim | null;
+  /** Whether any account holds the player asked about; null when none was given. */
+  claimed: boolean | null;
+}
+
 export interface SitePlayerClaim {
   id: string;
   userId: string;

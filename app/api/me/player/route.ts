@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { BadRequestError, handleError } from '@/lib/errors';
-import { withRateLimit, withStrictRateLimit } from '@/lib/middleware/rate-limit';
-import { cancelPlayerClaim, getMyPlayerClaim, requestPlayerClaim } from '@/lib/services/player-claim';
-import type { MyPlayerClaim } from '@/lib/types/player-claim';
+import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { claimPlayer, getMyPlayerState, unlinkPlayer } from '@/lib/services/player-claim';
+import type { MyPlayerState } from '@/lib/types/player-claim';
 
-async function claimResponse(request: Request, action: () => Promise<MyPlayerClaim | null>) {
-  const limit = request.method === 'GET' ? withRateLimit : withStrictRateLimit;
+async function claimResponse(request: Request, action: () => Promise<MyPlayerState>) {
   let response;
   try {
-    const limited = await limit(request, 'me:player:' + request.method);
-    response = limited ?? NextResponse.json({ claim: await action() });
+    const limited = await withRateLimit(request, 'me:player:' + request.method);
+    response = limited ?? NextResponse.json(await action());
   } catch (error) {
     response = await handleError(error);
   }
@@ -23,20 +22,22 @@ function readBody(request: Request) {
 }
 
 export function GET(request: Request) {
-  return claimResponse(request, getMyPlayerClaim);
+  return claimResponse(request, async () => {
+    const playerId = new URL(request.url).searchParams.get('playerId') ?? undefined;
+    return getMyPlayerState(z.uuid().optional().parse(playerId));
+  });
 }
 
 export function POST(request: Request) {
   return claimResponse(request, async () => {
     const { playerId } = z.strictObject({ playerId: z.uuid() }).parse(await readBody(request));
-    return requestPlayerClaim(playerId);
+    return claimPlayer(playerId);
   });
 }
 
 export function DELETE(request: Request) {
   return claimResponse(request, async () => {
     const { claimId } = z.strictObject({ claimId: z.uuid() }).parse(await readBody(request));
-    await cancelPlayerClaim(claimId);
-    return null;
+    return unlinkPlayer(claimId);
   });
 }

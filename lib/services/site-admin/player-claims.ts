@@ -1,6 +1,8 @@
 import 'server-only';
 import { ConflictError } from '@/lib/errors';
-import { deleteApprovedClaim, listSitePlayerClaims, updatePendingClaim } from '@/lib/repositories/player-claim-repository.db';
+import {
+  deleteApprovedClaim, listSitePlayerClaims, lockPlayerClaims, updatePendingClaim,
+} from '@/lib/repositories/player-claim-repository.db';
 import { appendSiteAudit } from '@/lib/repositories/site-admin-repository.db';
 import type { PlayerClaimDecision, PlayerLinkRemoval } from '@/lib/types/player-claim';
 import { siteRead, siteWrite } from './transaction';
@@ -11,6 +13,7 @@ export function getSitePlayerClaims() {
 
 export function changeSitePlayerClaim(id: string, input: PlayerClaimDecision | ({ decision: 'remove' } & PlayerLinkRemoval)) {
   return siteWrite(async (tx, actorId) => {
+    await lockPlayerClaims(tx);
     const { decision, reason } = input;
     let claim;
     try {
