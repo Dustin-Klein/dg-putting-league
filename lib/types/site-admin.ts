@@ -162,6 +162,8 @@ export interface SiteAdminDashboard {
   userId: string;
   admins: { userId: string; grantedAt: string }[];
   audit: SiteAdminAuditEntry[];
+  /** Open reports on players that are claimed right now. */
+  openPlayerReports: number;
 }
 
 export const siteRestoreSchema = z.strictObject({

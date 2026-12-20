@@ -44,6 +44,7 @@ const dashboard: SiteAdminDashboard = {
     { userId: ME, grantedAt: '2026-12-01T10:00:00Z' },
     { userId: OTHER, grantedAt: '2026-12-02T10:00:00Z' },
   ],
+  openPlayerReports: 0,
   audit: [
     {
       id: '7',

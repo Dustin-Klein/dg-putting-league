@@ -45,7 +45,7 @@ it('rejects malformed JSON and extra actor fields', async () => {
 it('never caches the roster or authorization errors', async () => {
   jest.mocked(getSiteAdminDashboard)
     .mockRejectedValueOnce(new ForbiddenError())
-    .mockResolvedValueOnce({ userId: grant.userId, admins: [], audit: [] });
+    .mockResolvedValueOnce({ userId: grant.userId, admins: [], audit: [], openPlayerReports: 0 });
   for (const status of [403, 200]) {
     const response = await GET(new Request(url));
     expect(response.status).toBe(status);
@@ -54,10 +54,10 @@ it('never caches the roster or authorization errors', async () => {
 });
 
 it('keeps claims private and rejects unknown removal reasons and extra fields', async () => {
-  jest.mocked(getSitePlayerClaims).mockResolvedValue({ claims: [] });
+  jest.mocked(getSitePlayerClaims).mockResolvedValue({ claims: [], reports: [] });
   const response = await claims(new Request(url));
   expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-  expect(await response.json()).toEqual({ claims: [] });
+  expect(await response.json()).toEqual({ claims: [], reports: [] });
   for (const input of [{ reason: 'not_confirmed' }, { reason: 'security', userId: grant.userId }]) {
     expect((await remove(input)).status).toBe(400);
   }

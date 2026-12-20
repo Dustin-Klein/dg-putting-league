@@ -29,13 +29,27 @@ export const playerReportSchema = z.strictObject({
 });
 export type PlayerReportInput = z.infer<typeof playerReportSchema>;
 
-export interface SitePlayerClaim {
-  id: string;
+export interface SiteClaimAccount {
   userId: string;
   email: string | null;
   accountAvailable: boolean;
+  /** Whether the account's email is the one on file for the player. A hint, not proof. */
+  emailMatch: 'match' | 'mismatch' | 'none_on_file';
+}
+
+export interface SitePlayerClaim extends SiteClaimAccount {
+  id: string;
   claimedAt: string;
   player: SiteAdminPlayer;
+}
+
+export interface SitePlayerReport {
+  id: string;
+  note: string;
+  reportedAt: string;
+  reporter: SiteClaimAccount;
+  /** The player's current link, which the report disputes. */
+  claim: SitePlayerClaim;
 }
 
 export const playerLinkRemovalSchema = z.strictObject({

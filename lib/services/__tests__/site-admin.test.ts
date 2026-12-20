@@ -60,6 +60,7 @@ it('returns no access anonymously and prevents unauthenticated operations', asyn
 });
 
 async function expectClaimsForbidden() {
+  await expect(getSiteAdminDashboard()).rejects.toThrow(ForbiddenError);
   await expect(getSitePlayerClaims()).rejects.toThrow(ForbiddenError);
   await expect(removeSitePlayerLink(id, { reason: 'security' })).rejects.toThrow(ForbiddenError);
 }
@@ -67,7 +68,6 @@ async function expectClaimsForbidden() {
 it('denies every site operation to a league admin regardless of metadata or MFA', async () => {
   jest.mocked(isAnyLeagueAdmin).mockResolvedValue(true);
   jest.mocked(isSiteAdmin).mockResolvedValue(false);
-  await expect(getSiteAdminDashboard()).rejects.toThrow(ForbiddenError);
   await expectClaimsForbidden();
   await expect(getSitePlayer(id)).rejects.toThrow(ForbiddenError);
   await expect(changeSiteAdmin(change)).rejects.toThrow(ForbiddenError);
