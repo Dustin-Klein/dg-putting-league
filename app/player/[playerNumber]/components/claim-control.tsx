@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { createClient } from '@/lib/supabase/client';
-import type { MyPlayerClaim } from '@/lib/types/player-claim';
+import type { MyPlayerState } from '@/lib/types/player-claim';
 
 const LINK_CLASS = 'inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4';
 
@@ -23,8 +23,12 @@ class ClaimRequestError extends Error {
   }
 }
 
-async function claimFetch(method: 'GET' | 'POST' | 'DELETE', body?: object): Promise<MyPlayerClaim | null> {
-  const response = await fetch('/api/me/player', {
+async function claimFetch(
+  method: 'GET' | 'POST' | 'DELETE',
+  body?: object,
+  query = '',
+): Promise<MyPlayerState> {
+  const response = await fetch(`/api/me/player${query}`, {
     method,
     cache: 'no-store',
     // The proxy answers signed-out API requests with a redirect to the sign-in page.
@@ -37,7 +41,7 @@ async function claimFetch(method: 'GET' | 'POST' | 'DELETE', body?: object): Pro
   if (!response.ok || data?.claim === undefined) {
     throw new ClaimRequestError(response.status, data?.error || 'Something went wrong. Try again.');
   }
-  return data.claim;
+  return data;
 }
 
 interface ClaimControlProps {
@@ -45,7 +49,7 @@ interface ClaimControlProps {
   playerNumber: string;
 }
 
-/** Lets the visitor ask for this profile. Shows nothing until their own sign-in and request are known. */
+/** Lets the visitor link this profile to their account. Shows nothing until their sign-in and link are known. */
 export function ClaimControl({ playerId, playerNumber }: ClaimControlProps) {
   const [account, setAccount] = useState<{ id: string; email?: string } | null | undefined>(undefined);
 
@@ -69,7 +73,7 @@ export function ClaimControl({ playerId, playerNumber }: ClaimControlProps) {
   }
   return (
     <AccountClaim
-      key={account.id}
+      key={`${account.id}:${playerId}`}
       email={account.email}
       playerId={playerId}
       // A late answer for a previous account must not sign out the current one.
@@ -85,8 +89,10 @@ interface AccountClaimProps {
 }
 
 function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
-  const [claim, setClaim] = useState<MyPlayerClaim | null | undefined>(undefined);
+  const [state, setState] = useState<MyPlayerState | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // Kept apart from `confirming` so the dialog's text holds while it closes.
+  const [unlinkId, setUnlinkId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signedOut = useRef(onSignedOut);
@@ -95,12 +101,12 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
 
   const load = useCallback(async () => {
     try {
-      setClaim(await claimFetch('GET'));
+      setState(await claimFetch('GET', undefined, `?playerId=${encodeURIComponent(playerId)}`));
     } catch (failure) {
       if (failure instanceof ClaimRequestError && failure.status === 401) signedOut.current();
-      else setClaim(undefined);
+      else setState(null);
     }
-  }, []);
+  }, [playerId]);
 
   useEffect(() => {
     void load();
@@ -110,7 +116,7 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
     setBusy(true);
     setError(null);
     try {
-      setClaim(await claimFetch(method, body));
+      setState(await claimFetch(method, body));
       setConfirming(false);
     } catch (failure) {
       const status = failure instanceof ClaimRequestError ? failure.status : 0;
@@ -128,8 +134,9 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
     }
   };
 
-  const ask = (event: MouseEvent<HTMLButtonElement>) => {
+  const confirm = (event: MouseEvent<HTMLButtonElement>, claimId: string | null) => {
     opener.current = event.currentTarget;
+    setUnlinkId(claimId);
     setError(null);
     setConfirming(true);
   };
@@ -148,17 +155,7 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
         aria-label="Your link to this profile"
         className="flex w-fit max-w-full flex-col gap-2 rounded-lg outline-hidden empty:hidden focus-visible:outline-[3px] focus-visible:outline-offset-4 focus-visible:outline-ring/50 focus-visible:outline-solid"
       >
-        <ClaimStatus
-          claim={claim}
-          playerId={playerId}
-          busy={busy}
-          onAsk={ask}
-          onCancel={(claimId) => {
-            // The cancel button is about to be disabled and replaced, which would drop focus.
-            region.current?.focus();
-            void change('DELETE', { claimId });
-          }}
-        />
+        <ClaimStatus state={state} playerId={playerId} onConfirm={confirm} />
         {!confirming && errorNotice}
       </div>
       <Dialog open={confirming} onOpenChange={(open) => !busy && setConfirming(open)}>
@@ -169,25 +166,29 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Is this you?</DialogTitle>
+            <DialogTitle>{unlinkId ? 'Unlink this profile?' : 'Is this you?'}</DialogTitle>
             <DialogDescription>
-              Ask to link this profile to your account. A site admin will see your account email and may get in touch
-              to check it&apos;s you. The profile stays public either way.
+              {unlinkId
+                ? 'It will no longer be linked to your account, and someone else could claim it.'
+                : "This links the profile to your account right away. It doesn't give you access to any league."}
             </DialogDescription>
           </DialogHeader>
-          {email && (
+          {!unlinkId && email && (
             <p className="min-w-0 text-center text-sm wrap-anywhere sm:text-left">
-              You&apos;re asking as <span className="font-semibold">{email}</span>
+              Signed in as <span className="font-semibold">{email}</span>
             </p>
           )}
           {errorNotice}
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirming(false)} disabled={busy}>
-              Not now
+              Cancel
             </Button>
-            <Button onClick={() => void change('POST', { playerId })} disabled={busy}>
+            <Button
+              onClick={() => void (unlinkId ? change('DELETE', { claimId: unlinkId }) : change('POST', { playerId }))}
+              disabled={busy}
+            >
               {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-              Send request
+              {unlinkId ? 'Unlink' : 'Link profile'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -197,50 +198,30 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
 }
 
 interface ClaimStatusProps {
-  claim: MyPlayerClaim | null | undefined;
+  state: MyPlayerState | null;
   playerId: string;
-  busy: boolean;
-  onAsk: (event: MouseEvent<HTMLButtonElement>) => void;
-  onCancel: (claimId: string) => void;
+  onConfirm: (event: MouseEvent<HTMLButtonElement>, claimId: string | null) => void;
 }
 
-function ClaimStatus({ claim, playerId, busy, onAsk, onCancel }: ClaimStatusProps) {
-  if (claim === undefined) return null;
-  const here = claim?.player.id === playerId;
+function ClaimStatus({ state, playerId, onConfirm }: ClaimStatusProps) {
+  if (!state) return null;
+  const { claim, claimed } = state;
 
-  if (!claim || (claim.status === 'rejected' && !here)) {
+  if (claim) {
+    if (claim.player.id !== playerId) return null;
     return (
-      <Button variant="outline" size="sm" className="w-fit" onClick={onAsk}>
-        Is this you?
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <p className="font-semibold text-success">This is you</p>
+        <Button variant="outline" size="sm" onClick={(event) => onConfirm(event, claim.id)}>
+          Unlink
+        </Button>
+      </div>
     );
   }
-  if (!here) {
-    if (claim.status === 'approved') return null;
-    return (
-      <Link href={`/player/${claim.player.player_number}`} className={LINK_CLASS}>
-        You asked to link {claim.player.full_name}&apos;s profile
-      </Link>
-    );
-  }
-  if (claim.status === 'approved') return <p className="text-sm font-semibold text-success">This is you</p>;
-
-  const pending = claim.status === 'pending';
+  if (claimed) return <p className="text-sm text-muted-foreground">Already claimed</p>;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-      <p role="status">
-        {pending ? 'Waiting for a site admin to confirm this is you' : "Your request wasn't approved"}
-      </p>
-      <Button
-        // A new element per action, so focus returning to "Ask again" can't land on "Cancel request".
-        key={claim.status}
-        variant="outline"
-        size="sm"
-        onClick={pending ? () => onCancel(claim.id) : onAsk}
-        disabled={busy}
-      >
-        {pending ? 'Cancel request' : 'Ask again'}
-      </Button>
-    </div>
+    <Button variant="outline" size="sm" className="w-fit" onClick={(event) => onConfirm(event, null)}>
+      Is this you?
+    </Button>
   );
 }
