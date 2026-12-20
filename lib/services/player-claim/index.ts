@@ -1,6 +1,7 @@
 import 'server-only';
 import { withTransaction } from '@/lib/db/tx';
 import { ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
+import { isAnyLeagueAdmin } from '@/lib/repositories/league-repository.db';
 import * as claims from '@/lib/repositories/player-claim-repository.db';
 import { getPlayerNames } from '@/lib/repositories/player-repository.db';
 import { authorizeAuthenticated } from '@/lib/services/auth';
@@ -9,6 +10,15 @@ async function claimAccount() {
   const { pg, user } = await authorizeAuthenticated();
   if (user.is_anonymous) throw new ForbiddenError();
   return { pg, userId: user.id };
+}
+
+export async function getSignInDestination() {
+  const { pg, userId } = await claimAccount();
+  const claim = await claims.findAccountClaim(pg, userId);
+  if (claim?.status === 'approved' && !(await isAnyLeagueAdmin(pg, userId))) {
+    return `/player/${claim.player.player_number}`;
+  }
+  return '/admin/leagues';
 }
 
 export async function getMyPlayerClaim() {

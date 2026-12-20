@@ -83,7 +83,7 @@ describe('SignUpForm', () => {
   });
 
   it.each([
-    ['the default page', undefined, { access_token: 'token' }, '/admin/leagues'],
+    ['the default page', undefined, { access_token: 'token' }, '/auth/landing'],
     ['an explicit destination', '/player/184', { access_token: 'token' }, '/player/184'],
     ['the success page without a session', '/player/184', null, '/auth/sign-up-success'],
   ])('goes to %s', async (_label, next, session, path) => {

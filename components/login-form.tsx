@@ -34,7 +34,7 @@ export function LoginForm({
         password,
       });
       if (error) throw error;
-      router.push(next ?? "/admin/leagues");
+      router.push(next ?? "/auth/landing");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {

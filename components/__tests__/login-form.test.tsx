@@ -53,7 +53,7 @@ describe('LoginForm', () => {
     expect(await screen.findByRole('button', { name: /signing in/i })).toBeDisabled();
   });
 
-  it('redirects to admin leagues page on successful login', async () => {
+  it('redirects to the landing page on successful login', async () => {
     const user = userEvent.setup();
     mockSignInWithPassword.mockResolvedValue({ error: null });
 
@@ -64,7 +64,7 @@ describe('LoginForm', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith('/admin/leagues');
+      expect(mockPush).toHaveBeenCalledWith('/auth/landing');
     });
   });
 
