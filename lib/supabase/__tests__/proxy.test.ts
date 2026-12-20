@@ -2,6 +2,14 @@ import { NextRequest } from 'next/server';
 import { updateSession } from '../proxy';
 import { REQUEST_ID_HEADER } from '@/lib/utils/request-id';
 
+const mockGetClaims = jest.fn();
+jest.mock('@supabase/ssr', () => ({
+  createServerClient: () => ({ auth: { getClaims: mockGetClaims } }),
+}));
+jest.mock('../../utils/utils', () => ({ hasEnvVars: true }));
+
+beforeEach(() => mockGetClaims.mockResolvedValue({ data: null }));
+
 describe('updateSession request id', () => {
   it('assigns a fresh request id to the request and the response', async () => {
     const request = new NextRequest('http://localhost:3000/', {
@@ -25,5 +33,25 @@ describe('updateSession request id', () => {
 
     expect(response.status).toBe(403);
     expect(response.headers.get(REQUEST_ID_HEADER)).toBeTruthy();
+  });
+});
+
+describe('updateSession sign-in redirect', () => {
+  it.each([
+    ['/me', '/auth/login?next=%2Fme'],
+    ['/me?next=/players', '/auth/login?next=%2Fme'],
+    ['/admin/leagues', '/auth/login'],
+    ['/admin/site?view=access', '/auth/login?view=access'],
+    ['/api/me/player', '/auth/login'],
+  ])('sends a signed-out visitor from %s to %s', async (path, destination) => {
+    const response = await updateSession(new NextRequest(`http://localhost:3000${path}`));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(`http://localhost:3000${destination}`);
+  });
+
+  it('lets a signed-in visitor open /me', async () => {
+    mockGetClaims.mockResolvedValue({ data: { claims: { sub: 'user-1' } } });
+    const response = await updateSession(new NextRequest('http://localhost:3000/me'));
+    expect(response.headers.get('location')).toBeNull();
   });
 });
