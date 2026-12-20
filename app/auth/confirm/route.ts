@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     if (error) {
       redirect("/auth/error?error=" + encodeURIComponent(error.message));
     }
-    redirect(safeInternalPath(searchParams.get("next")));
+    redirect(safeInternalPath(searchParams.get("next"), type === "email" ? "/admin/leagues" : "/"));
   }
 
   redirect("/auth/error?error=" + encodeURIComponent("No token hash or type"));

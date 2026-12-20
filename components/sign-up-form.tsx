@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AuthCard } from "@/components/auth-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isAuthError } from "@supabase/supabase-js";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,15 +35,18 @@ export function SignUpForm({
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/leagues`,
+          emailRedirectTo: `${window.location.origin}/auth/confirm`,
         },
       });
-      if (error) throw error;
-      router.push("/auth/sign-up-success");
+      // Show the neutral page so the form never reveals that an address is registered.
+      const alreadyRegistered = isAuthError(error) && error.code === "user_already_exists";
+      if (error && !alreadyRegistered) throw error;
+      // There is a session only when the project does not require email confirmation.
+      router.push(data.session ? "/admin/leagues" : "/auth/sign-up-success");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {

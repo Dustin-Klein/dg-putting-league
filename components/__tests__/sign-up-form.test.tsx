@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AuthApiError } from '@supabase/supabase-js';
 import { SignUpForm } from '../sign-up-form';
 
 const mockPush = jest.fn();
@@ -64,9 +65,31 @@ describe('SignUpForm', () => {
     expect(await screen.findByRole('button', { name: /creating an account/i })).toBeDisabled();
   });
 
-  it('redirects to success page on successful sign-up', async () => {
+  it.each([
+    ['the neutral page when the email must be confirmed', null, '/auth/sign-up-success'],
+    ['the leagues page when sign-up starts a session', { access_token: 'token' }, '/admin/leagues'],
+  ])('goes to %s', async (_label, session, path) => {
     const user = userEvent.setup();
-    mockSignUp.mockResolvedValue({ error: null });
+    mockSignUp.mockResolvedValue({ data: { session }, error: null });
+
+    render(<SignUpForm />);
+
+    await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+    await user.type(screen.getByLabelText(/^password$/i), 'password123');
+    await user.type(screen.getByLabelText(/repeat password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /sign up/i }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(path);
+    });
+  });
+
+  it('does not reveal that an address is already registered', async () => {
+    const user = userEvent.setup();
+    mockSignUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: new AuthApiError('User already registered', 422, 'user_already_exists'),
+    });
 
     render(<SignUpForm />);
 
@@ -78,11 +101,12 @@ describe('SignUpForm', () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith('/auth/sign-up-success');
     });
+    expect(screen.queryByText(/already registered/i)).not.toBeInTheDocument();
   });
 
-  it('displays error message on sign-up failure', async () => {
+  it('displays other sign-up errors', async () => {
     const user = userEvent.setup();
-    mockSignUp.mockResolvedValue({ error: new Error('Email already in use') });
+    mockSignUp.mockResolvedValue({ data: { session: null }, error: new AuthApiError('Email rate limit exceeded', 429, 'over_email_send_rate_limit') });
 
     render(<SignUpForm />);
 
@@ -91,12 +115,13 @@ describe('SignUpForm', () => {
     await user.type(screen.getByLabelText(/repeat password/i), 'password123');
     await user.click(screen.getByRole('button', { name: /sign up/i }));
 
-    expect(await screen.findByText(/email already in use/i)).toBeInTheDocument();
+    expect(await screen.findByText('Email rate limit exceeded')).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('calls supabase signUp with correct parameters', async () => {
     const user = userEvent.setup();
-    mockSignUp.mockResolvedValue({ error: null });
+    mockSignUp.mockResolvedValue({ data: { session: null }, error: null });
 
     render(<SignUpForm />);
 
@@ -110,7 +135,7 @@ describe('SignUpForm', () => {
         email: 'test@example.com',
         password: 'password123',
         options: {
-          emailRedirectTo: expect.stringContaining('/leagues'),
+          emailRedirectTo: `${window.location.origin}/auth/confirm`,
         },
       });
     });

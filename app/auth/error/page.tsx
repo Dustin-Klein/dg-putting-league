@@ -43,6 +43,10 @@ export default function Page({
           <Suspense>
             <ErrorContent searchParams={searchParams} />
           </Suspense>
+          <p className="text-[15px] leading-normal text-muted-foreground">
+            Try signing in: your email may already be confirmed. If it
+            isn&apos;t, you can get a new confirmation link there.
+          </p>
           <Button asChild variant="outline" className="w-full">
             <Link href="/auth/login">Back to sign in</Link>
           </Button>
