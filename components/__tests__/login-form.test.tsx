@@ -10,10 +10,12 @@ jest.mock('next/navigation', () => ({
 }));
 
 const mockSignInWithPassword = jest.fn();
+const mockSignInWithOAuth = jest.fn();
 jest.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     auth: {
       signInWithPassword: mockSignInWithPassword,
+      signInWithOAuth: mockSignInWithOAuth,
     },
   }),
 }));
@@ -122,5 +124,19 @@ describe('LoginForm', () => {
     await waitFor(() => {
       expect(screen.queryByText(/invalid login credentials/i)).not.toBeInTheDocument();
     });
+  });
+
+  it('starts Google sign-in without submitting the email form', async () => {
+    const user = userEvent.setup();
+    mockSignInWithOAuth.mockResolvedValue({ error: null });
+
+    render(<LoginForm />);
+
+    await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+    await user.type(screen.getByLabelText(/password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /continue with google/i }));
+
+    expect(mockSignInWithOAuth).toHaveBeenCalledTimes(1);
+    expect(mockSignInWithPassword).not.toHaveBeenCalled();
   });
 });
