@@ -16,14 +16,14 @@ const accounts = [actor, holder, reporter, rival];
 const player = randomUUID(), elsewhere = randomUUID(), league = randomUUID();
 let claimId: string, reportId: string, label: string;
 
-function session(id: string, aal = 'aal2') {
+function session(id: string, signedIn: { aal?: string; amr?: string[] } = {}) {
   const user = { id, factors: [{ factor_type: 'totp', status: 'verified' }] };
-  const claims = { sub: id, aal, amr: ['totp'] };
+  const claims = { sub: id, aal: 'aal2', amr: ['totp'], ...signedIn };
   return { auth: { getUser: async () => ({ data: { user } }), getClaims: async () => ({ data: { claims } }) } };
 }
 /** Everyone else is the site admin, the default session. */
-function as<T>(id: string, action: () => Promise<T>, aal?: string) {
-  (createClient as jest.Mock).mockResolvedValueOnce(session(id, aal));
+function as<T>(id: string, action: () => Promise<T>, signedIn?: Parameters<typeof session>[1]) {
+  (createClient as jest.Mock).mockResolvedValueOnce(session(id, signedIn));
   return action();
 }
 const claim = async (id: string, playerId = player) => (await as(id, () => claimPlayer(playerId))).claim!;
@@ -163,8 +163,10 @@ it('refuses league owners, sessions without TOTP and revoked admins', async () =
   await admin`insert into putting_league.league_admins (league_id, user_id, role) values (${league}, ${rival}, 'owner')`;
   for (const action of [move, dismiss]) {
     await expect(as(rival, action)).rejects.toThrow(ForbiddenError);
-    await expect(as(actor, action, 'aal1')).rejects.toThrow(ForbiddenError);
+    await expect(as(actor, action, { aal: 'aal1' })).rejects.toThrow(ForbiddenError);
+    await expect(as(actor, action, { amr: ['password', 'mfa/phone'] })).rejects.toThrow(ForbiddenError);
   }
+  expect(await stored()).toEqual({ links: [HELD()], reports: [OPEN()], audit: [] });
   await admin`delete from putting_league.site_admins where user_id = ${actor}`;
   for (const action of [move, dismiss]) await expect(action()).rejects.toThrow(ForbiddenError);
   expect(await stored()).toEqual({ links: [HELD()], reports: [OPEN()], audit: [] });
