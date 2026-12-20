@@ -21,19 +21,13 @@ export interface SitePlayerClaim {
   userId: string;
   email: string | null;
   accountAvailable: boolean;
-  status: 'pending' | 'approved';
+  status: 'approved';
   requestedAt: string;
   decidedAt: string | null;
   player: SiteAdminPlayer;
-  leagues: { leagueId: string; name: string; nights: number; lastNight: string }[];
 }
 
-export const playerClaimDecisionSchema = z.discriminatedUnion('decision', [
-  z.strictObject({ decision: z.literal('approve'), reason: z.enum(['confirmed_in_person', 'confirmed_by_contact']) }),
-  z.strictObject({ decision: z.literal('reject'), reason: z.enum(['not_confirmed', 'wrong_player', 'already_linked']) }),
-]);
 export const playerLinkRemovalSchema = z.strictObject({
   reason: z.enum(['wrong_player', 'player_request', 'account_unavailable', 'security']),
 });
-export type PlayerClaimDecision = z.infer<typeof playerClaimDecisionSchema>;
 export type PlayerLinkRemoval = z.infer<typeof playerLinkRemovalSchema>;

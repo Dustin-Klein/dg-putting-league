@@ -1,5 +1,4 @@
 import 'server-only';
-import { countPendingClaims } from '@/lib/repositories/player-claim-repository.db';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import {
   appendSiteAudit, deleteSiteAdmin, findSitePlayer, insertSiteAdmin,
@@ -14,7 +13,6 @@ export * from './player-claims';
 export function getSiteAdminDashboard(): Promise<SiteAdminDashboard> {
   return siteRead(async (tx, userId) => ({
     userId,
-    pendingPlayerClaims: await countPendingClaims(tx),
     admins: await listSiteAdmins(tx),
     audit: await recentSiteAudit(tx),
   }));

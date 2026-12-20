@@ -16,7 +16,6 @@ const sam: SitePlayerClaim = {
   requestedAt: '2026-12-16T18:30:00.000Z',
   decidedAt: '2026-12-17T18:30:00.000Z',
   player: { id: 'p184', player_number: 184, full_name: 'Sam Reed', nickname: 'Chains' },
-  leagues: [{ leagueId: 'l1', name: 'Tuesday Putts', nights: 12, lastNight: '2026-12-15' }],
 };
 const other: SitePlayerClaim = {
   ...sam,
