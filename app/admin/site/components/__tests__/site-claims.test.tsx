@@ -12,21 +12,21 @@ const sam: SitePlayerClaim = {
   userId: 'aaaaaaaa-1111-4111-8111-111111111111',
   email: 'sam@example.com',
   accountAvailable: true,
-  status: 'pending',
+  status: 'approved',
   requestedAt: '2026-12-16T18:30:00.000Z',
-  decidedAt: null,
+  decidedAt: '2026-12-17T18:30:00.000Z',
   player: { id: 'p184', player_number: 184, full_name: 'Sam Reed', nickname: 'Chains' },
   leagues: [{ leagueId: 'l1', name: 'Tuesday Putts', nights: 12, lastNight: '2026-12-15' }],
 };
-const rival: SitePlayerClaim = {
+const other: SitePlayerClaim = {
   ...sam,
   id: '22222222-2222-4222-8222-222222222222',
   userId: 'bbbbbbbb-2222-4222-8222-222222222222',
   email: 'other@example.com',
+  player: { id: 'p9', player_number: 9, full_name: 'Alex Park', nickname: null },
 };
-const linked: SitePlayerClaim = { ...rival, status: 'approved', decidedAt: '2026-12-17T18:30:00.000Z' };
 
-const APPROVE_SAM = 'Approve sam@example.com and #184 Sam Reed';
+const REMOVE_SAM = 'Remove link between sam@example.com and #184 Sam Reed';
 const CLAIMS = '/api/site-admin/player-claims';
 
 type Reply = { status?: number; body: unknown };
@@ -53,140 +53,80 @@ const writes = () =>
     .filter(([, init]) => init?.method)
     .map(([url, init]) => [init.method, url, JSON.parse(init.body)]);
 
-async function rows(name: 'Waiting for a decision' | 'Linked players') {
-  return within(await screen.findByRole('list', { name })).getAllByRole('listitem');
+async function rows() {
+  return within(await screen.findByRole('list', { name: 'Linked players' })).getAllByRole('listitem');
 }
 
-async function decide(button: string, reason: string, submit: string) {
+async function removeLink(button: string, reason: string) {
   const opener = await screen.findByRole('button', { name: button });
   opener.focus();
   fireEvent.click(opener);
   const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByRole('button', { name: submit })).toBeDisabled();
+  expect(within(dialog).getByRole('button', { name: 'Remove link' })).toBeDisabled();
   fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: reason } });
-  fireEvent.click(within(dialog).getByRole('button', { name: submit }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove link' }));
   return dialog;
 }
 
-const reasonsIn = (dialog: HTMLElement) =>
-  within(dialog).getAllByRole('option').map((option) => option.getAttribute('value')).filter(Boolean);
-
-it('shows the evidence for a request and links to the profile', async () => {
+it('lists each linked player with the account and when it was linked', async () => {
+  list = { body: { claims: [sam, other] } };
   render(<SiteClaims />);
-  const [row] = await rows('Waiting for a decision');
+  const [row, second] = await rows();
   expect(within(row).getByRole('link', { name: '#184 Sam Reed' })).toHaveAttribute('href', '/player/184');
   expect(within(row).getByText('Nickname: Chains')).toBeInTheDocument();
   expect(within(row).getByText('sam@example.com')).toBeInTheDocument();
-  expect(row.querySelector('time')).toHaveAttribute('datetime', sam.requestedAt);
-  expect(row).toHaveTextContent('Tuesday Putts · 12 nights, last Dec 15, 2026');
-  expect(within(row).queryByText('Several requests')).not.toBeInTheDocument();
-  expect(screen.getByText('No players are linked to an account yet')).toBeInTheDocument();
+  expect(row.querySelector('time')).toHaveAttribute('datetime', sam.decidedAt);
+  expect(within(row).queryByText('Account unavailable')).not.toBeInTheDocument();
+  expect(within(second).getByText('other@example.com')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('2 players');
 });
 
-it('says when a player has no nights and when no request is waiting', async () => {
-  list = { body: { claims: [{ ...linked, leagues: [] }] } };
-  render(<SiteClaims />);
-  const [row] = await rows('Linked players');
-  expect(within(row).getByText('No nights played')).toBeInTheDocument();
-  expect(row.querySelector('time')).toHaveAttribute('datetime', linked.decidedAt);
-  expect(screen.getByText('No requests are waiting')).toBeInTheDocument();
-});
-
-it('flags several requests for one player, but not for different players', async () => {
-  const elsewhere = { ...rival, id: 'c3', email: 'third@example.com', player: { ...sam.player, id: 'p9', player_number: 9 } };
-  list = { body: { claims: [sam, rival, elsewhere] } };
-  render(<SiteClaims />);
-  const [first, second, third] = await rows('Waiting for a decision');
-  expect(first).toHaveTextContent('Also requested by other@example.com.');
-  expect(second).toHaveTextContent('Also requested by sam@example.com.');
-  expect(within(third).queryByText('Several requests')).not.toBeInTheDocument();
-});
-
-it('flags an existing link on both the request and the linked player', async () => {
-  list = { body: { claims: [sam, linked] } };
-  render(<SiteClaims />);
-  const [request] = await rows('Waiting for a decision');
-  expect(within(request).getByText('Already linked')).toBeInTheDocument();
-  expect(request).toHaveTextContent('Linked to other@example.com. Remove that link before approving this request.');
-  const [link] = await rows('Linked players');
-  expect(within(link).getByText('1 new request')).toBeInTheDocument();
-});
-
-it('approves with a claim reason after warning that the email is not proof', async () => {
-  render(<SiteClaims />);
-  fireEvent.click(await screen.findByRole('button', { name: APPROVE_SAM }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('The email is not proof of who this is.')).toBeInTheDocument();
-  expect(within(dialog).getByText(/whether they made this request from this account/)).toBeInTheDocument();
-  expect(reasonsIn(dialog)).toEqual(['confirmed_in_person', 'confirmed_by_contact']);
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-  list = { body: { claims: [{ ...sam, status: 'approved', decidedAt: '2026-12-18T10:00:00.000Z' }] } };
-  await decide(APPROVE_SAM, 'confirmed_in_person', 'Approve');
-  expect(await rows('Linked players')).toHaveLength(1);
-  expect(screen.getByText('No requests are waiting')).toBeInTheDocument();
-  expect(writes()).toEqual([['POST', `${CLAIMS}/${sam.id}`, { decision: 'approve', reason: 'confirmed_in_person' }]]);
-  expect(mockToast).toHaveBeenCalledWith({ title: 'Player linked', description: '#184 Sam Reed' });
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Waiting for a decision' })).toHaveFocus());
-});
-
-it('rejects with a claim reason', async () => {
-  render(<SiteClaims />);
-  await screen.findByRole('button', { name: APPROVE_SAM });
+it('says when no player is linked', async () => {
   list = { body: { claims: [] } };
-  const dialog = await decide('Reject sam@example.com and #184 Sam Reed', 'not_confirmed', 'Reject');
-  expect(reasonsIn(dialog)).toEqual(['not_confirmed', 'wrong_player', 'already_linked']);
-  expect(await screen.findByText('No requests are waiting')).toBeInTheDocument();
-  expect(writes()).toEqual([['POST', `${CLAIMS}/${sam.id}`, { decision: 'reject', reason: 'not_confirmed' }]]);
+  render(<SiteClaims />);
+  expect(await screen.findByText('No players are linked to an account yet')).toBeInTheDocument();
 });
 
-it('cannot approve an unavailable account, but can reject it', async () => {
-  list = { body: { claims: [{ ...sam, accountAvailable: false }] } };
+it('removes one link, updates the list and keeps keyboard focus', async () => {
+  list = { body: { claims: [sam, other] } };
   render(<SiteClaims />);
-  const [row] = await rows('Waiting for a decision');
-  expect(within(row).getByText('Account unavailable')).toBeInTheDocument();
-  expect(within(row).getByRole('button', { name: /^Approve/ })).toBeDisabled();
-  expect(within(row).getByRole('button', { name: /^Reject/ })).toBeEnabled();
+  await rows();
+  list = { body: { claims: [other] } };
+  await removeLink(REMOVE_SAM, 'wrong_player');
+  await waitFor(() => expect(screen.queryByText('sam@example.com')).not.toBeInTheDocument());
+  expect(await rows()).toHaveLength(1);
+  expect(writes()).toEqual([['DELETE', `${CLAIMS}/${sam.id}`, { reason: 'wrong_player' }]]);
+  expect(mockToast).toHaveBeenCalledWith({ title: 'Link removed', description: '#184 Sam Reed' });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Linked players' })).toHaveFocus());
 });
 
 it('removes the link of an unavailable account', async () => {
-  list = { body: { claims: [{ ...linked, accountAvailable: false, email: null }] } };
+  list = { body: { claims: [{ ...sam, accountAvailable: false, email: null }] } };
   render(<SiteClaims />);
-  const [row] = await rows('Linked players');
+  const [row] = await rows();
   expect(within(row).getByText('Account unavailable')).toBeInTheDocument();
-  expect(within(row).getByText(linked.userId.slice(0, 8), { exact: false })).toBeInTheDocument();
+  expect(within(row).getByText(sam.userId.slice(0, 8), { exact: false })).toBeInTheDocument();
   list = { body: { claims: [] } };
-  const dialog = await decide(
-    'Remove link between Account without email and #184 Sam Reed', 'account_unavailable', 'Remove link'
-  );
-  expect(reasonsIn(dialog)).toEqual(['wrong_player', 'player_request', 'account_unavailable', 'security']);
+  const dialog = await removeLink('Remove link between Account without email and #184 Sam Reed', 'account_unavailable');
+  expect(
+    within(dialog).getAllByRole('option').map((option) => option.getAttribute('value')).filter(Boolean)
+  ).toEqual(['wrong_player', 'player_request', 'account_unavailable', 'security']);
   expect(await screen.findByText('No players are linked to an account yet')).toBeInTheDocument();
-  expect(writes()).toEqual([['DELETE', `${CLAIMS}/${linked.id}`, { reason: 'account_unavailable' }]]);
+  expect(writes()).toEqual([['DELETE', `${CLAIMS}/${sam.id}`, { reason: 'account_unavailable' }]]);
 });
 
-it('explains a claim cancelled elsewhere and reloads the list behind the dialog', async () => {
+it('explains a link removed elsewhere and reloads the list behind the dialog', async () => {
   render(<SiteClaims />);
-  await screen.findByRole('button', { name: APPROVE_SAM });
+  await rows();
   list = { body: { claims: [] } };
-  write = () => ({ status: 409, body: { error: 'The request changed or the account is unavailable.' } });
-  const dialog = await decide(APPROVE_SAM, 'confirmed_by_contact', 'Approve');
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('The request changed or the account is unavailable.');
-  expect(await screen.findByText('No requests are waiting')).toBeInTheDocument();
+  write = () => ({ status: 409, body: { error: 'The link has changed.' } });
+  const dialog = await removeLink(REMOVE_SAM, 'player_request');
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('The link has changed.');
+  expect(await screen.findByText('No players are linked to an account yet')).toBeInTheDocument();
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Waiting for a decision' })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Linked players' })).toHaveFocus());
   expect(mockToast).not.toHaveBeenCalled();
-});
-
-it('shows the conflict and the new link when the player was linked meanwhile', async () => {
-  render(<SiteClaims />);
-  await screen.findByRole('button', { name: APPROVE_SAM });
-  list = { body: { claims: [sam, linked] } };
-  const message = 'This player is already linked to another account. Remove that link first.';
-  write = () => ({ status: 409, body: { error: message } });
-  const dialog = await decide(APPROVE_SAM, 'confirmed_in_person', 'Approve');
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
-  expect(await screen.findByText('Already linked')).toBeInTheDocument();
 });
 
 it('recovers from a failed first load', async () => {
@@ -196,24 +136,24 @@ it('recovers from a failed first load', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Internal server error');
   list = good;
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  expect(await rows('Waiting for a decision')).toHaveLength(1);
+  expect(await rows()).toHaveLength(1);
 });
 
 it('keeps the list when a refresh fails', async () => {
   render(<SiteClaims />);
-  await rows('Waiting for a decision');
+  await rows();
   list = { status: 500, body: { error: 'Internal server error' } };
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't refresh: Internal server error");
-  expect(await rows('Waiting for a decision')).toHaveLength(1);
+  expect(await rows()).toHaveLength(1);
 });
 
-it('drops the list and returns to the gate when access is lost during a decision', async () => {
+it('drops the list and returns to the gate when access is lost during a removal', async () => {
   render(<SiteClaims />);
-  await rows('Waiting for a decision');
+  await rows();
   write = () => ({ status: 403, body: { error: 'Forbidden' } });
   access = { body: { isSiteAdmin: true, aal2: false } };
-  await decide(APPROVE_SAM, 'confirmed_in_person', 'Approve');
+  await removeLink(REMOVE_SAM, 'security');
   await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/admin/site'));
   await waitFor(() => expect(screen.queryByText('sam@example.com')).not.toBeInTheDocument());
 });
