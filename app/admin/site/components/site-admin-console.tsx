@@ -23,12 +23,10 @@ type Phase =
   | { kind: 'denied' }
   | { kind: 'error'; message: string };
 
-const CLAIMS_HREF = '/admin/site/claims';
-
 const SHORTCUTS = [
   { href: '/admin/site/leagues', title: 'Leagues', text: 'Owners, admins and events for every league. Edit, transfer or delete.' },
   { href: '/admin/site/events', title: 'Events', text: 'Every event on the site. Open, fix a date or location, or delete.' },
-  { href: CLAIMS_HREF, title: 'Player claims', text: 'Check who is asking for a player profile, and manage linked accounts.' },
+  { href: '/admin/site/claims', title: 'Player claims', text: 'See which accounts are linked to a player, and remove wrong links.' },
   { href: '/admin/site/deleted', title: 'Deleted', text: 'Every deleted event and league, with when it was deleted and by whom.' },
   { href: '/admin/site?view=access', title: 'Access & players', text: 'Correct player names and manage site admin access.' },
 ];
@@ -251,12 +249,7 @@ export function SiteAdminConsole({ view = 'overview' }: { view?: 'overview' | 'a
                   className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-accent sm:p-5"
                 >
                   <span className="flex min-w-0 flex-col gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold">{shortcut.title}</span>
-                      {shortcut.href === CLAIMS_HREF && phase.data.pendingPlayerClaims > 0 && (
-                        <StatusBadge tone="warning">{phase.data.pendingPlayerClaims} waiting</StatusBadge>
-                      )}
-                    </span>
+                    <span className="text-base font-bold">{shortcut.title}</span>
                     <span className="text-sm text-muted-foreground">{shortcut.text}</span>
                   </span>
                   <ArrowRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -18,8 +18,6 @@ const ACTIONS: Record<string, ActionStyle> = {
   grant: { label: 'Access granted', tone: 'success', target: 'account' },
   revoke: { label: 'Access removed', tone: 'danger', target: 'account' },
   correct_player: { label: 'Player corrected', tone: 'neutral', target: 'player' },
-  approve_player_claim: { label: 'Player claim approved', tone: 'success', target: 'player' },
-  reject_player_claim: { label: 'Player claim rejected', tone: 'neutral', target: 'player' },
   remove_player_link: { label: 'Player link removed', tone: 'danger', target: 'player' },
   update_league: { label: 'League edited', tone: 'neutral', target: 'league' },
   transfer_league_owner: { label: 'Owner transferred', tone: 'warning', target: 'league', subject: 'New owner' },
