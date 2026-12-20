@@ -28,10 +28,11 @@ function linked(here = true, id = 'c1'): MyPlayerState {
         : { id: 'p2', player_number: 185, full_name: 'Alex Putter' },
     },
     claimed: here,
+    report: null,
   };
 }
-const FREE: MyPlayerState = { claim: null, claimed: false };
-const TAKEN: MyPlayerState = { claim: null, claimed: true };
+const FREE: MyPlayerState = { claim: null, claimed: false, report: null };
+const TAKEN: MyPlayerState = { claim: null, claimed: true, report: null };
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, type: 'basic', json: async () => body });
 const respond = (value: MyPlayerState) => fetchMock.mockResolvedValueOnce(reply(value));

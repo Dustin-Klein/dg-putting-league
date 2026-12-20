@@ -56,8 +56,8 @@ function expectOneWinner(results: PromiseSettledResult<unknown>[]) {
 }
 
 it('links at once, repeats safely and refuses a second player', async () => {
-  expect(await getMyPlayerState()).toEqual({ claim: null, claimed: null });
-  expect(await getMyPlayerState(first)).toEqual({ claim: null, claimed: false });
+  expect(await getMyPlayerState()).toEqual({ claim: null, claimed: null, report: null });
+  expect(await getMyPlayerState(first)).toEqual({ claim: null, claimed: false, report: null });
   await expect(claimPlayer(randomUUID())).rejects.toThrow(NotFoundError);
   const linked = await claimPlayer(first);
   expect(linked).toEqual({
@@ -66,11 +66,12 @@ it('links at once, repeats safely and refuses a second player', async () => {
       player: { id: first, full_name: 'First', player_number: expect.any(Number) },
     },
     claimed: true,
+    report: null,
   });
   expect(await claimPlayer(first.toUpperCase())).toEqual(linked);
   await expect(claimPlayer(second)).rejects.toThrow(ConflictError);
   expect(await getMyPlayerState(first)).toEqual(linked);
-  expect(await getMyPlayerState(second)).toEqual({ claim: linked.claim, claimed: false });
+  expect(await getMyPlayerState(second)).toEqual({ claim: linked.claim, claimed: false, report: null });
   expect(await rows()).toHaveLength(1);
 });
 
@@ -91,11 +92,11 @@ it('reads the claim and whether the player is claimed in one statement, so they 
 it('lets another account claim only after the holder unlinks', async () => {
   const { claim } = await claimPlayer(first);
   signIn(other);
-  expect(await getMyPlayerState(first)).toEqual({ claim: null, claimed: true });
+  expect(await getMyPlayerState(first)).toEqual({ claim: null, claimed: true, report: null });
   await expect(claimPlayer(first)).rejects.toThrow(ConflictError);
   await expect(unlinkPlayer(claim!.id)).rejects.toThrow(ConflictError);
   signIn(user);
-  expect(await unlinkPlayer(claim!.id)).toEqual({ claim: null, claimed: false });
+  expect(await unlinkPlayer(claim!.id)).toEqual({ claim: null, claimed: false, report: null });
   await expect(unlinkPlayer(claim!.id)).rejects.toThrow(ConflictError);
   signIn(other);
   const next = await claimPlayer(first);
