@@ -69,6 +69,7 @@ Dependencies flow **downward only**. No upward or sideways dependencies.
 - API routes must validate the session/user
 - Never trust client-provided user IDs
 - Derive user identity from Supabase auth context
+- Google sign-in: the browser starts a PKCE flow, Google returns to Supabase, and Supabase returns to `/auth/callback`, which exchanges the code for session cookies. The button is always shown, so [enable the provider](#google-sign-in) in a project before deploying to it
 
 ### Site administration and recovery
 
@@ -296,6 +297,17 @@ Production auth settings (Dashboard → Authentication; recorded 2026-10-19 from
 | Captcha | Off |
 
 Update this table when a dashboard auth setting changes. To compare with production: `curl -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" https://api.supabase.com/v1/projects/bhnltoseabypzxnotsye/config/auth`.
+
+### Google sign-in
+
+Set this up for the production and the preview Supabase project. Until the provider is enabled, "Continue with Google" lands on a raw Supabase error (`provider is not enabled`).
+
+1. In Google Cloud, configure the [Google Auth Platform](https://console.cloud.google.com/auth/overview): branding, an **External** audience, and the `openid`, `userinfo.email` and `userinfo.profile` scopes. Sign-in works for any Google account even while the app's publishing status is **Testing**, because [Google exempts apps that request only these scopes](https://support.google.com/cloud/answer/15549945?hl=en) from the test user list.
+2. [Create an OAuth client](https://console.cloud.google.com/auth/clients/create) of type **Web application** with the authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`. Use a separate client per project so preview never holds the production secret.
+3. Production only, recommended before enabling the provider, because Supabase links a Google identity to an existing account with the same email: set up custom SMTP (the built-in mailer only delivers to members of the Supabase organization), turn on **Confirm email**, then review the existing accounts. Update the table above to match.
+4. In that Supabase project, open Authentication → Providers → Google, enter the client ID and secret, and enable it.
+5. Under Authentication → URL Configuration, check that the redirect URLs match `<app origin>/auth/callback` for every origin in use. Supabase sends users to the Site URL when they don't match, and sign-in never finishes.
+6. Once production is enabled, change **Providers** in the table above to "Email, Google" and update its recorded date.
 
 ---
 

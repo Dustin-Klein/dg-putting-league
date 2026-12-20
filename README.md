@@ -111,6 +111,17 @@ A web application for managing disc golf putting leagues, tracking scores, and r
 
 6. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+7. Optional: to try Google sign-in locally, create a Google OAuth web client with the redirect URI
+   `http://127.0.0.1:54321/auth/v1/callback`. Put its credentials in `supabase/.env` (gitignored):
+
+   ```env
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=[CLIENT_ID]
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=[CLIENT_SECRET]
+   ```
+
+   Set `enabled = true` under `[auth.external.google]` in `supabase/config.toml` without committing it,
+   then run `npx supabase stop` and `npx supabase start`. Browse the app on `localhost`.
+
 ## Project Structure
 
 ```

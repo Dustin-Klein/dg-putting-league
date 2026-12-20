@@ -36,7 +36,7 @@ export default function Page({
       <div role="alert">
         <AuthCard
           title="Sorry, something went wrong."
-          description="The link may have expired or already been used."
+          description="The link may have expired or been used, or sign-in didn't finish. Please try again."
           icon={<AlertCircle />}
           iconTone="danger"
         >

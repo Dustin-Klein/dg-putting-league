@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { AuthCard } from "@/components/auth-card";
+import { GoogleSignIn } from "@/components/google-sign-in";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
@@ -53,6 +54,7 @@ export function SignUpForm({
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <AuthCard title="Sign up" description="Create a new account">
+          <GoogleSignIn disabled={isLoading} />
           <form onSubmit={handleSignUp}>
             <div className="flex flex-col gap-[18px]">
               <div className="grid gap-2">
