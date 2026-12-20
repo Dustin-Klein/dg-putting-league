@@ -106,7 +106,7 @@ it('removes the link of an unavailable account', async () => {
   expect(within(row).getByText('Account unavailable')).toBeInTheDocument();
   expect(within(row).getByText(sam.userId.slice(0, 8), { exact: false })).toBeInTheDocument();
   list = { body: { claims: [], reports: [] } };
-  const dialog = await removeLink('Remove link between Account without email and #184 Sam Reed', 'account_unavailable');
+  const dialog = await removeLink(`Remove link between No email (${sam.userId}) and #184 Sam Reed`, 'account_unavailable');
   expect(
     within(dialog).getAllByRole('option').map((option) => option.getAttribute('value')).filter(Boolean)
   ).toEqual(['wrong_player', 'player_request', 'account_unavailable', 'security']);

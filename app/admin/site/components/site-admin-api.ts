@@ -149,7 +149,10 @@ export const REASON_LABELS: Record<SiteAdminAuditEntry['reason'], string> = Obje
   ].map((r) => [r.value, r.label])
 ) as Record<SiteAdminAuditEntry['reason'], string>;
 
-export const accountLabel = ({ email }: Pick<SiteClaimAccount, 'email'>) => email ?? 'Account without email';
+type AccountName = Pick<SiteClaimAccount, 'email' | 'userId'>;
+export const accountEmail = ({ email }: Pick<AccountName, 'email'>) => email?.trim() || null;
+/** Names the account on its own; the ID tells accounts without an email apart. */
+export const accountLabel = (account: AccountName) => accountEmail(account) ?? `No email (${account.userId})`;
 export const playerLabel = ({ player }: Pick<SitePlayerClaim, 'player'>) => `#${player.player_number} ${player.full_name}`;
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

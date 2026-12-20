@@ -10,6 +10,7 @@ import {
   REPORT_DISMISS_REASONS,
   REPORT_MOVE_REASONS,
   SiteAdminApiError,
+  accountEmail,
   accountLabel,
   formatTimestamp,
   playerLabel,
@@ -158,7 +159,7 @@ function AccountFacts({
     <div className="flex min-w-0 flex-col">
       <dt className="text-xs text-muted-foreground">{title}</dt>
       <dd className="min-w-0 font-medium wrap-anywhere">
-        <TargetValue label={accountLabel(account)} id={account.userId} idLabel="account ID" />
+        <TargetValue label={accountEmail(account)} id={account.userId} idLabel="account ID" />
       </dd>
       {!account.accountAvailable && (
         <dd className="pt-1.5">
