@@ -223,20 +223,21 @@ it('keeps the note out of the error, the logs and the response when the write fa
   const raw = await upsertReport(db, reporter, first, note).catch(error => error);
   expect(inspect(raw)).toContain(marker);
 
-  const error = await report(first, note).catch(e => e);
-  expect(error).toBeInstanceOf(InternalError);
-  expect(error.message).toBe('Could not save a player report (23514).');
-  expect(error.cause).toBeUndefined();
-  expect(inspect(error, { showHidden: true, depth: null })).not.toContain(marker);
-
-  const logs = (['log', 'info', 'warn', 'error'] as const).map(level => jest.spyOn(console, level).mockImplementation());
+  const logs = (['debug', 'log', 'info', 'warn', 'error'] as const)
+    .map(level => jest.spyOn(console, level).mockImplementation());
   try {
+    const error = await report(first, note).catch(e => e);
     const response = await handleError(error);
-    expect(response.status).toBe(500);
-    expect(await response.text()).not.toContain(marker);
-    const logged = inspect(logs.map(log => log.mock.calls), { depth: null, maxStringLength: null });
+    const logged = inspect(logs.map(log => log.mock.calls), { showHidden: true, depth: null, maxStringLength: null });
     expect(logged).toContain('23514');
     expect(logged).not.toContain(marker);
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain(marker);
+
+    expect(error).toBeInstanceOf(InternalError);
+    expect(error.message).toBe('Could not save a player report (23514).');
+    expect(error.cause).toBeUndefined();
+    expect(inspect(error, { showHidden: true, depth: null })).not.toContain(marker);
   } finally {
     logs.forEach(log => log.mockRestore());
   }
