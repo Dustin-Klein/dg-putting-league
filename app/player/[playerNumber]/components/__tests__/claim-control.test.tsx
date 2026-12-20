@@ -36,8 +36,17 @@ const TAKEN: MyPlayerState = { claim: null, claimed: true };
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, type: 'basic', json: async () => body });
 const respond = (value: MyPlayerState) => fetchMock.mockResolvedValueOnce(reply(value));
-const signIn = (id: string | null, anonymous = false) =>
-  act(async () => mockListener('SIGNED_IN', id && { user: { id, email: `${id}@example.com`, is_anonymous: anonymous } }));
+const signIn = (id: string | null, { anonymous = false, token = `${id}-token`, event = 'SIGNED_IN' } = {}) =>
+  act(async () =>
+    mockListener(event, id && { access_token: token, user: { id, email: `${id}@example.com`, is_anonymous: anonymous } }),
+  );
+/** Leaves the next request waiting until the test answers it. */
+function hold() {
+  let answer!: (value: unknown) => void;
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  return (value: unknown) => act(async () => answer(value));
+}
+const SIGNED_OUT = reply({ error: 'Unauthorized' }, 401);
 const sent = (call: number) => ({
   method: fetchMock.mock.calls[call][1].method,
   body: JSON.parse(fetchMock.mock.calls[call][1].body),
@@ -73,7 +82,7 @@ describe('ClaimControl', () => {
 
   it('treats an anonymous account as signed out', async () => {
     render(<ClaimControl playerId="p1" playerNumber="184" />);
-    await signIn('anon', true);
+    await signIn('anon', { anonymous: true });
     expect(await signInLink()).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -198,6 +207,56 @@ describe('ClaimControl', () => {
       await waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it.each([
+    ['claim', FREE, 'Is this you?'],
+    ['unlink', linked(), 'Unlink'],
+  ])('closes an open %s dialog without sending it when the account changes', async (_name, initial, opener) => {
+    const user = userEvent.setup();
+    await show(initial);
+    await user.click(await screen.findByRole('button', { name: opener }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    respond(TAKEN);
+    await signIn('u2');
+    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
+  });
+
+  it('ignores a late signed-out answer for the previous profile', async () => {
+    const answerFirst = hold();
+    const { rerender } = render(<ClaimControl playerId="p1" playerNumber="184" />);
+    await signIn('u1');
+    respond(FREE);
+    rerender(<ClaimControl playerId="p2" playerNumber="185" />);
+    expect(await askButton()).toBeInTheDocument();
+    await answerFirst(SIGNED_OUT);
+    expect(await askButton()).toBeInTheDocument();
+  });
+
+  it('loads again when a signed-out answer belongs to an earlier session of the account', async () => {
+    const answerFirst = hold();
+    render(<ClaimControl playerId="p1" playerNumber="184" />);
+    await signIn('u1');
+    await signIn('u1', { token: 'newer' });
+    respond(FREE);
+    await answerFirst(SIGNED_OUT);
+    expect(await askButton()).toBeInTheDocument();
+  });
+
+  it('keeps the dialog through a token refresh and a signed-out answer to the older token', async () => {
+    const user = userEvent.setup();
+    await show(FREE);
+    await user.click(await askButton());
+    const answer = hold();
+    await user.click(screen.getByRole('button', { name: 'Link profile' }));
+    await signIn('u1', { token: 'newer', event: 'TOKEN_REFRESHED' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await answer(SIGNED_OUT);
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong. Try again.');
+    expect(screen.getByRole('button', { name: 'Link profile' })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('drops the previous player while the next one loads', async () => {

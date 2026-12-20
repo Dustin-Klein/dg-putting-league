@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -36,7 +36,9 @@ async function claimFetch(
     headers: body && { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   });
-  if (response.type === 'opaqueredirect' || response.status === 401) throw new ClaimRequestError(401, 'Signed out');
+  if (response.type === 'opaqueredirect' || response.status === 401) {
+    throw new ClaimRequestError(401, 'Something went wrong. Try again.');
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok || data?.claim === undefined) {
     throw new ClaimRequestError(response.status, data?.error || 'Something went wrong. Try again.');
@@ -52,11 +54,13 @@ interface ClaimControlProps {
 /** Lets the visitor link this profile to their account. Shows nothing until their sign-in and link are known. */
 export function ClaimControl({ playerId, playerNumber }: ClaimControlProps) {
   const [account, setAccount] = useState<{ id: string; email?: string } | null | undefined>(undefined);
+  const accessTokenRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const {
       data: { subscription },
     } = createClient().auth.onAuthStateChange((_event, session) => {
+      accessTokenRef.current = session?.access_token;
       const user = session?.user;
       setAccount(user && !user.is_anonymous ? { id: user.id, email: user.email } : null);
     });
@@ -76,8 +80,8 @@ export function ClaimControl({ playerId, playerNumber }: ClaimControlProps) {
       key={`${account.id}:${playerId}`}
       email={account.email}
       playerId={playerId}
-      // A late answer for a previous account must not sign out the current one.
-      onSignedOut={() => setAccount((current) => (current?.id === account.id ? null : current))}
+      accessTokenRef={accessTokenRef}
+      onSignedOut={() => setAccount(null)}
     />
   );
 }
@@ -85,10 +89,11 @@ export function ClaimControl({ playerId, playerNumber }: ClaimControlProps) {
 interface AccountClaimProps {
   playerId: string;
   email?: string;
+  accessTokenRef: RefObject<string | undefined>;
   onSignedOut: () => void;
 }
 
-function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
+function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountClaimProps) {
   const [state, setState] = useState<MyPlayerState | null>(null);
   const [confirming, setConfirming] = useState(false);
   // Kept apart from `confirming` so the dialog's text holds while it closes.
@@ -96,31 +101,48 @@ function AccountClaim({ playerId, email, onSignedOut }: AccountClaimProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signedOut = useRef(onSignedOut);
+  const mounted = useRef(false);
   const region = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
-    try {
-      setState(await claimFetch('GET', undefined, `?playerId=${encodeURIComponent(playerId)}`));
-    } catch (failure) {
-      if (failure instanceof ClaimRequestError && failure.status === 401) signedOut.current();
-      else setState(null);
-    }
-  }, [playerId]);
+    let token;
+    do {
+      token = accessTokenRef.current;
+      try {
+        setState(await claimFetch('GET', undefined, `?playerId=${encodeURIComponent(playerId)}`));
+        return;
+      } catch (failure) {
+        if (!mounted.current) return;
+        if (!(failure instanceof ClaimRequestError && failure.status === 401)) {
+          setState(null);
+          return;
+        }
+      }
+      // A 401 for a token that has since been replaced says nothing about the current session.
+    } while (token !== accessTokenRef.current);
+    signedOut.current();
+  }, [playerId, accessTokenRef]);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
+    return () => {
+      mounted.current = false;
+    };
   }, [load]);
 
   const change = async (method: 'POST' | 'DELETE', body: object) => {
+    const token = accessTokenRef.current;
     setBusy(true);
     setError(null);
     try {
       setState(await claimFetch(method, body));
       setConfirming(false);
     } catch (failure) {
+      if (!mounted.current) return;
       const status = failure instanceof ClaimRequestError ? failure.status : 0;
-      if (status === 401) {
+      if (status === 401 && token === accessTokenRef.current) {
         signedOut.current();
         return;
       }
