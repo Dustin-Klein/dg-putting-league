@@ -13,8 +13,9 @@ import { useState } from "react";
 
 export function SignUpForm({
   className,
+  next,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & { next?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -35,7 +36,7 @@ export function SignUpForm({
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -43,7 +44,8 @@ export function SignUpForm({
         },
       });
       if (error) throw error;
-      router.push("/auth/sign-up-success");
+      // There is a session only when the project does not require email confirmation.
+      router.push(data.session ? (next ?? "/admin/leagues") : "/auth/sign-up-success");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {
@@ -99,7 +101,10 @@ export function SignUpForm({
             </div>
             <div className="mt-[18px] text-center text-sm text-muted-foreground">
               Already have an account?{" "}
-              <Link href="/auth/login" className="font-semibold text-info underline-offset-4 hover:underline">
+              <Link
+                href={next ? `/auth/login?next=${encodeURIComponent(next)}` : "/auth/login"}
+                className="font-semibold text-info underline-offset-4 hover:underline"
+              >
                 Login
               </Link>
             </div>

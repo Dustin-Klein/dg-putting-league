@@ -68,7 +68,7 @@ describe('SignUpForm', () => {
 
   it('redirects to success page on successful sign-up', async () => {
     const user = userEvent.setup();
-    mockSignUp.mockResolvedValue({ error: null });
+    mockSignUp.mockResolvedValue({ data: { session: null }, error: null });
 
     render(<SignUpForm />);
 
@@ -82,9 +82,37 @@ describe('SignUpForm', () => {
     });
   });
 
+  it.each([
+    ['the default page', undefined, { access_token: 'token' }, '/admin/leagues'],
+    ['an explicit destination', '/player/184', { access_token: 'token' }, '/player/184'],
+    ['the success page without a session', '/player/184', null, '/auth/sign-up-success'],
+  ])('goes to %s', async (_label, next, session, path) => {
+    const user = userEvent.setup();
+    mockSignUp.mockResolvedValue({ data: { session }, error: null });
+
+    render(<SignUpForm next={next} />);
+
+    await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+    await user.type(screen.getByLabelText(/^password$/i), 'password123');
+    await user.type(screen.getByLabelText(/repeat password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /sign up/i }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(path);
+    });
+  });
+
+  it('keeps the destination on the sign-in link', () => {
+    render(<SignUpForm next="/player/184?tab=stats&league=1" />);
+    expect(screen.getByRole('link', { name: /login/i })).toHaveAttribute(
+      'href',
+      '/auth/login?next=%2Fplayer%2F184%3Ftab%3Dstats%26league%3D1'
+    );
+  });
+
   it('displays error message on sign-up failure', async () => {
     const user = userEvent.setup();
-    mockSignUp.mockResolvedValue({ error: new Error('Email already in use') });
+    mockSignUp.mockResolvedValue({ data: { session: null }, error: new Error('Email already in use') });
 
     render(<SignUpForm />);
 
@@ -98,7 +126,7 @@ describe('SignUpForm', () => {
 
   it('calls supabase signUp with correct parameters', async () => {
     const user = userEvent.setup();
-    mockSignUp.mockResolvedValue({ error: null });
+    mockSignUp.mockResolvedValue({ data: { session: null }, error: null });
 
     render(<SignUpForm />);
 

@@ -29,7 +29,7 @@ describe('LoginForm', () => {
     render(<LoginForm />);
 
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.getByText(/players don't need an account/i)).toBeInTheDocument();
+    expect(screen.getByText(/you don't need an account to play or score/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
@@ -65,6 +65,25 @@ describe('LoginForm', () => {
 
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith('/admin/leagues');
+    });
+  });
+
+  it('follows an explicit destination and keeps it on the sign-up link', async () => {
+    const user = userEvent.setup();
+    mockSignInWithPassword.mockResolvedValue({ error: null });
+
+    render(<LoginForm next="/player/184?tab=stats&league=1" />);
+    expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute(
+      'href',
+      '/auth/sign-up?next=%2Fplayer%2F184%3Ftab%3Dstats%26league%3D1'
+    );
+
+    await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+    await user.type(screen.getByLabelText(/password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/player/184?tab=stats&league=1');
     });
   });
 
