@@ -1,14 +1,15 @@
 import { GET as claims } from '@/app/api/site-admin/player-claims/route';
 import * as claimRoute from '@/app/api/site-admin/player-claims/[claimId]/route';
+import { POST as resolveReport } from '@/app/api/site-admin/player-reports/[reportId]/route';
 import { NextResponse } from 'next/server';
 import { GET, POST } from '@/app/api/site-admin/route';
 import { PATCH } from '@/app/api/site-admin/players/route';
 import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
-import { removeSitePlayerLink, getSitePlayerClaims, changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard } from '@/lib/services/site-admin';
+import { removeSitePlayerLink, resolveSitePlayerReport, getSitePlayerClaims, changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard } from '@/lib/services/site-admin';
 import { ConflictError, ForbiddenError } from '@/lib/errors';
 
 jest.mock('@/lib/services/site-admin', () => ({
-  removeSitePlayerLink: jest.fn(), getSitePlayerClaims: jest.fn(),
+  removeSitePlayerLink: jest.fn(), resolveSitePlayerReport: jest.fn(), getSitePlayerClaims: jest.fn(),
   changeSiteAdmin: jest.fn(), correctSitePlayer: jest.fn(), getSiteAdminDashboard: jest.fn(),
 }));
 jest.mock('@/lib/middleware/rate-limit', () => ({
@@ -74,4 +75,38 @@ it('removes only the link named in the path and returns 409 when it changed', as
 
 it('offers no method but DELETE on a claim, so Next answers POST with 405', () => {
   expect(Object.keys(claimRoute)).toEqual(['DELETE']);
+});
+
+describe('resolving a report', () => {
+  const reportId = '87654321-1111-4444-8888-111111111111';
+  const claimId = grant.userId;
+  const resolve = (input: unknown, id = reportId) => resolveReport(
+    new Request(url, { method: 'POST', body: typeof input === 'string' ? input : JSON.stringify(input) }),
+    { params: Promise.resolve({ reportId: id }) });
+  const move = { decision: 'move', claimId, reason: 'evidence' };
+  const dismiss = { decision: 'dismiss', claimId, reason: 'misuse' };
+
+  it('forwards the decision with both ids and keeps conflicts private', async () => {
+    jest.mocked(resolveSitePlayerReport).mockResolvedValue({ success: true });
+    for (const input of [move, dismiss]) {
+      const response = await resolve(input);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(resolveSitePlayerReport).toHaveBeenLastCalledWith(reportId, input);
+    }
+    jest.mocked(resolveSitePlayerReport).mockRejectedValueOnce(new ConflictError());
+    const conflict = await resolve(move);
+    expect(conflict.status).toBe(409);
+    expect(conflict.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('rejects a missing claim, reasons of the other decision, extra fields and bad ids', async () => {
+    for (const input of [
+      '{', {}, { ...move, claimId: undefined }, { ...dismiss, claimId: undefined }, { ...move, claimId: 'x' },
+      { ...move, reason: 'misuse' }, { ...move, reason: 'moved' }, { ...dismiss, reason: 'evidence' },
+      { ...move, decision: 'approve' }, { ...move, userId: claimId },
+    ]) expect((await resolve(input)).status).toBe(400);
+    expect((await resolve(move, 'x')).status).toBe(400);
+    expect(resolveSitePlayerReport).not.toHaveBeenCalled();
+  });
 });

@@ -121,6 +121,34 @@ export async function countQueuedReports(ex: Executor): Promise<number> {
   return row.count;
 }
 
+/** Null unless the report is open and `claimId` is still the link it disputes. */
+export async function findQueuedReport(ex: Executor, reportId: string, claimId: string) {
+  // Never FOR UPDATE: a move waits for the reporter's account row after this, and account
+  // deletion takes that row before the report.
+  const [row] = await ex.select({
+    reporterId: reports.reporter_id, playerId: reports.player_id, playerNumber: players.player_number,
+  }).from(reports).innerJoin(claims, isQueued).innerJoin(players, eq(players.id, reports.player_id))
+    .where(and(eq(reports.id, reportId), eq(claims.id, claimId)));
+  return row ?? null;
+}
+
+export async function isAccountAvailable(ex: Executor, userId: string) {
+  const rows = await ex.select({ id: active_user_emails.id }).from(active_user_emails)
+    .where(eq(active_user_emails.id, userId));
+  return rows.length > 0;
+}
+
+export async function deleteReport(ex: Executor, id: string) {
+  const rows = await ex.delete(reports).where(eq(reports.id, id)).returning({ id: reports.id });
+  return rows.length > 0;
+}
+
+export async function dismissReport(ex: Executor, id: string) {
+  const rows = await ex.update(reports).set({ dismissed_at: sql`clock_timestamp()` })
+    .where(and(eq(reports.id, id), isNull(reports.dismissed_at))).returning({ id: reports.id });
+  return rows.length > 0;
+}
+
 export async function deleteClaim(ex: Executor, id: string) {
   const [row] = await ex.delete(claims).where(eq(claims.id, id))
     .returning({
