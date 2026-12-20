@@ -91,15 +91,23 @@ export function writeErrorOf(error: unknown, thing: string, { lookup = false }: 
   return { message: errorMessage(error), stale: false };
 }
 
-export function ReasonSelect({
+export interface ReasonOption<R extends string> {
+  value: R;
+  label: string;
+}
+
+export function ReasonSelect<R extends string = SiteAdminReason>({
   id,
   value,
   onChange,
   disabled,
+  reasons = OVERSIGHT_REASONS as unknown as ReasonOption<R>[],
 }: {
   id: string;
-  value: SiteAdminReason | '';
-  onChange: (value: SiteAdminReason | '') => void;
+  value: R | '';
+  onChange: (value: R | '') => void;
+  /** Defaults to the league and event reasons. */
+  reasons?: ReasonOption<R>[];
   disabled?: boolean;
 }) {
   return (
@@ -108,13 +116,13 @@ export function ReasonSelect({
       <select
         id={id}
         value={value}
-        onChange={(e) => onChange(e.target.value as SiteAdminReason | '')}
+        onChange={(e) => onChange(e.target.value as R | '')}
         className={SELECT_CLASS}
         disabled={disabled}
         required
       >
         <option value="">Choose a reason</option>
-        {OVERSIGHT_REASONS.map((r) => (
+        {reasons.map((r) => (
           <option key={r.value} value={r.value}>
             {r.label}
           </option>
@@ -171,7 +179,7 @@ export interface Confirmation {
  * One audited write: a reason, an optional typed confirmation, and server errors in place.
  * Mount it with a key per target so each opening starts clean.
  */
-export function ActionDialog({
+export function ActionDialog<R extends string = SiteAdminReason>({
   idPrefix,
   title,
   description,
@@ -180,6 +188,7 @@ export function ActionDialog({
   submitLabel,
   destructive = false,
   confirmation,
+  reasons,
   valid = true,
   children,
   onSubmit,
@@ -191,16 +200,18 @@ export function ActionDialog({
   idPrefix: string;
   title: string;
   description: React.ReactNode;
-  /** "league" or "event", for error messages. */
+  /** What the write acts on, such as "league", for error messages. */
   thing: string;
   lookup?: boolean;
   submitLabel: string;
   destructive?: boolean;
   confirmation?: Confirmation;
+  /** Defaults to the league and event reasons. */
+  reasons?: ReasonOption<R>[];
   /** False while the dialog's own fields are incomplete or invalid. */
   valid?: boolean;
   children?: React.ReactNode | ((submitting: boolean) => React.ReactNode);
-  onSubmit: (input: { reason: SiteAdminReason; confirmation: string | undefined }) => Promise<WriteNotice | void>;
+  onSubmit: (input: { reason: R; confirmation: string | undefined }) => Promise<WriteNotice | void>;
   /** After a successful write, with the dialog already closing. */
   onDone: () => void;
   onClose: () => void;
@@ -211,7 +222,7 @@ export function ActionDialog({
   const recheck = useAccessRecheck();
   const { toast } = useToast();
   const mounted = useMountedRef();
-  const [reason, setReason] = useState<SiteAdminReason | ''>('');
+  const [reason, setReason] = useState<R | ''>('');
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<WriteError | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -268,7 +279,7 @@ export function ActionDialog({
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           {typeof children === 'function' ? children(submitting) : children}
-          <ReasonSelect id={`${idPrefix}-reason`} value={reason} onChange={setReason} disabled={submitting} />
+          <ReasonSelect id={`${idPrefix}-reason`} value={reason} onChange={setReason} reasons={reasons} disabled={submitting} />
           {confirmation && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${idPrefix}-confirm`}>{confirmation.label}</Label>

@@ -93,6 +93,31 @@ it('names the added or removed league admin', () => {
   expect(within(items[2]).getByText('Cleanup')).toBeInTheDocument();
 });
 
+it('labels player claim decisions with the player and the account', () => {
+  const claim = { targetId: OTHER, targetLabel: '#184', subjectId: NEW_OWNER, subjectEmail: 'sam@example.com' };
+  render(
+    <RecentActivity
+      userId={ME}
+      audit={[
+        entry({ ...claim, action: 'approve_player_claim', reason: 'confirmed_in_person' }),
+        entry({ ...claim, action: 'reject_player_claim', reason: 'not_confirmed' }),
+        entry({ ...claim, action: 'remove_player_link', reason: 'account_unavailable' }),
+      ]}
+    />
+  );
+  const items = within(screen.getByRole('list', { name: 'Site admin changes' })).getAllByRole('listitem');
+  const expected = [
+    ['Player claim approved', 'Confirmed in person'],
+    ['Player claim rejected', 'Not confirmed'],
+    ['Player link removed', 'Account unavailable'],
+  ];
+  expected.forEach(([label, reason], i) => {
+    for (const text of [label, reason, 'Player', '#184', 'Account', 'sam@example.com']) {
+      expect(within(items[i]).getByText(text)).toBeInTheDocument();
+    }
+  });
+});
+
 /** The ID sits in a closed disclosure next to the label: reachable, but not shown in place of it. */
 function hiddenId(item: HTMLElement, id: string) {
   const details = within(item).getByText(id).closest('details');

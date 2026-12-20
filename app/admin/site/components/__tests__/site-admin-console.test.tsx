@@ -128,6 +128,19 @@ it('shows recent activity and shortcuts on the overview', async () => {
   expect(within(shortcuts).getByRole('link', { name: /^Deleted/ })).toHaveAttribute('href', '/admin/site/deleted');
 });
 
+it.each([
+  [2, 'Player claims2 waiting'],
+  [0, 'Player claims'],
+])('shows %i waiting claims on the overview shortcut', async (pendingPlayerClaims, title) => {
+  routes['GET /api/site-admin'] = () => ({ body: { ...dashboard, pendingPlayerClaims } });
+  render(<SiteAdminConsole view="overview" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
+  const shortcuts = await screen.findByRole('list', { name: 'Site admin areas' });
+  const link = within(shortcuts).getByRole('link', { name: /^Player claims/ });
+  expect(link).toHaveAttribute('href', '/admin/site/claims');
+  expect(link).toHaveTextContent(`${title}Check who is asking`);
+});
+
 it('shows the site admin navigation only after verification, replacing the all-leagues link', async () => {
   render(<SiteAdminConsole view="access" />);
   expect(screen.queryByRole('navigation', { name: 'Site admin' })).not.toBeInTheDocument();
@@ -139,6 +152,7 @@ it('shows the site admin navigation only after verification, replacing the all-l
     ['Overview', '/admin/site'],
     ['Leagues', '/admin/site/leagues'],
     ['Events', '/admin/site/events'],
+    ['Player claims', '/admin/site/claims'],
     ['Deleted', '/admin/site/deleted'],
     ['Access & players', '/admin/site?view=access'],
   ]);
