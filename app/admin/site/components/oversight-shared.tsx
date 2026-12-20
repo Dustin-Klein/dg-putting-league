@@ -254,7 +254,7 @@ export function ActionDialog<R extends string = SiteAdminReason>({
       }
       if (!mounted.current) return;
       setError(writeErrorOf(failure, thing, { lookup }));
-    } finally {
+      // Only a failure allows another submit: after a success the dialog can outlive this call by a render.
       submittingRef.current = false;
       setSubmitting(false);
     }

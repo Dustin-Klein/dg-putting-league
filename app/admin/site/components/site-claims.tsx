@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/status-badge';
 import {
   LINK_REMOVAL_REASONS,
   SiteAdminApiError,
+  accountEmail,
   accountLabel,
   errorMessage,
   formatTimestamp,
@@ -205,7 +206,7 @@ function ClaimRow({ claim, onRemove }: { claim: SitePlayerClaim; onRemove: () =>
       <dl className="flex min-w-0 flex-col text-sm">
         <dt className="text-xs text-muted-foreground">Account</dt>
         <dd className="min-w-0 font-medium wrap-anywhere">
-          <TargetValue label={accountLabel(claim)} id={claim.userId} idLabel="account ID" />
+          <TargetValue label={accountEmail(claim)} id={claim.userId} idLabel="account ID" />
         </dd>
         <dd className="pt-1 text-muted-foreground">
           Linked <time dateTime={linkedAt}>{formatTimestamp(linkedAt)}</time>

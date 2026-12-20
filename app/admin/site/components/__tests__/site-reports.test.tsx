@@ -88,6 +88,21 @@ it('shows both accounts, times, email hints and the note as plain text', async (
   expect(within(row).queryByText('Also reported by')).not.toBeInTheDocument();
 });
 
+it('tells two accounts without an email apart by their IDs', async () => {
+  list = {
+    claims: [],
+    reports: [{ ...report, claim: { ...claim, email: null }, reporter: { ...report.reporter, email: '  ' } }],
+  };
+  render(<SiteClaims />);
+  const [row] = await rows();
+  expect(within(row).getByText('Linked account').nextElementSibling).toHaveTextContent(claim.userId);
+  expect(within(row).getByText('Reporter').nextElementSibling).toHaveTextContent(report.reporter.userId);
+  fireEvent.click(within(row).getByRole('button', { name: `Move to reporter No email (${report.reporter.userId}), #184 Sam Reed` }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Linked account').nextElementSibling).toHaveTextContent(`No email (${claim.userId})`);
+  expect(within(dialog).getByText('Reporter').nextElementSibling).toHaveTextContent(`No email (${report.reporter.userId})`);
+});
+
 it('names the other reporters of the same player only', async () => {
   const elsewhere = { ...rival, id: 'r3', claim: { ...claim, id: 'c9', player: { ...claim.player, id: 'p9', player_number: 9 } } };
   list = { claims: [claim, elsewhere.claim], reports: [report, rival, elsewhere] };
