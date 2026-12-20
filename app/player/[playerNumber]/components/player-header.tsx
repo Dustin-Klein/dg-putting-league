@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { PoolBadge } from '@/components/pool-badge';
@@ -10,6 +11,7 @@ interface PlayerHeaderProps {
   player: Player;
   leagues?: PlayerLeagueStatistics[];
   ongoingEvents?: PlayerOngoingEvent[];
+  claimControl?: ReactNode;
 }
 
 function initials(name: string): string {
@@ -22,7 +24,7 @@ function initials(name: string): string {
 }
 
 /** Scoreboard band at the top of a player's page; dark in both themes. */
-export function PlayerHeader({ player, leagues = [], ongoingEvents = [] }: PlayerHeaderProps) {
+export function PlayerHeader({ player, leagues = [], ongoingEvents = [], claimControl }: PlayerHeaderProps) {
   const defaultPools = leagues.filter((league) => league.defaultPool !== null);
   const live = ongoingEvents.find((event) => event.eventStatus === 'bracket');
 
@@ -59,6 +61,7 @@ export function PlayerHeader({ player, leagues = [], ongoingEvents = [] }: Playe
                 </span>
               )}
             </div>
+            {claimControl}
           </div>
           {live && (
             <Link
