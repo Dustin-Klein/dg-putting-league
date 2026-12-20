@@ -14,7 +14,9 @@ import {
 } from '@/components/ui/dialog';
 import { createClient } from '@/lib/supabase/client';
 import type { MyPlayerState } from '@/lib/types/player-claim';
+import { ReportDialog } from './report-dialog';
 
+const API = '/api/me/player';
 const LINK_CLASS = 'inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4';
 
 class ClaimRequestError extends Error {
@@ -26,9 +28,9 @@ class ClaimRequestError extends Error {
 async function claimFetch(
   method: 'GET' | 'POST' | 'DELETE',
   body?: object,
-  query = '',
+  url = API,
 ): Promise<MyPlayerState> {
-  const response = await fetch(`/api/me/player${query}`, {
+  const response = await fetch(url, {
     method,
     cache: 'no-store',
     // The proxy answers signed-out API requests with a redirect to the sign-in page.
@@ -86,6 +88,8 @@ export function ClaimControl({ playerId, playerNumber }: ClaimControlProps) {
   );
 }
 
+type Action = { kind: 'claim' | 'report' } | { kind: 'unlink'; claimId: string };
+
 interface AccountClaimProps {
   playerId: string;
   email?: string;
@@ -96,8 +100,10 @@ interface AccountClaimProps {
 function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountClaimProps) {
   const [state, setState] = useState<MyPlayerState | null>(null);
   const [confirming, setConfirming] = useState(false);
-  // Kept apart from `confirming` so the dialog's text holds while it closes.
-  const [unlinkId, setUnlinkId] = useState<string | null>(null);
+  // Set on opening and kept apart from `confirming`, so the dialog's text holds while it closes.
+  const [action, setAction] = useState<Action>({ kind: 'claim' });
+  const [otherReport, setOtherReport] = useState<string>();
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signedOut = useRef(onSignedOut);
@@ -110,7 +116,7 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
     do {
       token = accessTokenRef.current;
       try {
-        setState(await claimFetch('GET', undefined, `?playerId=${encodeURIComponent(playerId)}`));
+        setState(await claimFetch('GET', undefined, `${API}?playerId=${encodeURIComponent(playerId)}`));
         return;
       } catch (failure) {
         if (!mounted.current) return;
@@ -132,12 +138,13 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
     };
   }, [load]);
 
-  const change = async (method: 'POST' | 'DELETE', body: object) => {
+  const change = async (method: 'POST' | 'DELETE', body: object, url?: string) => {
     const token = accessTokenRef.current;
     setBusy(true);
     setError(null);
     try {
-      setState(await claimFetch(method, body));
+      setState(await claimFetch(method, body, url));
+      setNote('');
       setConfirming(false);
     } catch (failure) {
       if (!mounted.current) return;
@@ -156,12 +163,19 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
     }
   };
 
-  const confirm = (event: MouseEvent<HTMLButtonElement>, claimId: string | null) => {
+  const confirm = (event: MouseEvent<HTMLButtonElement>, next: Action) => {
     opener.current = event.currentTarget;
-    setUnlinkId(claimId);
+    setAction(next);
+    setOtherReport(state?.report && state.report.player.id !== playerId ? state.report.player.full_name : undefined);
     setError(null);
     setConfirming(true);
   };
+  const changeOpen = (open: boolean) => !busy && setConfirming(open);
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    (opener.current?.isConnected ? opener.current : region.current)?.focus();
+  };
+  const unlinking = action.kind === 'unlink';
   const errorNotice = error && (
     <p role="alert" className="text-sm text-destructive">
       {error}
@@ -180,24 +194,36 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
         <ClaimStatus state={state} playerId={playerId} onConfirm={confirm} />
         {!confirming && errorNotice}
       </div>
-      <Dialog open={confirming} onOpenChange={(open) => !busy && setConfirming(open)}>
-        <DialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            (opener.current?.isConnected ? opener.current : region.current)?.focus();
-          }}
-        >
+      <ReportDialog
+        open={confirming && action.kind === 'report'}
+        busy={busy}
+        error={errorNotice}
+        email={email}
+        replaces={otherReport}
+        note={note}
+        onNoteChange={setNote}
+        onOpenChange={changeOpen}
+        onCloseAutoFocus={returnFocus}
+        onSend={() => void change('POST', { playerId, note }, `${API}/report`)}
+      />
+      <Dialog open={confirming && action.kind !== 'report'} onOpenChange={changeOpen}>
+        <DialogContent onCloseAutoFocus={returnFocus}>
           <DialogHeader>
-            <DialogTitle>{unlinkId ? 'Unlink this profile?' : 'Is this you?'}</DialogTitle>
+            <DialogTitle>{unlinking ? 'Unlink this profile?' : 'Is this you?'}</DialogTitle>
             <DialogDescription>
-              {unlinkId
+              {unlinking
                 ? 'It will no longer be linked to your account, and someone else could claim it.'
                 : "This links the profile to your account right away. It doesn't give you access to any league."}
             </DialogDescription>
           </DialogHeader>
-          {!unlinkId && email && (
+          {!unlinking && email && (
             <p className="min-w-0 text-center text-sm wrap-anywhere sm:text-left">
               Signed in as <span className="font-semibold">{email}</span>
+            </p>
+          )}
+          {!unlinking && otherReport && (
+            <p className="min-w-0 text-center text-sm wrap-anywhere sm:text-left">
+              This removes your report for {otherReport}.
             </p>
           )}
           {errorNotice}
@@ -206,11 +232,15 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
               Cancel
             </Button>
             <Button
-              onClick={() => void (unlinkId ? change('DELETE', { claimId: unlinkId }) : change('POST', { playerId }))}
+              onClick={() =>
+                void (action.kind === 'unlink'
+                  ? change('DELETE', { claimId: action.claimId })
+                  : change('POST', { playerId }))
+              }
               disabled={busy}
             >
               {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {unlinkId ? 'Unlink' : 'Link profile'}
+              {unlinking ? 'Unlink' : 'Link profile'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -222,28 +252,60 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
 interface ClaimStatusProps {
   state: MyPlayerState | null;
   playerId: string;
-  onConfirm: (event: MouseEvent<HTMLButtonElement>, claimId: string | null) => void;
+  onConfirm: (event: MouseEvent<HTMLButtonElement>, action: Action) => void;
 }
 
+// Keys give each state its own button, so focus returning to the opener can't land on a different action.
 function ClaimStatus({ state, playerId, onConfirm }: ClaimStatusProps) {
   if (!state) return null;
-  const { claim, claimed } = state;
+  const { claim, claimed, report } = state;
 
   if (claim) {
     if (claim.player.id !== playerId) return null;
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <div key="linked" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <p className="font-semibold text-success">This is you</p>
-        <Button variant="outline" size="sm" onClick={(event) => onConfirm(event, claim.id)}>
+        <Button variant="outline" size="sm" onClick={(event) => onConfirm(event, { kind: 'unlink', claimId: claim.id })}>
           Unlink
         </Button>
       </div>
     );
   }
-  if (claimed) return <p className="text-sm text-muted-foreground">Already claimed</p>;
+  if (!claimed) {
+    return (
+      <Button
+        key="free"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        onClick={(event) => onConfirm(event, { kind: 'claim' })}
+      >
+        Is this you?
+      </Button>
+    );
+  }
+  if (report?.player.id !== playerId) {
+    return (
+      <Button
+        key="claimed"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        onClick={(event) => onConfirm(event, { kind: 'report' })}
+      >
+        Already claimed. Is this you?
+      </Button>
+    );
+  }
+  if (report.status === 'open') {
+    return <p className="text-sm">You reported that this is you. A site admin will review it.</p>;
+  }
   return (
-    <Button variant="outline" size="sm" className="w-fit" onClick={(event) => onConfirm(event, null)}>
-      Is this you?
-    </Button>
+    <div key="dismissed" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <p>A site admin reviewed your report and didn&apos;t move this profile.</p>
+      <Button variant="outline" size="sm" onClick={(event) => onConfirm(event, { kind: 'report' })}>
+        Report again
+      </Button>
+    </div>
   );
 }

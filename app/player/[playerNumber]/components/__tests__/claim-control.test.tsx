@@ -33,6 +33,12 @@ function linked(here = true, id = 'c1'): MyPlayerState {
 }
 const FREE: MyPlayerState = { claim: null, claimed: false, report: null };
 const TAKEN: MyPlayerState = { claim: null, claimed: true, report: null };
+function reported(status: 'open' | 'dismissed', here = true, claimed = true): MyPlayerState {
+  return { claim: null, claimed, report: { id: 'r1', status, player: linked(here).claim!.player } };
+}
+const OPEN_TEXT = 'You reported that this is you. A site admin will review it.';
+const DISMISSED_TEXT = "A site admin reviewed your report and didn't move this profile.";
+const CLAIMED_BUTTON = 'Already claimed. Is this you?';
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, type: 'basic', json: async () => body });
 const respond = (value: MyPlayerState) => fetchMock.mockResolvedValueOnce(reply(value));
@@ -136,12 +142,6 @@ describe('ClaimControl', () => {
     await waitFor(() => expect(region()).toHaveFocus());
   });
 
-  it('says when someone else has claimed the profile', async () => {
-    await show(TAKEN);
-    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
   it.each([false, true])('shows nothing when linked to another player (this one claimed: %s)', async (claimed) => {
     const { container } = await show({ ...linked(false), claimed });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -155,7 +155,7 @@ describe('ClaimControl', () => {
     fetchMock.mockResolvedValueOnce(reply({ error: 'This profile is already claimed.' }, 409));
     respond(TAKEN);
     await user.click(screen.getByRole('button', { name: 'Link profile' }));
-    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: CLAIMED_BUTTON })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('This profile is already claimed.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(region()).toHaveFocus());
@@ -195,6 +195,8 @@ describe('ClaimControl', () => {
   describe.each([
     ['Is this you?', FREE],
     ['Unlink', linked()],
+    [CLAIMED_BUTTON, TAKEN],
+    ['Report again', reported('dismissed')],
   ])('closing the dialog opened by "%s"', (name, initial) => {
     it.each([
       ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
@@ -212,6 +214,7 @@ describe('ClaimControl', () => {
   it.each([
     ['claim', FREE, 'Is this you?'],
     ['unlink', linked(), 'Unlink'],
+    ['report', reported('dismissed'), 'Report again'],
   ])('closes an open %s dialog without sending it when the account changes', async (_name, initial, opener) => {
     const user = userEvent.setup();
     await show(initial);
@@ -219,9 +222,136 @@ describe('ClaimControl', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     respond(TAKEN);
     await signIn('u2');
-    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: CLAIMED_BUTTON })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
+  });
+
+  describe('reporting a claimed profile', () => {
+    const sendButton = () => screen.getByRole('button', { name: 'Send report' });
+    const noteBox = () => screen.getByRole('textbox', { name: "How can we tell it's you?" });
+    async function openReport(initial: MyPlayerState, opener = CLAIMED_BUTTON) {
+      const user = userEvent.setup();
+      await show(initial);
+      await user.click(await screen.findByRole('button', { name: opener }));
+      return user;
+    }
+
+    it.each([
+      ['a claimed profile', TAKEN, CLAIMED_BUTTON],
+      ['a dismissed report', reported('dismissed'), 'Report again'],
+    ])('sends a note from %s and shows the open report', async (_name, initial, opener) => {
+      const user = await openReport(initial, opener);
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        'A site admin will see this note and your account email (u1@example.com).',
+      );
+      expect(screen.getByRole('dialog')).not.toHaveTextContent(/replaces/);
+      expect(noteBox()).toHaveFocus();
+      expect(noteBox()).toHaveAttribute('maxlength', '500');
+      await user.type(noteBox(), '  {Enter}');
+      expect(sendButton()).toBeDisabled();
+      await user.type(noteBox(), 'My tag is 184');
+
+      respond(reported('open'));
+      await user.click(sendButton());
+      expect(await screen.findByText(OPEN_TEXT)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/me/player/report');
+      expect(sent(1)).toEqual({ method: 'POST', body: { playerId: 'p1', note: '  \nMy tag is 184' } });
+      await waitFor(() => expect(region()).toHaveFocus());
+    });
+
+    it('explains a dismissed report', async () => {
+      await show(reported('dismissed'));
+      expect(await screen.findByText(DISMISSED_TEXT)).toBeInTheDocument();
+    });
+
+    it.each(['open', 'dismissed'] as const)('says it replaces the %s report on another player', async (status) => {
+      await openReport(reported(status, false));
+      expect(screen.getByRole('dialog')).toHaveTextContent('This replaces your report for Alex Putter.');
+    });
+
+    it('offers a direct claim once the profile is free, whatever was reported here', async () => {
+      const user = userEvent.setup();
+      await show(reported('open', true, false));
+      await user.click(await askButton());
+      expect(screen.getByRole('button', { name: 'Link profile' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).not.toHaveTextContent(/your report/);
+    });
+
+    it('says that claiming removes a report on another player', async () => {
+      const user = userEvent.setup();
+      await show(reported('open', false, false));
+      await user.click(await askButton());
+      expect(screen.getByRole('dialog')).toHaveTextContent('This removes your report for Alex Putter.');
+    });
+
+    it.each([
+      ['the server is unreachable', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')), 'Could not reach the server. Try again.'],
+      ['the server refuses', () => fetchMock.mockResolvedValueOnce(reply({ error: 'Too many requests' }, 429)), 'Too many requests'],
+    ])('keeps the note when %s', async (_name, fail, message) => {
+      const user = await openReport(TAKEN);
+      await user.type(noteBox(), 'My tag is 184');
+      fail();
+      await user.click(sendButton());
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(noteBox()).toHaveValue('My tag is 184');
+      expect(sendButton()).toBeEnabled();
+    });
+
+    it('cannot be closed, edited or sent twice while sending', async () => {
+      const user = await openReport(TAKEN);
+      await user.type(noteBox(), 'Me');
+      const answer = hold();
+      await user.click(sendButton());
+      await user.keyboard('{Escape}');
+      expect(sendButton()).toBeDisabled();
+      expect(noteBox()).toHaveAttribute('readonly');
+      await answer(reply(reported('open')));
+      expect(await screen.findByText(OPEN_TEXT)).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['free', FREE, 'This profile is no longer claimed.', 'Is this you?'],
+      ['linked to this account', linked(), 'Your account is already linked to this player.', 'Unlink'],
+    ])('reloads when the profile turns out to be %s', async (_name, next, message, button) => {
+      const user = await openReport(reported('dismissed'), 'Report again');
+      await user.type(noteBox(), 'Me');
+      fetchMock.mockResolvedValueOnce(reply({ error: message }, 409));
+      respond(next);
+      await user.click(sendButton());
+      expect(await screen.findByRole('button', { name: button })).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(message);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(region()).toHaveFocus());
+    });
+
+    it('signs out on a current 401, but keeps the dialog and note when the token was replaced', async () => {
+      const user = await openReport(TAKEN);
+      await user.type(noteBox(), 'My tag is 184');
+      const answer = hold();
+      await user.click(sendButton());
+      await signIn('u1', { token: 'newer', event: 'TOKEN_REFRESHED' });
+      await answer(SIGNED_OUT);
+      expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong. Try again.');
+      expect(noteBox()).toHaveValue('My tag is 184');
+
+      fetchMock.mockResolvedValueOnce(SIGNED_OUT);
+      await user.click(sendButton());
+      expect(await signInLink()).toBeInTheDocument();
+    });
+
+    it("does not carry one account's note to the next", async () => {
+      const user = await openReport(TAKEN);
+      await user.type(noteBox(), 'My tag is 184');
+      respond(TAKEN);
+      await signIn('u2');
+      await user.click(await screen.findByRole('button', { name: CLAIMED_BUTTON }));
+      expect(noteBox()).toHaveValue('');
+      expect(screen.getByRole('dialog')).not.toHaveTextContent('u1@example.com');
+    });
   });
 
   it('ignores a late signed-out answer for the previous profile', async () => {
@@ -261,7 +391,7 @@ describe('ClaimControl', () => {
 
   it('drops the previous player while the next one loads', async () => {
     const { container, rerender } = await show(TAKEN);
-    expect(await screen.findByText('Already claimed')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: CLAIMED_BUTTON })).toBeInTheDocument();
     let answer!: (value: unknown) => void;
     fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     rerender(<ClaimControl playerId="p2" playerNumber="185" />);
