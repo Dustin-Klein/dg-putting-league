@@ -90,6 +90,26 @@ Operators can also look up a public player by UUID and correct the current full 
 - Coordinator league deletion and league administrator changes using site access also take the site lock first and recheck the grant. A recorded owner retains coordinator authority after site revocation. Other coordinator actions check authorization on entry and follow their existing transaction and locking rules. Operations through coordinator routes retain their existing logging outside the site audit.
 - Local TOTP enrollment and verification are enabled in `supabase/config.toml`. Before rollout confirm both are enabled separately in the intended hosted project's Auth MFA settings. The migration changes no hosted Auth settings and provisions nobody. Keep preview and production identities separate.
 
+#### Player claims
+
+A signed-in, non-anonymous user can request a link from a player profile and cancel a pending
+request. A player identity spans leagues, so only TOTP-verified site admins can approve or
+reject requests and remove links. Before approving, confirm with the player in person or
+through a trusted contact that they made this request from this account. Neither the account
+email nor `email_confirmed_at` proves identity. Supabase can set that timestamp automatically
+when email confirmation is disabled.
+
+Site decisions take the site advisory lock, recheck membership, then update or delete the
+claim row by ID and expected status. Approval also requires an account in
+`app_private.active_user_emails`. The same transaction audits the reason, player ID and
+number, and account ID. Requests and cancellations act on the caller's own claim without
+the site lock.
+
+Sign-in and sign-up with an immediate session honor a safe internal `next` path first.
+Otherwise `/auth/landing` sends linked accounts with no league owner or admin role to
+`/player/N` and everyone else to `/admin/leagues`. **My player** (`/me`) opens the linked
+profile even for organizers.
+
 #### Bootstrap the first operator
 
 1. Have an independent project custodian verify the intended operator in person or on an established trusted channel. Confirm control of the signed-in account in a live session. Obtain its **Auth user UUID** from the selected project's Supabase Authentication user record and match it to the operator's signed-in user ID. Use only the UUID. Never collect session cookies, tokens or authenticator secrets. A player UUID, display name or claimed contact address is insufficient proof.
@@ -242,6 +262,18 @@ future apps      approach.*, driving.*, …         FK to public.players(id)
 - `putting_league` is not in `supabase/config.toml [api] schemas`: nothing reads it through PostgREST. `anon`/`authenticated` have `USAGE` on it only so Realtime can apply their SELECT grants and RLS; Realtime subscriptions use `schema: 'putting_league'`.
 - Drizzle tables (`lib/db/schema.ts`) are schema-qualified automatically. Raw SQL must qualify league names itself, e.g. `'idle'::putting_league.lane_status` (the server role's default `search_path` doesn't include it).
 - Introduced by `202610210000000_putting_league_schema.sql` (rollback in `supabase/rollbacks/`).
+
+#### Player claim storage
+
+`putting_league.player_claims` has RLS enabled and no browser grants. Users see only their
+own claim outside site administration. Public profiles reveal no link status, and requesting
+an already linked player still creates a pending claim.
+
+Each Auth account has at most one row. A new request replaces a rejected row with a fresh ID.
+A partial unique index allows only one approved row per player. Hard-deleting an account
+cascades to its claim, leaving the player and results intact. Soft deletion retains the row,
+so an approved link still blocks another approval until a site admin removes it.
+Any claim, including a rejected one, prevents deletion of the player (`ON DELETE RESTRICT`).
 
 ### Migrations
 
