@@ -85,6 +85,7 @@ async function handleSession(request: NextRequest) {
     // no user, potentially respond by redirecting the user to the login page
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
+    if (request.nextUrl.pathname === "/me") url.searchParams.set("next", "/me");
     return NextResponse.redirect(url);
   }
 

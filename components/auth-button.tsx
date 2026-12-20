@@ -49,14 +49,17 @@ export function AuthButton() {
       {user ? (
         <>
           {showSiteAdmin && (
-            <Button asChild variant="ghost" className="h-10 px-3.5">
+            <Button asChild variant="ghost" className="h-10 px-3">
               <Link href={SITE_ADMIN_HREF}>Site admin</Link>
             </Button>
           )}
-          <Button asChild variant="outline" className="h-10 px-3.5">
+          <Button asChild variant="ghost" className="h-10 px-3">
+            <Link href="/me" prefetch={false}>My player</Link>
+          </Button>
+          <Button asChild variant="outline" className="h-10 px-3">
             <Link href="/admin/leagues">My Leagues</Link>
           </Button>
-          <span className="max-w-48 truncate text-sm text-muted-foreground">{user.email}</span>
+          <span className="hidden max-w-40 truncate text-sm text-muted-foreground xl:block">{user.email}</span>
           <LogoutButton />
         </>
       ) : (

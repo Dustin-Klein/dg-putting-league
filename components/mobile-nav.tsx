@@ -76,6 +76,9 @@ export function MobileNav() {
         {user ? (
           <>
             <DropdownMenuItem asChild>
+              <Link href="/me" prefetch={false}>My player</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
               <Link href="/admin/leagues">My Leagues</Link>
             </DropdownMenuItem>
             {showSiteAdmin && (
