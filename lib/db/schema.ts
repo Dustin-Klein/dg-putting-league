@@ -537,6 +537,31 @@ export const match_frames = putting_league.table("match_frames", {
 	unique("match_frames_bracket_match_id_frame_number_key").on(table.bracket_match_id, table.frame_number),
 ]);
 
+export const player_claims = putting_league.table("player_claims", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	user_id: uuid().notNull(),
+	player_id: uuid().notNull(),
+	status: text().default('pending').notNull(),
+	requested_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+	decided_at: timestamp({ withTimezone: true, mode: 'string' }),
+}, (table) => [
+	check("player_claims_check", sql`(status = 'pending'::text) = (decided_at IS NULL)`),
+	check("player_claims_status_check", sql`status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])`),
+	foreignKey({
+			columns: [table.player_id],
+			foreignColumns: [players.id],
+			name: "player_claims_player_id_fkey"
+		}).onDelete("restrict"),
+	foreignKey({
+			columns: [table.user_id],
+			foreignColumns: [users.id],
+			name: "player_claims_user_id_fkey"
+		}).onDelete("cascade"),
+	index("player_claims_player_idx").using("btree", table.player_id.asc().nullsLast().op("uuid_ops")),
+	unique("player_claims_user_id_key").on(table.user_id),
+	uniqueIndex("player_claims_approved_player_idx").using("btree", table.player_id.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'approved'::text)`),
+]);
+
 export const player_profiles = putting_league.table("player_profiles", {
 	player_id: uuid().primaryKey().notNull(),
 	default_pool: pool_type(),
@@ -740,7 +765,7 @@ export const site_admin_audit = putting_league.table("site_admin_audit", {
 	subject_id: uuid(),
 	target_label: text(),
 }, (table) => [
-	check("site_admin_audit_valid", sql`((subject_id IS NULL) AND (target_label IS NULL) AND (((action = 'bootstrap'::text) AND (actor_id IS NULL) AND (reason = ANY (ARRAY['onboarding'::text, 'security'::text])) AND (changed_fields = '{}'::text[])) OR ((action = ANY (ARRAY['grant'::text, 'revoke'::text])) AND (actor_id IS NOT NULL) AND (actor_id <> target_id) AND (reason = ANY (ARRAY['onboarding'::text, 'offboarding'::text, 'security'::text, 'coverage'::text])) AND (changed_fields = '{}'::text[])) OR ((action = 'correct_player'::text) AND (actor_id IS NOT NULL) AND (reason = ANY (ARRAY['typo'::text, 'player_request'::text, 'duplicate_name'::text])) AND (((changed_fields = '{full_name}'::text[]) OR (changed_fields = '{nickname}'::text[])) OR (changed_fields = '{full_name,nickname}'::text[]))))) OR ((actor_id IS NOT NULL) AND (reason = ANY (ARRAY['organizer_request'::text, 'correction'::text, 'cleanup'::text, 'security'::text, 'coverage'::text])) AND (((subject_id IS NULL) AND (((action = 'update_league'::text) AND ((((changed_fields = '{name}'::text[]) OR (changed_fields = '{city}'::text[])) OR (changed_fields = '{name,city}'::text[])) OR (changed_fields = '{city,name}'::text[]))) OR ((action = ANY (ARRAY['verify_league_history'::text, 'unverify_league_history'::text])) AND (changed_fields = '{history_verified}'::text[])) OR ((action = 'update_event'::text) AND ((((changed_fields = '{event_date}'::text[]) OR (changed_fields = '{location}'::text[])) OR (changed_fields = '{event_date,location}'::text[])) OR (changed_fields = '{location,event_date}'::text[]))) OR ((action = ANY (ARRAY['delete_league'::text, 'delete_event'::text])) AND (changed_fields = '{}'::text[])) OR ((action = 'restore_event'::text) AND ((changed_fields = '{}'::text[]) OR (changed_fields = '{access_code}'::text[]))) OR ((action = 'restore_league'::text) AND ((((changed_fields = '{}'::text[]) OR (changed_fields = '{access_code}'::text[])) OR (changed_fields = '{name}'::text[])) OR (changed_fields = '{name,access_code}'::text[]))))) OR ((subject_id IS NOT NULL) AND (subject_id <> actor_id) AND (((action = 'transfer_league_owner'::text) AND (changed_fields = '{owner}'::text[])) OR ((action = ANY (ARRAY['add_league_admin'::text, 'remove_league_admin'::text])) AND (changed_fields = '{admins}'::text[]))))))`),
+	check("site_admin_audit_valid", sql`((subject_id IS NULL) AND (target_label IS NULL) AND (((action = 'bootstrap'::text) AND (actor_id IS NULL) AND (reason = ANY (ARRAY['onboarding'::text, 'security'::text])) AND (changed_fields = '{}'::text[])) OR ((action = ANY (ARRAY['grant'::text, 'revoke'::text])) AND (actor_id IS NOT NULL) AND (actor_id <> target_id) AND (reason = ANY (ARRAY['onboarding'::text, 'offboarding'::text, 'security'::text, 'coverage'::text])) AND (changed_fields = '{}'::text[])) OR ((action = 'correct_player'::text) AND (actor_id IS NOT NULL) AND (reason = ANY (ARRAY['typo'::text, 'player_request'::text, 'duplicate_name'::text])) AND (((changed_fields = '{full_name}'::text[]) OR (changed_fields = '{nickname}'::text[])) OR (changed_fields = '{full_name,nickname}'::text[]))))) OR ((actor_id IS NOT NULL) AND (reason = ANY (ARRAY['organizer_request'::text, 'correction'::text, 'cleanup'::text, 'security'::text, 'coverage'::text])) AND (((subject_id IS NULL) AND (((action = 'update_league'::text) AND ((((changed_fields = '{name}'::text[]) OR (changed_fields = '{city}'::text[])) OR (changed_fields = '{name,city}'::text[])) OR (changed_fields = '{city,name}'::text[]))) OR ((action = ANY (ARRAY['verify_league_history'::text, 'unverify_league_history'::text])) AND (changed_fields = '{history_verified}'::text[])) OR ((action = 'update_event'::text) AND ((((changed_fields = '{event_date}'::text[]) OR (changed_fields = '{location}'::text[])) OR (changed_fields = '{event_date,location}'::text[])) OR (changed_fields = '{location,event_date}'::text[]))) OR ((action = ANY (ARRAY['delete_league'::text, 'delete_event'::text])) AND (changed_fields = '{}'::text[])) OR ((action = 'restore_event'::text) AND ((changed_fields = '{}'::text[]) OR (changed_fields = '{access_code}'::text[]))) OR ((action = 'restore_league'::text) AND ((((changed_fields = '{}'::text[]) OR (changed_fields = '{access_code}'::text[])) OR (changed_fields = '{name}'::text[])) OR (changed_fields = '{name,access_code}'::text[]))))) OR ((subject_id IS NOT NULL) AND (subject_id <> actor_id) AND (((action = 'transfer_league_owner'::text) AND (changed_fields = '{owner}'::text[])) OR ((action = ANY (ARRAY['add_league_admin'::text, 'remove_league_admin'::text])) AND (changed_fields = '{admins}'::text[])))))) OR ((actor_id IS NOT NULL) AND (subject_id IS NOT NULL) AND (target_label IS NOT NULL) AND (changed_fields = '{}'::text[]) AND (((action = 'approve_player_claim'::text) AND (reason = ANY (ARRAY['confirmed_in_person'::text, 'confirmed_by_contact'::text]))) OR ((action = 'reject_player_claim'::text) AND (reason = ANY (ARRAY['not_confirmed'::text, 'wrong_player'::text, 'already_linked'::text]))) OR ((action = 'remove_player_link'::text) AND (reason = ANY (ARRAY['wrong_player'::text, 'player_request'::text, 'account_unavailable'::text, 'security'::text])))))`),
 ]);
 
 export const site_admins = putting_league.table("site_admins", {
