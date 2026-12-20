@@ -2,8 +2,10 @@
  * Client lockdown integration tests (plan 01).
  *
  * Talks to a local Supabase stack with the publishable key only, i.e. exactly what
- * anyone can do from a browser. Defaults match `supabase start`; override with
- * SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY.
+ * anyone can do from a browser. The signed-in user is created already confirmed over the
+ * local Postgres superuser connection, because CI runs without a mail server. Defaults
+ * match `supabase start`; override with SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY /
+ * TEST_ADMIN_DATABASE_URL, all for the same stack.
  *
  * The putting league's tables live in the `putting_league` schema, which PostgREST
  * doesn't expose: the API can't reach them at all. Only the shared `players` table
@@ -11,6 +13,7 @@
  * covered by supabase/tests/security_lockdown.test.sql.)
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { testUsers } from './db/users';
 
 const url = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
 const publishableKey =
@@ -36,17 +39,24 @@ function expectUnreachable(error: { code?: string; message: string } | null) {
   expect(['PGRST205', 'PGRST106']).toContain(error?.code);
 }
 
+const users = testUsers();
+afterAll(() => users.cleanup());
+
 const LEAGUE_TABLES = ['leagues', 'events', 'event_players', 'bracket_match', 'frame_results', 'rate_limits'];
 
 describe.each([
   ['anon', async () => newClient()],
   [
-    'authenticated (fresh sign-up)',
+    'authenticated (new account)',
     async () => {
       const client = newClient();
-      const email = `lockdown-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-      const { error } = await client.auth.signUp({ email, password: 'lockdown-test-password-1' });
+      const password = 'lockdown-test-password-1';
+      const { id, email } = await users.createWithPassword(password);
+      const { error } = await client.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      // Without a session every request below would silently run as anon.
+      const { data } = await client.auth.getSession();
+      expect(data.session?.user.id).toBe(id);
       return client;
     },
   ],

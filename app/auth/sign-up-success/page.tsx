@@ -6,13 +6,17 @@ export default function Page() {
   return (
     <AuthPage>
       <AuthCard
-        title="Thank you for signing up!"
-        description="Check your email to confirm"
+        title="Check your email"
+        description="Confirm your address to finish signing up."
         icon={<Mail />}
       >
         <p className="text-[15px] leading-normal text-muted-foreground">
-          You&apos;ve successfully signed up. Please check your email to
-          confirm your account before signing in.
+          If this address can be used for a new account, we sent it a
+          confirmation link. Open the link to sign in.
+        </p>
+        <p className="text-[15px] leading-normal text-muted-foreground">
+          No email? Check your spam folder, or sign in to get another link. You
+          may also already have an account: sign in or reset your password.
         </p>
         <Link href="/auth/login" className="text-sm text-info underline-offset-4 hover:underline">
           Back to sign in

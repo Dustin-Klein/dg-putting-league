@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AuthCard } from "@/components/auth-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isAuthError } from "@supabase/supabase-js";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -18,6 +19,9 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
+  const [isResending, setIsResending] = useState(false);
+  const [resent, setResent] = useState(false);
   const router = useRouter();
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -25,6 +29,8 @@ export function LoginForm({
     const supabase = createClient();
     setIsLoading(true);
     setError(null);
+    setUnconfirmedEmail(null);
+    setResent(false);
 
     try {
       const { error } = await supabase.auth.signInWithPassword({
@@ -34,9 +40,36 @@ export function LoginForm({
       if (error) throw error;
       router.push("/admin/leagues");
     } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "An error occurred");
+      if (isAuthError(error) && error.code === "email_not_confirmed") {
+        setUnconfirmedEmail(email);
+        setError("Confirm your email before signing in. Use the link we sent you, or get a new one.");
+      } else {
+        setError(error instanceof Error ? error.message : "An error occurred");
+      }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!unconfirmedEmail) return;
+    const supabase = createClient();
+    setIsResending(true);
+    setError(null);
+    setResent(false);
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: unconfirmedEmail,
+        options: { emailRedirectTo: `${window.location.origin}/auth/confirm` },
+      });
+      if (error) throw error;
+      setResent(true);
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : "An error occurred");
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -75,7 +108,27 @@ export function LoginForm({
                 />
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
-              <Button type="submit" className="h-[50px] w-full rounded-xl text-base" disabled={isLoading}>
+              {resent && (
+                <p role="status" className="text-sm break-words text-muted-foreground">
+                  We sent a new confirmation link to {unconfirmedEmail}.
+                </p>
+              )}
+              {unconfirmedEmail && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleResend}
+                  disabled={isResending || isLoading}
+                >
+                  {isResending ? "Sending..." : "Resend confirmation email"}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                className="h-[50px] w-full rounded-xl text-base"
+                disabled={isLoading || isResending}
+              >
                 {isLoading ? "Signing in..." : "Sign in"}
               </Button>
             </div>
