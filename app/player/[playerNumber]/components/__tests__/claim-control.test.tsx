@@ -306,7 +306,7 @@ describe('ClaimControl', () => {
       const answer = hold();
       await user.click(sendButton());
       await user.keyboard('{Escape}');
-      expect(sendButton()).toBeDisabled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(noteBox()).toHaveAttribute('readonly');
       await answer(reply(reported('open')));
       expect(await screen.findByText(OPEN_TEXT)).toBeInTheDocument();
@@ -352,6 +352,36 @@ describe('ClaimControl', () => {
       expect(noteBox()).toHaveValue('');
       expect(screen.getByRole('dialog')).not.toHaveTextContent('u1@example.com');
     });
+  });
+
+  it.each([
+    ['claim', FREE, 'Is this you?', 'Link profile', linked()],
+    ['unlink', linked(), 'Unlink', 'Unlink', FREE],
+    ['report', TAKEN, CLAIMED_BUTTON, 'Send report', reported('open')],
+  ])('sends the %s once and keeps focus on its button until it succeeds', async (kind, initial, opener, name, next) => {
+    const user = userEvent.setup();
+    await show(initial);
+    await user.click(await screen.findByRole('button', { name: opener }));
+    if (kind === 'report') await user.type(screen.getByRole('textbox'), 'Me');
+    const submit = () => screen.getByRole('button', { name });
+
+    const fail = hold();
+    await user.dblClick(submit());
+    await user.keyboard('{Enter}');
+    expect(submit()).toHaveAttribute('aria-disabled', 'true');
+    expect(submit()).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await fail(reply({ error: 'Too many requests' }, 429));
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+    expect(submit()).toHaveFocus();
+    expect(submit()).toHaveAttribute('aria-disabled', 'false');
+
+    respond(next);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(region()).toHaveFocus());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('ignores a late signed-out answer for the previous profile', async () => {

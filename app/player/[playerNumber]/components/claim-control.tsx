@@ -108,6 +108,7 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
   const [error, setError] = useState<string | null>(null);
   const signedOut = useRef(onSignedOut);
   const mounted = useRef(false);
+  const sending = useRef(false);
   const region = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
@@ -139,6 +140,8 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
   }, [load]);
 
   const change = async (method: 'POST' | 'DELETE', body: object, url?: string) => {
+    if (sending.current) return;
+    sending.current = true;
     const token = accessTokenRef.current;
     setBusy(true);
     setError(null);
@@ -159,6 +162,7 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
       }
       setError(failure instanceof ClaimRequestError ? failure.message : 'Could not reach the server. Try again.');
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -237,7 +241,9 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
                   ? change('DELETE', { claimId: action.claimId })
                   : change('POST', { playerId }))
               }
-              disabled={busy}
+              // Not `disabled`, which would drop focus out of the dialog; `change` ignores repeats.
+              aria-disabled={busy}
+              className="aria-disabled:opacity-50"
             >
               {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
               {unlinking ? 'Unlink' : 'Link profile'}
