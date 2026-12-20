@@ -13,8 +13,9 @@ import { useState } from "react";
 
 export function LoginForm({
   className,
+  next,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & { next?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function LoginForm({
         password,
       });
       if (error) throw error;
-      router.push("/admin/leagues");
+      router.push(next ?? "/admin/leagues");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
     } finally {
@@ -43,7 +44,7 @@ export function LoginForm({
 
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <AuthCard title="Sign in" description="For league organizers. Players don't need an account, just an access code.">
+      <AuthCard title="Sign in" description="Run a league or link your player profile. You don't need an account to play or score, just an access code.">
           <GoogleSignIn disabled={isLoading} />
           <form onSubmit={handleLogin}>
             <div className="flex flex-col gap-[18px]">
@@ -82,9 +83,9 @@ export function LoginForm({
               </Button>
             </div>
             <div className="mt-[18px] text-center text-sm text-muted-foreground">
-              New organizer?{" "}
+              New here?{" "}
               <Link
-                href="/auth/sign-up"
+                href={next ? `/auth/sign-up?next=${encodeURIComponent(next)}` : "/auth/sign-up"}
                 className="font-semibold text-info underline-offset-4 hover:underline"
               >
                 Create an account
