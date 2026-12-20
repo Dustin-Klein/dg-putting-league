@@ -1,5 +1,5 @@
 import type { RestoreConflict } from '@/lib/types/deletion-copy';
-import type { PlayerLinkRemoval } from '@/lib/types/player-claim';
+import type { PlayerLinkRemoval, SiteClaimAccount, SitePlayerClaim, SiteReportDecision } from '@/lib/types/player-claim';
 import type {
   SiteAdminAuditEntry,
   SiteAdminChange,
@@ -125,14 +125,32 @@ export const LINK_REMOVAL_REASONS: { value: PlayerLinkRemoval['reason']; label: 
   { value: 'security', label: 'Security' },
 ];
 
+export const REPORT_MOVE_REASONS: { value: Extract<SiteReportDecision, { decision: 'move' }>['reason']; label: string }[] = [
+  { value: 'confirmed_in_person', label: 'Confirmed in person' },
+  { value: 'confirmed_by_contact', label: 'Confirmed through a trusted contact' },
+  { value: 'evidence', label: 'Other evidence' },
+];
+
+export const REPORT_DISMISS_REASONS: { value: Extract<SiteReportDecision, { decision: 'dismiss' }>['reason']; label: string }[] = [
+  { value: 'not_confirmed', label: 'Not confirmed' },
+  { value: 'holder_confirmed', label: 'Linked account confirmed' },
+  { value: 'misuse', label: 'Misuse' },
+];
+
 export const REASON_LABELS: Record<SiteAdminAuditEntry['reason'], string> = Object.fromEntries(
   [
     ...ACCESS_REASONS,
     ...CORRECTION_REASONS,
     ...OVERSIGHT_REASONS,
     ...LINK_REMOVAL_REASONS,
+    ...REPORT_MOVE_REASONS,
+    ...REPORT_DISMISS_REASONS,
+    { value: 'moved', label: 'Moved to the reporter' },
   ].map((r) => [r.value, r.label])
 ) as Record<SiteAdminAuditEntry['reason'], string>;
+
+export const accountLabel = ({ email }: Pick<SiteClaimAccount, 'email'>) => email ?? 'Account without email';
+export const playerLabel = ({ player }: Pick<SitePlayerClaim, 'player'>) => `#${player.player_number} ${player.full_name}`;
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

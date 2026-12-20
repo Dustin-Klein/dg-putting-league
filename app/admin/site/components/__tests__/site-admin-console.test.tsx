@@ -128,13 +128,18 @@ it('shows recent activity and shortcuts on the overview', async () => {
   expect(within(shortcuts).getByRole('link', { name: /^Deleted/ })).toHaveAttribute('href', '/admin/site/deleted');
 });
 
-it('links to the linked players from the overview', async () => {
+it.each([
+  [0, 'Player claims'],
+  [1, 'Player claims1 open report'],
+  [2, 'Player claims2 open reports'],
+])('shows %i open reports on the overview shortcut', async (openPlayerReports, title) => {
+  routes['GET /api/site-admin'] = () => ({ body: { ...dashboard, openPlayerReports } });
   render(<SiteAdminConsole view="overview" />);
   fireEvent.click(screen.getByRole('button', { name: 'Mock verify' }));
   const shortcuts = await screen.findByRole('list', { name: 'Site admin areas' });
   const link = within(shortcuts).getByRole('link', { name: /^Player claims/ });
   expect(link).toHaveAttribute('href', '/admin/site/claims');
-  expect(link).toHaveTextContent('Player claimsSee which accounts are linked to a player, and remove wrong links.');
+  expect(link).toHaveTextContent(`${title}Review reports`);
 });
 
 it('shows the site admin navigation only after verification, replacing the all-leagues link', async () => {

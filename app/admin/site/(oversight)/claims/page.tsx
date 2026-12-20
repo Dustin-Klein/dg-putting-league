@@ -17,7 +17,7 @@ export default async function SiteClaimsPage() {
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-4 pt-10 pb-14 md:px-6">
       <SiteAdminBoard
         title="Player claims"
-        description="Accounts linked to a player. Claiming a player links it right away, so remove any link that is wrong."
+        description="Claiming a player links it right away. Review reports about a claimed player, and remove any link that is wrong."
         section="claims"
       />
       <SiteClaims />

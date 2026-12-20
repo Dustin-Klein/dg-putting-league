@@ -115,6 +115,28 @@ it('labels a removed player link with the player and the account', () => {
   }
 });
 
+it('labels both rows of a moved link and a dismissed report', () => {
+  const row = { targetId: OTHER, targetLabel: '#184', subjectId: NEW_OWNER, subjectEmail: 'sam@example.com' };
+  render(
+    <RecentActivity
+      userId={ME}
+      audit={[
+        entry({ ...row, action: 'assign_player_link', reason: 'evidence' }),
+        entry({ ...row, action: 'remove_player_link', reason: 'moved' }),
+        entry({ ...row, action: 'dismiss_player_report', reason: 'holder_confirmed' }),
+      ]}
+    />
+  );
+  const items = screen.getAllByRole('listitem');
+  [
+    ['Player link assigned', 'Other evidence', 'Account'],
+    ['Player link removed', 'Moved to the reporter', 'Account'],
+    ['Player report dismissed', 'Linked account confirmed', 'Reporter'],
+  ].forEach((texts, i) => {
+    for (const text of [...texts, '#184', 'sam@example.com']) expect(within(items[i]).getByText(text)).toBeInTheDocument();
+  });
+});
+
 /** The ID sits in a closed disclosure next to the label: reachable, but not shown in place of it. */
 function hiddenId(item: HTMLElement, id: string) {
   const details = within(item).getByText(id).closest('details');

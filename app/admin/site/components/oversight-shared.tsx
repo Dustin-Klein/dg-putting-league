@@ -232,7 +232,7 @@ export function ActionDialog<R extends string = SiteAdminReason>({
 
   // Exact match, no trimming: the server compares the typed value as sent.
   const confirmed = !confirmation || (typed !== '' && typed === confirmation.expected);
-  const canSubmit = valid && reason !== '' && confirmed && !submitting;
+  const canSubmit = valid && reason !== '' && confirmed;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -314,7 +314,14 @@ export function ActionDialog<R extends string = SiteAdminReason>({
             <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
               Cancel
             </Button>
-            <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={!canSubmit}>
+            <Button
+              type="submit"
+              variant={destructive ? 'destructive' : 'default'}
+              disabled={!canSubmit}
+              // Not `disabled`, which would drop focus out of the dialog; submit ignores repeats.
+              aria-disabled={submitting}
+              className="aria-disabled:opacity-50"
+            >
               {submitting && <Loader2 className="animate-spin" aria-hidden="true" />}
               {submitLabel}
             </Button>

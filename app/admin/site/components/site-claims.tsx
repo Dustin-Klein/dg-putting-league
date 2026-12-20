@@ -2,38 +2,45 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, RefreshCw } from 'lucide-react';
-import type { SitePlayerClaim } from '@/lib/types/player-claim';
+import { Loader2 } from 'lucide-react';
+import type { SitePlayerClaim, SitePlayerReport } from '@/lib/types/player-claim';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { StatusBadge } from '@/components/status-badge';
 import {
   LINK_REMOVAL_REASONS,
   SiteAdminApiError,
+  accountLabel,
   errorMessage,
   formatTimestamp,
+  playerLabel,
   siteAdminFetch,
 } from './site-admin-api';
 import { ActionDialog, plural, useAccessRecheck } from './oversight-shared';
+import { ReportDecisionDialog, SiteReports, type ReportDecision } from './site-reports';
 import { TargetValue } from './target-value';
+
+type Lists = { claims: SitePlayerClaim[]; reports: SitePlayerReport[] };
 
 type State =
   | { kind: 'loading' }
-  | { kind: 'ready'; claims: SitePlayerClaim[]; refreshError?: string }
+  | ({ kind: 'ready'; refreshError?: string } & Lists)
   | { kind: 'error'; message: string }
   | { kind: 'leaving' };
 
-const accountLabel = (claim: SitePlayerClaim) => claim.email ?? 'Account without email';
-const playerLabel = ({ player }: SitePlayerClaim) => `#${player.player_number} ${player.full_name}`;
+type Target =
+  | { action: 'remove'; claim: SitePlayerClaim }
+  | { action: ReportDecision; report: SitePlayerReport };
 
 export function SiteClaims() {
   const recheck = useAccessRecheck();
   const { toast } = useToast();
   const [state, setState] = useState<State>({ kind: 'loading' });
-  // Holds the claim itself, so the dialog survives a reload that no longer lists it.
-  const [target, setTarget] = useState<SitePlayerClaim | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const lastActedOn = useRef<string | null>(null);
+  // Holds the claim or report itself, so the dialog survives a reload that no longer lists it.
+  const [target, setTarget] = useState<Target | null>(null);
+  const reportsHeading = useRef<HTMLHeadingElement>(null);
+  const linkedHeading = useRef<HTMLHeadingElement>(null);
+  const lastActedOn = useRef<Target | null>(null);
   // Only the latest load may update the list.
   const generation = useRef(0);
   const shown = useRef(false);
@@ -48,10 +55,10 @@ export function SiteClaims() {
   const load = useCallback(async () => {
     const run = ++generation.current;
     try {
-      const { claims } = await siteAdminFetch<{ claims: SitePlayerClaim[] }>('/api/site-admin/player-claims');
+      const { claims, reports } = await siteAdminFetch<Lists>('/api/site-admin/player-claims');
       if (run !== generation.current) return;
       shown.current = true;
-      setState({ kind: 'ready', claims });
+      setState({ kind: 'ready', claims, reports });
     } catch (error) {
       if (run !== generation.current) return;
       if (await recheck(error)) {
@@ -70,13 +77,21 @@ export function SiteClaims() {
     void load();
   }, [load]);
 
-  // A removed link takes its focused button with it, so send focus to the heading instead of losing it.
+  // A settled row takes its focused button with it, and a reporter who became unavailable disables Move,
+  // so send focus to the heading instead of losing it.
   useEffect(() => {
     const acted = lastActedOn.current;
     if (target || !acted || state.kind !== 'ready') return;
-    if (state.claims.some((claim) => claim.id === acted)) return;
+    const buttonRemains =
+      acted.action === 'remove'
+        ? state.claims.some((claim) => claim.id === acted.claim.id)
+        : state.reports.some(
+            (report) => report.id === acted.report.id && (acted.action === 'dismiss' || report.reporter.accountAvailable)
+          );
+    if (buttonRemains) return;
     lastActedOn.current = null;
-    if (document.activeElement === document.body) heading.current?.focus();
+    // The browser blurs a newly disabled button only after this effect.
+    if (document.activeElement?.matches('body, :disabled')) (acted.action === 'remove' ? linkedHeading : reportsHeading).current?.focus();
   }, [state, target]);
 
   if (state.kind === 'leaving') return null;
@@ -103,10 +118,15 @@ export function SiteClaims() {
     );
   }
 
-  const { claims } = state;
+  const { claims, reports } = state;
+  const open = (next: Target) => {
+    lastActedOn.current = next;
+    setTarget(next);
+  };
+  const dialogProps = { onClose: () => setTarget(null), onReload: () => void load(), onAccessLost: leave };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       {state.refreshError && (
         <p
           role="alert"
@@ -116,20 +136,21 @@ export function SiteClaims() {
         </p>
       )}
 
+      <SiteReports
+        reports={reports}
+        heading={reportsHeading}
+        onRefresh={() => void load()}
+        onDecide={(action, report) => open({ action, report })}
+      />
+
       <section aria-labelledby="site-claims-linked" className="flex flex-col gap-3">
-        <div className="flex items-end justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <h2 id="site-claims-linked" ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
-              Linked players
-            </h2>
-            <p role="status" className="text-sm text-muted-foreground">
-              {plural(claims.length, 'player')}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            <RefreshCw aria-hidden="true" />
-            Refresh
-          </Button>
+        <div className="flex flex-col gap-0.5">
+          <h2 id="site-claims-linked" ref={linkedHeading} tabIndex={-1} className="text-xl font-bold outline-none">
+            Linked players
+          </h2>
+          <p role="status" className="text-sm text-muted-foreground">
+            {plural(claims.length, 'player')}
+          </p>
         </div>
         {claims.length === 0 ? (
           <div className="rounded-xl border-[1.5px] border-dashed border-input px-[18px] py-4 text-[15px] font-bold">
@@ -141,23 +162,20 @@ export function SiteClaims() {
               <ClaimRow
                 key={claim.id}
                 claim={claim}
-                onRemove={() => {
-                  lastActedOn.current = claim.id;
-                  setTarget(claim);
-                }}
+                onRemove={() => open({ action: 'remove', claim })}
               />
             ))}
           </ul>
         )}
       </section>
 
-      {target && (
-        <RemoveLinkDialog
-          key={target.id}
-          claim={target}
-          onClose={() => setTarget(null)}
-          onReload={() => void load()}
-          onAccessLost={leave}
+      {target?.action === 'remove' && <RemoveLinkDialog key={target.claim.id} claim={target.claim} {...dialogProps} />}
+      {target && target.action !== 'remove' && (
+        <ReportDecisionDialog
+          key={`${target.action}-${target.report.id}`}
+          decision={target.action}
+          report={target.report}
+          {...dialogProps}
         />
       )}
     </div>

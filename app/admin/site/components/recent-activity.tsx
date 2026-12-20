@@ -19,6 +19,8 @@ const ACTIONS: Record<string, ActionStyle> = {
   revoke: { label: 'Access removed', tone: 'danger', target: 'account' },
   correct_player: { label: 'Player corrected', tone: 'neutral', target: 'player' },
   remove_player_link: { label: 'Player link removed', tone: 'danger', target: 'player' },
+  assign_player_link: { label: 'Player link assigned', tone: 'success', target: 'player' },
+  dismiss_player_report: { label: 'Player report dismissed', tone: 'neutral', target: 'player', subject: 'Reporter' },
   update_league: { label: 'League edited', tone: 'neutral', target: 'league' },
   transfer_league_owner: { label: 'Owner transferred', tone: 'warning', target: 'league', subject: 'New owner' },
   add_league_admin: { label: 'League admin added', tone: 'success', target: 'league', subject: 'Admin' },
