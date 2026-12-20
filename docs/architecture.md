@@ -297,6 +297,27 @@ Production auth settings (Dashboard → Authentication; recorded 2026-10-19 from
 
 Update this table when a dashboard auth setting changes. To compare with production: `curl -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" https://api.supabase.com/v1/projects/bhnltoseabypzxnotsye/config/auth`.
 
+### Email confirmation
+
+Organizers confirm their email before they can sign in once **Confirm email** is on for the project. The app works with it on or off, so deploy the code first. Supabase Auth sends the mail through Brevo's SMTP relay; the app never talks to Brevo and holds no key for it. Locally, `supabase/config.toml` turns confirmation on and Mailpit (`http://127.0.0.1:54324`) catches the mail.
+
+The link goes to `/auth/confirm` with a `token_hash`, so it works in any browser. Do not use `{{ .ConfirmationURL }}` in the template: its link only signs in the browser that signed up.
+
+Set up a hosted project in this order:
+
+1. **Brevo sender.** Authenticate a domain we own (Brevo → Senders, Domains & Dedicated IPs: add the DKIM and DMARC records it lists) and create a sender on it. Brevo rewrites senders at gmail.com-type addresses, and `vercel.app` cannot be authenticated. Turn off link tracking for transactional mail if the account allows it.
+2. **Brevo SMTP key.** Create one under SMTP & API → SMTP. Keep it only in the Supabase dashboard and a password manager, never in the repo or Vercel.
+3. **Redirect URLs.** Check that the allow-list covers `/auth/confirm` on every host people sign up from. A host that is not listed gets a link to the Site URL's home page, which confirms nothing.
+4. **Supabase custom SMTP** (Authentication → Emails → SMTP Settings): host `smtp-relay.brevo.com`, port `587`, username the SMTP login shown by Brevo, password the SMTP key, sender address from step 1. This also moves password reset mail to Brevo.
+5. **Rate limit** (Authentication → Rate Limits): custom SMTP starts at 30 emails per hour. Brevo's free plan allows 300 per day.
+6. **Template** (Authentication → Emails → Confirm sign up): copy the subject from `supabase/config.toml` and the body from `supabase/templates/confirmation.html`. Repeat this whenever either changes.
+7. **Test mail** by resetting the password of an existing account.
+8. **Existing accounts.** `select id, created_at from auth.users where email_confirmed_at is null` lists who will have to confirm. Accounts made while confirmation was off are already confirmed.
+9. **SMS autoconfirm.** Check `sms_autoconfirm` with the `config/auth` call above. It should be `false`, even with the phone provider off. If it is `true`, the sign-up API answers `user_already_exists` for registered addresses; the sign-up form hides this, but the API response still discloses it.
+10. **Turn on Confirm email** (Authentication → Sign In / Providers → Email), last. Sign up with a new address, open the link in a different browser and check that it lands on `/admin/leagues`. Then update the table above.
+
+If mail stops arriving, check Brevo's transactional logs and the project's Auth logs. To go back, turn **Confirm email** off; new accounts then sign in at once. Accounts still waiting stay unconfirmed, so keep SMTP on for their links.
+
 ---
 
 ## Recover a deleted event or league

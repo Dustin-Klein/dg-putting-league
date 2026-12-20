@@ -90,6 +90,10 @@ A web application for managing disc golf putting leagues, tracking scores, and r
    every migration and `supabase/seed.sql` (which sets the local `app_server` password). To apply only
    new migrations without wiping data, use `npx supabase migration up --local`.
 
+   New accounts must confirm their email. Local mail is not delivered: open the link in Mailpit at
+   [http://127.0.0.1:54324](http://127.0.0.1:54324). A stack that was already running needs
+   `npx supabase stop && npx supabase start` to pick up changes to `config.toml`.
+
    Generate Drizzle schema from the local database (verified in CI via `npm run db:check`):
 
    ```bash

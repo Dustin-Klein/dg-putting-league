@@ -26,6 +26,18 @@ it.each([
   expect(redirect).toHaveBeenLastCalledWith(expected);
 });
 
+it.each([
+  ["", "/admin/leagues"],
+  ["&next=https://evil.example", "/admin/leagues"],
+  ["&next=%2Fplayers", "/players"],
+])("sends a confirmed sign-up with %j to %s", async (query, expected) => {
+  mockVerifyOtp.mockResolvedValueOnce({ error: null });
+  const url = "http://localhost/auth/confirm?token_hash=hash&type=email" + query;
+  await expect(GET(new NextRequest(url))).rejects.toThrow("redirect");
+  expect(mockVerifyOtp).toHaveBeenLastCalledWith({ token_hash: "hash", type: "email" });
+  expect(redirect).toHaveBeenLastCalledWith(expected);
+});
+
 it("keeps verification errors in a single query parameter", async () => {
   mockVerifyOtp.mockResolvedValueOnce({ error: { message: "Expired &next=/#" } });
   await expect(GET(new NextRequest(callback))).rejects.toThrow("redirect");
