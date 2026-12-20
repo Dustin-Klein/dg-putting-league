@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MyPlayerState } from '@/lib/types/player-claim';
 import { ClaimControl } from '../claim-control';
@@ -382,6 +382,77 @@ describe('ClaimControl', () => {
     await waitFor(() => expect(region()).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  describe.each([
+    ['claim', FREE, 'Is this you?', 'Link profile', linked()],
+    ['unlink', linked(), 'Unlink', 'Unlink', FREE],
+    ['report', TAKEN, CLAIMED_BUTTON, 'Send report', reported('open')],
+  ])('submitting the %s dialog around closing', (kind, initial, opener, name, next) => {
+    const submit = () => within(screen.getByRole('dialog', { hidden: true })).getByRole('button', { name, hidden: true });
+    async function open(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole('button', { name: opener }));
+      if (kind === 'report') await user.type(screen.getByRole('textbox'), 'Me');
+    }
+
+    describe('while the exit animation runs', () => {
+      // jsdom has no animations; with one reported, Radix keeps the closing dialog mounted.
+      beforeEach(() => {
+        const real = window.getComputedStyle;
+        jest.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+          const style = real(element, pseudo);
+          if (element.getAttribute('role') === 'dialog') {
+            Object.defineProperty(style, 'animationName', {
+              configurable: true,
+              get: () => (element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter'),
+            });
+          }
+          return style;
+        });
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it.each([
+        ['a success', () => respond(next), 2],
+        ['a conflict', () => { fetchMock.mockResolvedValueOnce(reply({ error: 'Changed.' }, 409)); respond(initial); }, 3],
+        ['Escape', null, 1],
+        ['Cancel', null, 1],
+      ])('ignores it after %s', async (how, answer, requests) => {
+        const user = userEvent.setup();
+        await show(initial);
+        await open(user);
+        if (answer) {
+          answer();
+          await user.click(submit());
+        } else if (how === 'Escape') await user.keyboard('{Escape}');
+        else await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.getByRole('dialog', { hidden: true })).toHaveAttribute('data-state', 'closed'));
+
+        fetchMock.mockResolvedValue(reply({ error: 'Sent twice.' }, 409));
+        await act(async () => submit().click());
+        expect(fetchMock).toHaveBeenCalledTimes(requests);
+        expect(screen.queryByText('Sent twice.')).not.toBeInTheDocument();
+      });
+    });
+
+    it.each(['Escape', 'a conflict'])('sends after reopening from %s', async (how) => {
+      const user = userEvent.setup();
+      await show(initial);
+      await open(user);
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else {
+        fetchMock.mockResolvedValueOnce(reply({ error: 'Changed.' }, 409));
+        respond(initial);
+        await user.click(submit());
+      }
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await open(user);
+      const before = fetchMock.mock.calls.length;
+      respond(next);
+      await user.click(submit());
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(fetchMock).toHaveBeenCalledTimes(before + 1);
+    });
   });
 
   it('ignores a late signed-out answer for the previous profile', async () => {

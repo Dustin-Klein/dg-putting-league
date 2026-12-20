@@ -108,7 +108,8 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
   const [error, setError] = useState<string | null>(null);
   const signedOut = useRef(onSignedOut);
   const mounted = useRef(false);
-  const sending = useRef(false);
+  // False while sending and once the dialog starts closing, when its focused button is still mounted.
+  const canSend = useRef(false);
   const region = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
@@ -140,8 +141,8 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
   }, [load]);
 
   const change = async (method: 'POST' | 'DELETE', body: object, url?: string) => {
-    if (sending.current) return;
-    sending.current = true;
+    if (!canSend.current) return;
+    canSend.current = false;
     const token = accessTokenRef.current;
     setBusy(true);
     setError(null);
@@ -159,10 +160,11 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
       if (status === 409) {
         await load();
         setConfirming(false);
+      } else {
+        canSend.current = true;
       }
       setError(failure instanceof ClaimRequestError ? failure.message : 'Could not reach the server. Try again.');
     } finally {
-      sending.current = false;
       setBusy(false);
     }
   };
@@ -172,9 +174,14 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
     setAction(next);
     setOtherReport(state?.report && state.report.player.id !== playerId ? state.report.player.full_name : undefined);
     setError(null);
+    canSend.current = true;
     setConfirming(true);
   };
-  const changeOpen = (open: boolean) => !busy && setConfirming(open);
+  const changeOpen = (open: boolean) => {
+    if (busy) return;
+    canSend.current = open;
+    setConfirming(open);
+  };
   const returnFocus = (event: Event) => {
     event.preventDefault();
     (opener.current?.isConnected ? opener.current : region.current)?.focus();
@@ -232,7 +239,7 @@ function AccountClaim({ playerId, email, accessTokenRef, onSignedOut }: AccountC
           )}
           {errorNotice}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirming(false)} disabled={busy}>
+            <Button variant="outline" onClick={() => changeOpen(false)} disabled={busy}>
               Cancel
             </Button>
             <Button
