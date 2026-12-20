@@ -1,37 +1,57 @@
-import { and, count, countDistinct, desc, eq, inArray, isNotNull, max, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, exists, inArray, isNotNull, max, or, sql } from 'drizzle-orm';
 import { active_user_emails, user_emails } from '@/lib/db/auth-schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
 import { event_players, events, leagues, player_claims as claims, players } from '@/lib/db/schema';
-import type { Executor } from '@/lib/db/tx';
-import type { MyPlayerClaim, PlayerClaimStatus, SitePlayerClaim } from '@/lib/types/player-claim';
+import type { Executor, Tx } from '@/lib/db/tx';
+import type { MyPlayerClaim, MyPlayerState, PlayerClaimStatus, SitePlayerClaim } from '@/lib/types/player-claim';
+
+/**
+ * Serializes every app write to player claims. Taken after the site lock, and never
+ * together with an event, match, lane or handicap lock.
+ */
+export async function lockPlayerClaims(tx: Tx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('player-claims', 0))`);
+}
+
+/** One statement, so the account's claim and `claimed` always come from the same snapshot. */
+export async function findMyPlayerState(ex: Executor, userId: string, playerId?: string): Promise<MyPlayerState> {
+  const [{ claim, player, claimed }] = await ex.select({
+    claim: { id: claims.id, status: sql<PlayerClaimStatus>`${claims.status}`, requestedAt: claims.requested_at },
+    player: { id: players.id, player_number: players.player_number, full_name: players.full_name },
+    claimed: playerId ? sql<boolean>`${exists(approvedClaim(ex, playerId))}` : sql<null>`null`,
+  }).from(sql`(select 1) as viewer`)
+    .leftJoin(claims, eq(claims.user_id, userId))
+    .leftJoin(players, eq(players.id, claims.player_id));
+  return {
+    claim: claim && player && { ...claim, requestedAt: toIsoTimestamp(claim.requestedAt), player },
+    claimed,
+  };
+}
 
 export async function findAccountClaim(ex: Executor, userId: string): Promise<MyPlayerClaim | null> {
-  const [claim] = await ex.select({
-    id: claims.id,
-    status: sql<PlayerClaimStatus>`${claims.status}`,
-    requestedAt: claims.requested_at,
-    player: { id: players.id, player_number: players.player_number, full_name: players.full_name },
-  }).from(claims).innerJoin(players, eq(players.id, claims.player_id))
-    .where(eq(claims.user_id, userId));
-  return claim ? { ...claim, requestedAt: toIsoTimestamp(claim.requestedAt) } : null;
+  return (await findMyPlayerState(ex, userId)).claim;
 }
 
-export async function deleteRejectedClaim(ex: Executor, userId: string) {
-  await ex.delete(claims).where(and(eq(claims.user_id, userId), eq(claims.status, 'rejected')));
+function approvedClaim(ex: Executor, playerId: string) {
+  return ex.select({ id: claims.id }).from(claims)
+    .where(and(eq(claims.player_id, playerId), eq(claims.status, 'approved')));
 }
 
-export async function insertPendingClaim(ex: Executor, userId: string, playerId: string) {
+export async function isPlayerClaimed(ex: Executor, playerId: string) {
+  return (await approvedClaim(ex, playerId)).length > 0;
+}
+
+export async function insertClaim(ex: Executor, userId: string, playerId: string) {
   // app_server can insert only these columns, so omit even explicit DEFAULTs.
-  await ex.execute(sql`
-    insert into ${claims} (user_id, player_id) values (${userId}, ${playerId})
-    on conflict (user_id) do nothing
+  const [{ id }] = await ex.execute<{ id: string }>(sql`
+    insert into ${claims} (user_id, player_id) values (${userId}, ${playerId}) returning id
   `);
+  await ex.update(claims).set({ status: 'approved', decided_at: sql`now()` }).where(eq(claims.id, id));
 }
 
-export async function deletePendingClaim(ex: Executor, userId: string, claimId: string) {
-  const rows = await ex.delete(claims).where(and(
-    eq(claims.id, claimId), eq(claims.user_id, userId), eq(claims.status, 'pending')
-  )).returning({ id: claims.id });
+export async function deleteAccountClaim(ex: Executor, userId: string, claimId: string) {
+  const rows = await ex.delete(claims).where(and(eq(claims.id, claimId), eq(claims.user_id, userId)))
+    .returning({ id: claims.id });
   return rows.length > 0;
 }
 
