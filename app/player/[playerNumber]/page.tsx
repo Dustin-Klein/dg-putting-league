@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ClaimControl } from './components/claim-control';
 import { PlayerProfileView, type ProfileParams } from './components/player-profile-view';
 import type { PlayerProfile } from '@/lib/types/player-statistics';
 
@@ -86,6 +87,7 @@ function PlayerProfile() {
       playerNumber={String(playerNumber)}
       params={{ tab: searchParams.get('tab'), league: searchParams.get('league'), season: searchParams.get('season') }}
       onParamsChange={onParamsChange}
+      claimControl={<ClaimControl playerId={profile.player.id} playerNumber={String(playerNumber)} />}
     />
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { parseLocalDate } from '@/lib/utils/date-utils';
 import type { PlayerProfile } from '@/lib/types/player-statistics';
@@ -30,9 +31,16 @@ interface PlayerProfileViewProps {
   playerNumber: string;
   params: ProfileParams;
   onParamsChange: (changes: Partial<ProfileParams>) => void;
+  claimControl?: ReactNode;
 }
 
-export function PlayerProfileView({ profile, playerNumber, params, onParamsChange }: PlayerProfileViewProps) {
+export function PlayerProfileView({
+  profile,
+  playerNumber,
+  params,
+  onParamsChange,
+  claimControl,
+}: PlayerProfileViewProps) {
   const { leagues, statistics, makeRateByDistance, ongoingEvents } = profile;
   const tab: ProfileTab = PROFILE_TABS.some((t) => t.id === params.tab) ? (params.tab as ProfileTab) : 'overview';
   // Service order ranks by completed events only; an ongoing event today must outrank an older completed one.
@@ -51,7 +59,7 @@ export function PlayerProfileView({ profile, playerNumber, params, onParamsChang
 
   return (
     <div className="flex flex-col">
-      <PlayerHeader player={profile.player} leagues={leagues} ongoingEvents={ongoingEvents} />
+      <PlayerHeader player={profile.player} leagues={leagues} ongoingEvents={ongoingEvents} claimControl={claimControl} />
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 pt-6 pb-14 md:px-6">
         <HeadlineStrip
           statistics={statistics}
