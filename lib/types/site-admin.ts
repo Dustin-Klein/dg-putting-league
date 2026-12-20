@@ -1,4 +1,4 @@
-import type { PlayerLinkRemoval } from './player-claim';
+import type { PlayerLinkRemoval, SiteReportDecision } from './player-claim';
 import { ACCESS_CODE_MIN_LENGTH, normalizeAccessCode } from '@/lib/utils/access-code';
 import { z } from 'zod';
 import type { EventLinkType, EventStatus } from './event';
@@ -144,17 +144,18 @@ export interface SiteAdminAuditEntry {
   actorEmail: string | null;
   targetId: string;
   targetLabel: string | null;
-  /** Affected account for league changes or a removed player link. */
+  /** Affected account for league changes, player links and player reports. */
   subjectId: string | null;
   /** Current email for targetId on bootstrap, grant and revoke, otherwise for subjectId.
    * Null when there is no corresponding account or email. */
   subjectEmail: string | null;
   action: 'bootstrap' | SiteAdminChange['action'] | 'correct_player'
-    | 'remove_player_link'
+    | 'remove_player_link' | 'assign_player_link' | 'dismiss_player_report'
     | 'verify_league_history' | 'unverify_league_history'
     | 'update_league' | 'transfer_league_owner' | 'add_league_admin' | 'remove_league_admin'
     | 'delete_league' | 'update_event' | 'delete_event' | 'restore_event' | 'restore_league';
-  reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'] | SiteAdminReason | PlayerLinkRemoval['reason'];
+  reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'] | SiteAdminReason
+    | PlayerLinkRemoval['reason'] | 'moved' | SiteReportDecision['reason'];
   changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location' | 'history_verified' | 'access_code')[];
 }
 

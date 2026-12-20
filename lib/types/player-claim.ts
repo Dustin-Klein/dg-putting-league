@@ -56,3 +56,17 @@ export const playerLinkRemovalSchema = z.strictObject({
   reason: z.enum(['wrong_player', 'player_request', 'account_unavailable', 'security']),
 });
 export type PlayerLinkRemoval = z.infer<typeof playerLinkRemovalSchema>;
+
+export const siteReportDecisionSchema = z.discriminatedUnion('decision', [
+  z.strictObject({
+    decision: z.literal('move'),
+    claimId: z.uuid(),
+    reason: z.enum(['confirmed_in_person', 'confirmed_by_contact', 'evidence']),
+  }),
+  z.strictObject({
+    decision: z.literal('dismiss'),
+    claimId: z.uuid(),
+    reason: z.enum(['not_confirmed', 'holder_confirmed', 'misuse']),
+  }),
+]);
+export type SiteReportDecision = z.infer<typeof siteReportDecisionSchema>;
