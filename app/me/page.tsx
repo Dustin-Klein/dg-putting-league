@@ -25,7 +25,7 @@ async function loadAccount() {
 
 export default async function MyPlayerPage() {
   const { email, claim } = await loadAccount();
-  if (claim?.status === 'approved') redirect(`/player/${claim.player.player_number}`);
+  if (claim) redirect(`/player/${claim.player.player_number}`);
 
   return (
     <div className="mx-auto flex max-w-[880px] flex-col items-start gap-5 px-4 pt-10 pb-14 md:px-6">

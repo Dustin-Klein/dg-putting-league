@@ -67,8 +67,7 @@ it('frees the player and the account when an admin removes the link', async () =
   const first = await link(a);
   await expect(link(b)).rejects.toThrow(ConflictError);
   const [listed] = (await getSitePlayerClaims()).claims.filter(row => row.player.id === player);
-  expect(listed).toMatchObject({ id: first.id, userId: a, status: 'approved' });
-  expect(listed.decidedAt).toEqual(new Date(listed.decidedAt!).toISOString());
+  expect(listed).toMatchObject({ id: first.id, userId: a, claimedAt: first.claimedAt });
   await remove(first.id);
   await expect(remove(first.id)).rejects.toThrow(ConflictError);
   const next = await link(b);
@@ -134,8 +133,8 @@ it('lists unavailable accounts and lets an operator replace a stale link', async
   const first = await link(a);
   await admin`update auth.users set deleted_at=now() where id=${a}`;
   expect((await getSitePlayerClaims()).claims.find(row => row.id === first.id)).toEqual({
-    id: first.id, userId: a, player: { ...first.player, nickname: null }, decidedAt: expect.any(String),
-    email: a + '@example.test', accountAvailable: false, status: 'approved', requestedAt: first.requestedAt,
+    id: first.id, userId: a, player: { ...first.player, nickname: null }, claimedAt: first.claimedAt,
+    email: a + '@example.test', accountAvailable: false,
   });
   await remove(first.id);
   await link(b);

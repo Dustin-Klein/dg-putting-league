@@ -17,8 +17,7 @@ jest.mock('@/lib/services/player-claim', () => ({ getMyPlayerClaim: jest.fn() })
 const mockClaim = jest.mocked(getMyPlayerClaim);
 const claim = {
   id: 'claim-1',
-  status: 'approved' as const,
-  requestedAt: '2026-12-19T00:00:00Z',
+  claimedAt: '2026-12-19T00:00:00Z',
   player: { id: 'player-1', player_number: 184, full_name: 'Jamie Fox' },
 };
 

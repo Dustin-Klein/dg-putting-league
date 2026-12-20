@@ -15,21 +15,19 @@ jest.mock('@/lib/repositories/league-repository.db', () => ({ isAnyLeagueAdmin: 
 jest.mock('@/lib/repositories/player-claim-repository.db', () => ({ findAccountClaim: jest.fn() }));
 
 it.each([
-  ['approved', false, '/player/184'],
-  ['approved', true, '/admin/leagues'],
-  [null, true, '/admin/leagues'],
-  [null, false, '/admin/leagues'],
-  ['pending', false, '/admin/leagues'],
-  ['rejected', false, '/admin/leagues'],
-] as const)('routes claim=%s organizer=%s to %s', async (status, organizer, path) => {
+  [true, false, '/player/184'],
+  [true, true, '/admin/leagues'],
+  [false, true, '/admin/leagues'],
+  [false, false, '/admin/leagues'],
+])('routes linked=%s organizer=%s to %s', async (linked, organizer, path) => {
   const pg = {};
   (authorizeAuthenticated as jest.Mock).mockResolvedValue({ pg, user: { id: 'account' } });
-  (findAccountClaim as jest.Mock).mockResolvedValue(status && { status, player: { player_number: 184 } });
+  (findAccountClaim as jest.Mock).mockResolvedValue(linked ? { player: { player_number: 184 } } : null);
   jest.mocked(isAnyLeagueAdmin).mockResolvedValue(organizer);
 
   await expect(LandingPage()).rejects.toThrow(`REDIRECT ${path}`);
   expect(findAccountClaim).toHaveBeenCalledWith(pg, 'account');
-  if (status === 'approved') expect(isAnyLeagueAdmin).toHaveBeenCalledWith(pg, 'account');
+  if (linked) expect(isAnyLeagueAdmin).toHaveBeenCalledWith(pg, 'account');
 });
 
 it('logs a failed claim lookup and falls back to the leagues page', async () => {

@@ -16,7 +16,7 @@ async function claimAccount() {
 export async function getSignInDestination() {
   const { pg, userId } = await claimAccount();
   const claim = await claims.findAccountClaim(pg, userId);
-  if (claim?.status === 'approved' && !(await isAnyLeagueAdmin(pg, userId))) {
+  if (claim && !(await isAnyLeagueAdmin(pg, userId))) {
     return `/player/${claim.player.player_number}`;
   }
   return '/admin/leagues';

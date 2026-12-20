@@ -12,9 +12,7 @@ const sam: SitePlayerClaim = {
   userId: 'aaaaaaaa-1111-4111-8111-111111111111',
   email: 'sam@example.com',
   accountAvailable: true,
-  status: 'approved',
-  requestedAt: '2026-12-16T18:30:00.000Z',
-  decidedAt: '2026-12-17T18:30:00.000Z',
+  claimedAt: '2026-12-17T18:30:00.000Z',
   player: { id: 'p184', player_number: 184, full_name: 'Sam Reed', nickname: 'Chains' },
 };
 const other: SitePlayerClaim = {
@@ -74,7 +72,7 @@ it('lists each linked player with the account and when it was linked', async () 
   expect(within(row).getByRole('link', { name: '#184 Sam Reed' })).toHaveAttribute('href', '/player/184');
   expect(within(row).getByText('Nickname: Chains')).toBeInTheDocument();
   expect(within(row).getByText('sam@example.com')).toBeInTheDocument();
-  expect(row.querySelector('time')).toHaveAttribute('datetime', sam.decidedAt);
+  expect(row.querySelector('time')).toHaveAttribute('datetime', sam.claimedAt);
   expect(within(row).queryByText('Account unavailable')).not.toBeInTheDocument();
   expect(within(second).getByText('other@example.com')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('2 players');

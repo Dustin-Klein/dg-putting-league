@@ -1,20 +1,13 @@
 CREATE TABLE putting_league.player_claims (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-  player_id uuid NOT NULL REFERENCES public.players(id) ON DELETE RESTRICT,
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-  requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  decided_at timestamptz,
-  CHECK ((status = 'pending') = (decided_at IS NULL))
+  player_id uuid NOT NULL UNIQUE REFERENCES public.players(id) ON DELETE RESTRICT,
+  claimed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-
-CREATE UNIQUE INDEX player_claims_approved_player_idx
-  ON putting_league.player_claims (player_id) WHERE status = 'approved';
-CREATE INDEX player_claims_player_idx ON putting_league.player_claims (player_id);
 
 ALTER TABLE putting_league.player_claims ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON putting_league.player_claims FROM PUBLIC, anon, authenticated, app_server;
-GRANT SELECT, DELETE, INSERT (user_id, player_id), UPDATE (status, decided_at)
+GRANT SELECT, DELETE, INSERT (user_id, player_id)
   ON putting_league.player_claims TO app_server;
 
 ALTER TABLE putting_league.site_admin_audit
@@ -49,10 +42,7 @@ ALTER TABLE putting_league.site_admin_audit
       )
     )
     OR (actor_id IS NOT NULL AND subject_id IS NOT NULL AND target_label IS NOT NULL
-      AND changed_fields = '{}' AND (
-        (action = 'approve_player_claim' AND reason IN ('confirmed_in_person', 'confirmed_by_contact'))
-        OR (action = 'reject_player_claim' AND reason IN ('not_confirmed', 'wrong_player', 'already_linked'))
-        OR (action = 'remove_player_link' AND reason IN ('wrong_player', 'player_request', 'account_unavailable', 'security'))
-      )
+      AND changed_fields = '{}' AND action = 'remove_player_link'
+      AND reason IN ('wrong_player', 'player_request', 'account_unavailable', 'security')
     )
   );

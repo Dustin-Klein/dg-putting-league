@@ -166,7 +166,7 @@ export function SiteClaims() {
 
 function ClaimRow({ claim, onRemove }: { claim: SitePlayerClaim; onRemove: () => void }) {
   const { player, accountAvailable } = claim;
-  const linkedAt = claim.decidedAt ?? claim.requestedAt;
+  const linkedAt = claim.claimedAt;
 
   return (
     <li className="flex flex-col gap-4 rounded-[14px] border bg-card px-4 py-4 sm:px-[22px]">
