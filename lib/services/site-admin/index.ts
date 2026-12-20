@@ -1,5 +1,6 @@
 import 'server-only';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
+import { countQueuedReports } from '@/lib/repositories/player-claim-repository.db';
 import {
   appendSiteAudit, deleteSiteAdmin, findSitePlayer, insertSiteAdmin,
   isSiteAdmin, listSiteAdmins, recentSiteAudit, updateSitePlayer,
@@ -15,6 +16,7 @@ export function getSiteAdminDashboard(): Promise<SiteAdminDashboard> {
     userId,
     admins: await listSiteAdmins(tx),
     audit: await recentSiteAudit(tx),
+    openPlayerReports: await countQueuedReports(tx),
   }));
 }
 

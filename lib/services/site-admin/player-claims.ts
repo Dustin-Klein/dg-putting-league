@@ -1,12 +1,23 @@
 import 'server-only';
 import { ConflictError } from '@/lib/errors';
-import { deleteClaim, listSitePlayerClaims, lockPlayerClaims } from '@/lib/repositories/player-claim-repository.db';
+import {
+  deleteClaim, listQueuedReports, listSitePlayerClaims, lockPlayerClaims,
+} from '@/lib/repositories/player-claim-repository.db';
 import { appendSiteAudit } from '@/lib/repositories/site-admin-repository.db';
-import type { PlayerLinkRemoval } from '@/lib/types/player-claim';
+import type { PlayerLinkRemoval, SitePlayerClaim, SitePlayerReport } from '@/lib/types/player-claim';
 import { siteRead, siteWrite } from './transaction';
 
-export function getSitePlayerClaims() {
-  return siteRead(async tx => ({ claims: await listSitePlayerClaims(tx) }));
+export function getSitePlayerClaims(): Promise<{ claims: SitePlayerClaim[]; reports: SitePlayerReport[] }> {
+  return siteRead(async tx => {
+    const claims = await listSitePlayerClaims(tx);
+    const byId = new Map(claims.map(claim => [claim.id, claim]));
+    const reports = await listQueuedReports(tx);
+    return {
+      claims,
+      // siteRead reads one snapshot, so every queued report's claim is in the list.
+      reports: reports.map(({ claimId, ...report }) => ({ ...report, claim: byId.get(claimId)! })),
+    };
+  });
 }
 
 export function removeSitePlayerLink(claimId: string, { reason }: PlayerLinkRemoval) {

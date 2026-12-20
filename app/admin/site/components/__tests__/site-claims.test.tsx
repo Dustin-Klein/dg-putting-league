@@ -12,6 +12,7 @@ const sam: SitePlayerClaim = {
   userId: 'aaaaaaaa-1111-4111-8111-111111111111',
   email: 'sam@example.com',
   accountAvailable: true,
+  emailMatch: 'none_on_file',
   claimedAt: '2026-12-17T18:30:00.000Z',
   player: { id: 'p184', player_number: 184, full_name: 'Sam Reed', nickname: 'Chains' },
 };
