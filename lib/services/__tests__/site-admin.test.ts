@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
 import { isAnyLeagueAdmin } from '@/lib/repositories/league-repository.db';
 import { authorizeAnyLeagueAdmin, authorizeSiteAdmin, getAdminSessionIdentity, getSiteAdminAccess } from '@/lib/services/auth';
-import { changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard, getSitePlayer } from '@/lib/services/site-admin';
+import { changeSitePlayerClaim, getSitePlayerClaims, changeSiteAdmin, correctSitePlayer, getSiteAdminDashboard, getSitePlayer } from '@/lib/services/site-admin';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { siteAdminChangeSchema, siteAdminCorrectionSchema } from '@/lib/types/site-admin';
 
@@ -59,10 +59,17 @@ it('returns no access anonymously and prevents unauthenticated operations', asyn
   expect(isSiteAdmin).not.toHaveBeenCalled();
 });
 
+async function expectClaimsForbidden() {
+  await expect(getSitePlayerClaims()).rejects.toThrow(ForbiddenError);
+  await expect(changeSitePlayerClaim(id, { decision: 'approve', reason: 'confirmed_in_person' })).rejects.toThrow(ForbiddenError);
+  await expect(changeSitePlayerClaim(id, { decision: 'remove', reason: 'security' })).rejects.toThrow(ForbiddenError);
+}
+
 it('denies every site operation to a league admin regardless of metadata or MFA', async () => {
   jest.mocked(isAnyLeagueAdmin).mockResolvedValue(true);
   jest.mocked(isSiteAdmin).mockResolvedValue(false);
   await expect(getSiteAdminDashboard()).rejects.toThrow(ForbiddenError);
+  await expectClaimsForbidden();
   await expect(getSitePlayer(id)).rejects.toThrow(ForbiddenError);
   await expect(changeSiteAdmin(change)).rejects.toThrow(ForbiddenError);
   await expect(correctSitePlayer(correction)).rejects.toThrow(ForbiddenError);
@@ -79,6 +86,7 @@ it.each([
   { data: null, error: new Error('verification failed') },
 ])('permits only MFA setup when the verified AAL2 claim is missing or mismatched', async response => {
   getClaims.mockResolvedValue(response);
+  await expectClaimsForbidden();
   expect(await getSiteAdminAccess()).toEqual({ isSiteAdmin: true, aal2: false });
   await expect(authorizeSiteAdmin()).rejects.toThrow(ForbiddenError);
 });
