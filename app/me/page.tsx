@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { requireAuthenticatedUser } from '@/lib/services/auth';
-import { getMyPlayerClaim } from '@/lib/services/player-claim';
+import { getMyPlayerState } from '@/lib/services/player-claim';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 async function loadAccount() {
   try {
     const { email } = await requireAuthenticatedUser();
-    return { email, claim: await getMyPlayerClaim() };
+    return { email, ...(await getMyPlayerState()) };
   } catch (error) {
     if (error instanceof UnauthorizedError || error instanceof ForbiddenError) redirect('/auth/login?next=%2Fme');
     throw error;
@@ -24,18 +24,23 @@ async function loadAccount() {
 }
 
 export default async function MyPlayerPage() {
-  const { email, claim } = await loadAccount();
+  const { email, claim, report } = await loadAccount();
   if (claim) redirect(`/player/${claim.player.player_number}`);
+  const reported = report?.status === 'open' ? report.player : null;
 
   return (
     <div className="mx-auto flex max-w-[880px] flex-col items-start gap-5 px-4 pt-10 pb-14 md:px-6">
       <h1 className="font-score text-5xl leading-none font-bold">My player</h1>
       {email && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Signed in as {email}</p>}
-      <p className="max-w-prose text-base text-muted-foreground">
-        Your account isn’t linked to a player yet. Find your profile and link it from there.
+      <p className="max-w-prose text-base text-muted-foreground [overflow-wrap:anywhere]">
+        {reported
+          ? `You reported that ${reported.full_name} (#${reported.player_number}) is you. Open the profile to see where that stands.`
+          : 'Your account isn’t linked to a player yet. Find your profile and link it from there.'}
       </p>
       <Button asChild>
-        <Link href="/players">Find your profile</Link>
+        {reported
+          ? <Link href={`/player/${reported.player_number}`}>View profile</Link>
+          : <Link href="/players">Find your profile</Link>}
       </Button>
     </div>
   );

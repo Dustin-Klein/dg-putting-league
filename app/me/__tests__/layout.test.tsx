@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import type { User } from '@supabase/supabase-js';
 import { getAdminSessionIdentity, requireAuthenticatedUser } from '@/lib/services/auth';
-import { getMyPlayerClaim } from '@/lib/services/player-claim';
+import { getMyPlayerState } from '@/lib/services/player-claim';
 import MyPlayerLayout from '../layout';
 import MyPlayerPage from '../page';
 
@@ -10,7 +10,7 @@ let mockListener: (event: string, session: unknown) => void;
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter, redirect: jest.fn() }));
 jest.mock('@/lib/errors', () => jest.requireActual('@/lib/errors/custom-errors'));
 jest.mock('@/lib/services/auth', () => ({ getAdminSessionIdentity: jest.fn(), requireAuthenticatedUser: jest.fn() }));
-jest.mock('@/lib/services/player-claim', () => ({ getMyPlayerClaim: jest.fn() }));
+jest.mock('@/lib/services/player-claim', () => ({ getMyPlayerState: jest.fn() }));
 jest.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     auth: {
@@ -32,7 +32,7 @@ const emit = (event: string, value: unknown) => act(() => mockListener(event, va
 async function serve(userId: string) {
   jest.mocked(getAdminSessionIdentity).mockResolvedValue({ userId, sessionId: `${userId}-session` });
   jest.mocked(requireAuthenticatedUser).mockResolvedValue({ email: `${userId}@example.com` } as User);
-  jest.mocked(getMyPlayerClaim).mockResolvedValue(null);
+  jest.mocked(getMyPlayerState).mockResolvedValue({ claim: null, claimed: null, report: null });
   const layout = MyPlayerLayout({ children: await MyPlayerPage() });
   return layout.type(layout.props);
 }
