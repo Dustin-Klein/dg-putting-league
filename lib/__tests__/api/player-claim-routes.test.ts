@@ -20,7 +20,7 @@ const unlink = () => DELETE(new Request(url, { method: 'DELETE', body: JSON.stri
 beforeEach(() => jest.clearAllMocks());
 
 it('returns private player states, forwards only the requested identifiers and allows 60 changes a minute', async () => {
-  const linked = { claim: { id, status: 'approved' }, claimed: true };
+  const linked = { claim: { id }, claimed: true };
   const free = { claim: null, claimed: false };
   (claimPlayer as jest.Mock).mockResolvedValueOnce(linked);
   (getMyPlayerState as jest.Mock).mockResolvedValueOnce(linked);

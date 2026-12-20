@@ -14,7 +14,7 @@ BEGIN
     CREATE TABLE %I.site_admin_audit AS
     WITH archived AS (
       DELETE FROM putting_league.site_admin_audit
-      WHERE action IN ('approve_player_claim', 'reject_player_claim', 'remove_player_link')
+      WHERE action = 'remove_player_link'
       RETURNING *
     )
     SELECT * FROM archived

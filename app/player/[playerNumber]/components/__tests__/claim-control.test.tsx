@@ -22,8 +22,7 @@ function linked(here = true, id = 'c1'): MyPlayerState {
   return {
     claim: {
       id,
-      status: 'approved',
-      requestedAt: '2026-12-19T00:00:00Z',
+      claimedAt: '2026-12-19T00:00:00Z',
       player: here
         ? { id: 'p1', player_number: 184, full_name: 'Sam Chains' }
         : { id: 'p2', player_number: 185, full_name: 'Alex Putter' },

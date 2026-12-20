@@ -46,7 +46,7 @@ function as<T>(id: string, action: () => Promise<T>) {
 }
 
 function rows() {
-  return admin`select user_id, player_id, status from putting_league.player_claims
+  return admin`select user_id, player_id from putting_league.player_claims
     where user_id in (${user}, ${other}) or player_id in (${first}, ${second})`;
 }
 
@@ -62,7 +62,7 @@ it('links at once, repeats safely and refuses a second player', async () => {
   const linked = await claimPlayer(first);
   expect(linked).toEqual({
     claim: {
-      id: expect.any(String), status: 'approved', requestedAt: new Date(linked.claim!.requestedAt).toISOString(),
+      id: expect.any(String), claimedAt: new Date(linked.claim!.claimedAt).toISOString(),
       player: { id: first, full_name: 'First', player_number: expect.any(Number) },
     },
     claimed: true,
@@ -101,7 +101,7 @@ it('lets another account claim only after the holder unlinks', async () => {
   const next = await claimPlayer(first);
   expect(next.claim!.id).not.toBe(claim!.id);
   await expect(unlinkPlayer(claim!.id)).rejects.toThrow(ConflictError);
-  expect([...await rows()]).toEqual([{ user_id: other, player_id: first, status: 'approved' }]);
+  expect([...await rows()]).toEqual([{ user_id: other, player_id: first }]);
 });
 
 it('gives one player to only one of two racing accounts', async () => {

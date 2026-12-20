@@ -1,12 +1,9 @@
 import { z } from 'zod';
 import type { SiteAdminPlayer } from './site-admin';
 
-export type PlayerClaimStatus = 'pending' | 'approved' | 'rejected';
-
 export interface MyPlayerClaim {
   id: string;
-  status: PlayerClaimStatus;
-  requestedAt: string;
+  claimedAt: string;
   player: { id: string; player_number: number; full_name: string };
 }
 
@@ -21,9 +18,7 @@ export interface SitePlayerClaim {
   userId: string;
   email: string | null;
   accountAvailable: boolean;
-  status: 'approved';
-  requestedAt: string;
-  decidedAt: string | null;
+  claimedAt: string;
   player: SiteAdminPlayer;
 }
 
