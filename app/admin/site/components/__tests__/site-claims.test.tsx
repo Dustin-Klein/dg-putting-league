@@ -35,7 +35,7 @@ let fetchMock: jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  list = { body: { claims: [sam] } };
+  list = { body: { claims: [sam], reports: [] } };
   access = { body: { isSiteAdmin: true, aal2: true } };
   write = () => ({ body: { success: true } });
   fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
@@ -67,7 +67,7 @@ async function removeLink(button: string, reason: string) {
 }
 
 it('lists each linked player with the account and when it was linked', async () => {
-  list = { body: { claims: [sam, other] } };
+  list = { body: { claims: [sam, other], reports: [] } };
   render(<SiteClaims />);
   const [row, second] = await rows();
   expect(within(row).getByRole('link', { name: '#184 Sam Reed' })).toHaveAttribute('href', '/player/184');
@@ -76,20 +76,21 @@ it('lists each linked player with the account and when it was linked', async () 
   expect(row.querySelector('time')).toHaveAttribute('datetime', sam.claimedAt);
   expect(within(row).queryByText('Account unavailable')).not.toBeInTheDocument();
   expect(within(second).getByText('other@example.com')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('2 players');
+  expect(screen.getByText('2 players')).toBeInTheDocument();
+  expect(screen.getByText('No open reports')).toBeInTheDocument();
 });
 
 it('says when no player is linked', async () => {
-  list = { body: { claims: [] } };
+  list = { body: { claims: [], reports: [] } };
   render(<SiteClaims />);
   expect(await screen.findByText('No players are linked to an account yet')).toBeInTheDocument();
 });
 
 it('removes one link, updates the list and keeps keyboard focus', async () => {
-  list = { body: { claims: [sam, other] } };
+  list = { body: { claims: [sam, other], reports: [] } };
   render(<SiteClaims />);
   await rows();
-  list = { body: { claims: [other] } };
+  list = { body: { claims: [other], reports: [] } };
   await removeLink(REMOVE_SAM, 'wrong_player');
   await waitFor(() => expect(screen.queryByText('sam@example.com')).not.toBeInTheDocument());
   expect(await rows()).toHaveLength(1);
@@ -99,12 +100,12 @@ it('removes one link, updates the list and keeps keyboard focus', async () => {
 });
 
 it('removes the link of an unavailable account', async () => {
-  list = { body: { claims: [{ ...sam, accountAvailable: false, email: null }] } };
+  list = { body: { claims: [{ ...sam, accountAvailable: false, email: null }], reports: [] } };
   render(<SiteClaims />);
   const [row] = await rows();
   expect(within(row).getByText('Account unavailable')).toBeInTheDocument();
   expect(within(row).getByText(sam.userId.slice(0, 8), { exact: false })).toBeInTheDocument();
-  list = { body: { claims: [] } };
+  list = { body: { claims: [], reports: [] } };
   const dialog = await removeLink('Remove link between Account without email and #184 Sam Reed', 'account_unavailable');
   expect(
     within(dialog).getAllByRole('option').map((option) => option.getAttribute('value')).filter(Boolean)
@@ -116,7 +117,7 @@ it('removes the link of an unavailable account', async () => {
 it('explains a link removed elsewhere and reloads the list behind the dialog', async () => {
   render(<SiteClaims />);
   await rows();
-  list = { body: { claims: [] } };
+  list = { body: { claims: [], reports: [] } };
   write = () => ({ status: 409, body: { error: 'The link has changed.' } });
   const dialog = await removeLink(REMOVE_SAM, 'player_request');
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('The link has changed.');
