@@ -77,7 +77,13 @@ export function ReportDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={onSend} disabled={busy || !note.trim()}>
+          <Button
+            onClick={onSend}
+            disabled={!note.trim()}
+            // Not `disabled`, which would drop focus out of the dialog; the caller ignores repeats.
+            aria-disabled={busy}
+            className="aria-disabled:opacity-50"
+          >
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             Send report
           </Button>
