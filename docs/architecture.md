@@ -92,18 +92,39 @@ Operators can also look up a public player by UUID and correct the current full 
 
 #### Player claims
 
-A signed-in, non-anonymous user can request a link from a player profile and cancel a pending
-request. A player identity spans leagues, so only TOTP-verified site admins can approve or
-reject requests and remove links. Before approving, confirm with the player in person or
-through a trusted contact that they made this request from this account. Neither the account
-email nor `email_confirmed_at` proves identity. Supabase can set that timestamp automatically
-when email confirmation is disabled.
+A signed-in, non-anonymous user claims a player from its profile and is linked at once. They
+can unlink themselves. This needs no check because a link grants no private access and no
+league rights. **If linking ever unlocks anything private, instant claims must be revisited.**
 
-Site decisions take the site advisory lock, recheck membership, then update or delete the
-claim row by ID and expected status. Approval also requires an account in
-`app_private.active_user_emails`. The same transaction audits the reason, player ID and
-number, and account ID. Requests and cancellations act on the caller's own claim without
-the site lock.
+An account linked to no player can report a claimed one with a short note. A report means "I am
+this player". It is queued while it is open and the player is claimed, so it leaves the queue if
+the holder unlinks and returns if anyone else claims. Claiming any player deletes the caller's
+report. Sending the same open report again changes nothing. A report on another player, or after
+a dismissal, replaces the old one under a new ID.
+
+TOTP-verified site admins move the link to the reporter, dismiss the report or remove a link.
+Before a move, confirm with the reporter in person or through a trusted contact. The email hint
+compares the account's email with the one on file for the player. A match is a hint, not proof:
+Supabase can set `email_confirmed_at` automatically when email confirmation is disabled. Both
+decisions send the report ID and the claim ID shown, and either one having changed is a 409. A
+move also requires the reporter in `app_private.active_user_emails`. Rival reports stay open
+against the new holder.
+
+Site decisions are audited in the same transaction, with the player as target, its number as
+label and the account as `subject_id`. A move writes two rows, one per account. Users' own
+claims, unlinks and reports are not audited.
+
+Visibility:
+
+- Signed-in users see whether a player is claimed and their own link and report, never who holds
+  the player or whether the holder was reported. Signed-out visitors see no claim status.
+- Only site admins see report notes. Never copy a note to the audit or logs. Drizzle puts bound
+  values in its error messages, so `reportPlayer` replaces an unexpected write error with a fixed
+  message and the SQLSTATE.
+- `players.email` is compared in SQL and never selected.
+
+Future practice stats and games should belong to the account that recorded them, not to the
+player, so that moving a link never moves them. Neither is built.
 
 Sign-in and sign-up with an immediate session honor a safe internal `next` path first.
 Otherwise `/auth/landing` sends linked accounts with no league owner or admin role to
@@ -168,6 +189,12 @@ If no other operator can sign in, a trusted project custodian independent of the
   - Several events at once (a parent and its linked events): take the event locks with `lockEvents`, ascending by event id, never "parent first" — a child's id can sort below its parent's.
   - Any operation mutating bracket structure/progression or lanes takes the event lock first.
   - Score submission locks only the match row.
+- **Player claims lock**: every app write to `player_claims` or `player_claim_reports` takes `lockPlayerClaims(tx)`, then reads state and decides. Site admin writes take the site lock and recheck the grant first. This path is separate from the order above: a transaction that writes claims or reports never takes an event, match, lane or handicap lock.
+  - Hard deletion of an account skips this lock. It locks the `auth.users` row, then cascades to the account's link and report. So **never hold an account's report while waiting for that account's row**, which an insert does through its foreign key. Otherwise the two deadlock. Do not read reports `FOR UPDATE`, and write in this order:
+    - Claim: insert the link, then delete the caller's report.
+    - Move: delete the old link by claim ID, insert the reporter's link, check that the account is still available, delete the report, then write the audit rows.
+    - Report: one `INSERT … ON CONFLICT (reporter_id) DO UPDATE`, never delete then insert.
+  - A conditional write that affects no rows, or a foreign key error on the account, is a 409 and rolls everything back. `integration/player-claim-report.db.int.test.ts` and `integration/site-player-reports.db.int.test.ts` prove the order against concurrent deletion.
 - **Bracket storage**: `brackets-manager` runs on `DrizzleBracketStorage` (`lib/repositories/bracket-storage.db.ts`), constructed per transaction with `(tx, eventId)`. Every read/update/delete is scoped to that event's bracket; throws on DB errors (rollback) instead of returning false; `position` in opponent JSON is structural and never changed by callers.
   - Live progression and edits use `DrizzleBracketStorage`. Two paths run the library on `MemoryBracketStorage` (`lib/services/bracket/memory-bracket-storage.ts`, request-local) instead, so they don't make a round trip per row: bracket creation generates the structure in memory and writes it with `insertGeneratedBracket` (ids reserved from the serial sequences in one statement, every reference remapped, one insert per table and chunk); match reset runs `find.nextMatches` over the snapshot it already loaded.
 - **Transactional flows today**:
@@ -265,15 +292,19 @@ future apps      approach.*, driving.*, …         FK to public.players(id)
 
 #### Player claim storage
 
-`putting_league.player_claims` has RLS enabled and no browser grants. Users see only their
-own claim outside site administration. Public profiles reveal no link status, and requesting
-an already linked player still creates a pending claim.
+`putting_league.player_claims` and `putting_league.player_claim_reports` have RLS enabled, no
+policies, no browser grants and no Realtime.
 
-Each Auth account has at most one row. A new request replaces a rejected row with a fresh ID.
-A partial unique index allows only one approved row per player. Hard-deleting an account
-cascades to its claim, leaving the player and results intact. Soft deletion retains the row,
-so an approved link still blocks another approval until a site admin removes it.
-Any claim, including a rejected one, prevents deletion of the player (`ON DELETE RESTRICT`).
+- `player_claims` is the link itself, with no status. `user_id` and `player_id` are each unique.
+- `player_claim_reports` holds at most one report per account (`reporter_id` is unique), with its
+  note and `dismissed_at`. It names the player, not the holder. An account has a link or a report,
+  never both. `lockPlayerClaims` enforces this, not a constraint.
+- Hard-deleting an account cascades to its link or report, leaving the player and results intact.
+  Soft deletion and bans keep both rows, so the player stays claimed until a site admin moves or
+  removes the link.
+- A link prevents deletion of the player (`ON DELETE RESTRICT`). Reports are deleted with it.
+- `app_server` can insert only the columns it supplies, so inserts use raw SQL: Drizzle's
+  `insert()` names every column, which the grants refuse.
 
 ### Migrations
 
