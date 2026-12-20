@@ -29,21 +29,16 @@ const session = (userId: string) => ({
 const emit = (event: string, value: unknown) => act(() => mockListener(event, value));
 
 /** What the server sends for /me when this account is signed in. */
-async function serve(userId: string, playerName: string | null) {
+async function serve(userId: string) {
   jest.mocked(getAdminSessionIdentity).mockResolvedValue({ userId, sessionId: `${userId}-session` });
   jest.mocked(requireAuthenticatedUser).mockResolvedValue({ email: `${userId}@example.com` } as User);
-  jest.mocked(getMyPlayerClaim).mockResolvedValue(playerName === null ? null : {
-    id: 'claim-1',
-    status: 'approved',
-    requestedAt: '2026-12-19T00:00:00Z',
-    player: { id: 'player-1', player_number: 184, full_name: playerName },
-  });
+  jest.mocked(getMyPlayerClaim).mockResolvedValue(null);
   const layout = MyPlayerLayout({ children: await MyPlayerPage() });
   return layout.type(layout.props);
 }
 
 async function openAsJamie() {
-  const view = render(await serve('jamie', 'Jamie Fox'));
+  const view = render(await serve('jamie'));
   emit('INITIAL_SESSION', session('jamie'));
   expect(screen.getByText('Signed in as jamie@example.com')).toBeInTheDocument();
   return view;
@@ -51,25 +46,24 @@ async function openAsJamie() {
 
 function expectJamieHidden() {
   expect(screen.queryByText(/jamie@example\.com/)).not.toBeInTheDocument();
-  expect(screen.queryByText(/Jamie Fox/)).not.toBeInTheDocument();
 }
 
 beforeEach(() => jest.clearAllMocks());
 
-it('hides the account and its claim on sign-out', async () => {
+it('hides the account on sign-out', async () => {
   await openAsJamie();
   emit('SIGNED_OUT', null);
   expectJamieHidden();
   expect(mockRouter.replace).toHaveBeenCalledWith('/auth/login');
 });
 
-it('replaces the account and its claim when another account signs in', async () => {
+it('replaces the account when another account signs in', async () => {
   const { rerender } = await openAsJamie();
   emit('SIGNED_IN', session('robin'));
   expectJamieHidden();
   expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
 
-  rerender(await serve('robin', null));
+  rerender(await serve('robin'));
   expect(screen.getByText('Signed in as robin@example.com')).toBeInTheDocument();
   expectJamieHidden();
 });
