@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { HelpLink } from '@/components/guide/help-link';
 import type { LeagueHandicapConfig, LeagueRosterEntry, ZoneSuggestion } from '@/lib/types/handicap';
 import { HandicapSettingsForm } from './handicap-settings-form';
 import { HandicapRoster, ZoneReviewQueue } from './handicap-roster';
@@ -48,6 +49,7 @@ export function HandicapManagement({ leagueId }: { leagueId: string }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <HelpLink to="handicaps" className="self-end">How do handicaps work?</HelpLink>
       <ZoneReviewQueue
         leagueId={leagueId}
         suggestions={suggestions}

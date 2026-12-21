@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/use-toast';
+import { HelpLink } from '@/components/guide/help-link';
 import { BRACKET_FORMATS, type BracketFormat } from '@/lib/brackets/format';
 import { BRACKET_FORMAT_LABELS } from '@/lib/utils/bracket-format';
 import type { LaneWithMatch } from '@/lib/types/bracket';
@@ -293,7 +294,7 @@ export function SecondChancePanel({ event }: { event: EventWithDetails }) {
   const knockedOut = `${summary.eliminated_count} player${summary.eliminated_count === 1 ? '' : 's'}`;
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
         <div className="space-y-1">
           <CardTitle>Second chance</CardTitle>
           <CardDescription>
@@ -301,6 +302,7 @@ export function SecondChancePanel({ event }: { event: EventWithDetails }) {
               ? `${STATUS_LABELS[summary.child.status]} · ${knockedOut} ${event.status === 'completed' ? 'eligible' : 'knocked out so far'}`
               : `${knockedOut} ${event.status === 'completed' ? 'eligible' : 'knocked out so far'}. Add them one at a time until its bracket starts.`}
           </CardDescription>
+          <HelpLink to="second-chance">How does second chance work?</HelpLink>
         </div>
         {summary.child ? (
           <Button asChild variant="outline">
@@ -383,6 +385,7 @@ export function SecondChanceRosterPanel({
             </Link>
             {roster?.parent_status === 'bracket' ? ', which is still in bracket play.' : '.'}
           </CardDescription>
+          <HelpLink to="second-chance#add-second-chance-players">How do I add players?</HelpLink>
         </div>
       </CardHeader>
       {roster?.can_sync && (

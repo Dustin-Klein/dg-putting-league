@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/use-toast';
 import Link from 'next/link';
 import type { EventWithDetails } from '@/lib/types/event';
 import { MissedPlayerMenu } from './missed-player';
+import { HelpLink } from '@/components/guide/help-link';
 
 interface MatchWithTeamInfo extends Match {
   team1?: Team;
@@ -220,10 +221,11 @@ export function BracketSection({
       </div>
 
       {isEditBracketMode && (
-        <div className="flex items-center justify-between bg-warning/15 border border-warning/25 text-warning rounded-lg px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-warning/15 border border-warning/25 text-warning rounded-lg px-4 py-2">
           <span className="text-sm font-medium">
             Edit Mode - Click matches to advance/remove teams, edit non-winner score corrections, or reset when winner/progression must change
           </span>
+          <HelpLink to="fix-results#fix-a-score">How do I fix a score?</HelpLink>
           <Button
               variant="ghost"
               size="sm"

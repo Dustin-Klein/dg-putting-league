@@ -63,6 +63,12 @@ describe('My Leagues', () => {
     render(<LeaguesList leagues={[]} />);
     expect(screen.getByText('Start your first league: set it up once, then add a night each week.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Your leagues' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /How do I set up a league/ })).toHaveAttribute('href', '/guide/setup');
+  });
+
+  it('hides the setup help once there are leagues', () => {
+    render(<LeaguesList leagues={leagues} />);
+    expect(screen.queryByRole('link', { name: /How do I set up a league/ })).not.toBeInTheDocument();
   });
 });
 

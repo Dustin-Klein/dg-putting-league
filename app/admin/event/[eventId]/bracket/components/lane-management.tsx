@@ -7,6 +7,7 @@ import { RefreshCw, Plus, Trash2, Wrench, Play, Unlock, Link, Share2, Undo2 } fr
 import NextLink from 'next/link';
 import { MatchStatus, type LaneLoans, type LaneWithMatch } from '@/lib/types/bracket';
 import { cn } from '@/lib/utils/utils';
+import { HelpLink } from '@/components/guide/help-link';
 
 interface LaneManagementProps {
   eventId: string;
@@ -309,6 +310,7 @@ export function LaneManagement({ eventId }: LaneManagementProps) {
               <span className="text-info">{lentNow.length} at second chance</span>
             </>
           )}
+          <HelpLink to="bracket-play#lane-maintenance">How do lanes work?</HelpLink>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">

@@ -1,4 +1,5 @@
 import { AccessCodeForm } from '@/components/access-code-form';
+import { HelpLink } from '@/components/guide/help-link';
 
 export default async function ScorePage({
   searchParams,
@@ -18,6 +19,7 @@ export default async function ScorePage({
           </p>
         </div>
         <AccessCodeForm autoFocus initialCode={initialCode} />
+        <HelpLink to="scoring" className="self-center">How do I keep score?</HelpLink>
       </div>
     </div>
   );

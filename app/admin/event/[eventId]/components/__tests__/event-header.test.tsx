@@ -112,11 +112,19 @@ describe('EventHeader', () => {
     expect(await screen.findByText('Qualifying · 3 of 3')).toBeInTheDocument();
   });
 
+  it('links admins to the run of show in a new tab', () => {
+    render(<EventHeader event={event()} />);
+    const link = screen.getByRole('link', { name: /How do I run the night/ });
+    expect(link).toHaveAttribute('href', '/guide/league-night#run-of-show');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
   it('shows no code, payments or money to non-admins', async () => {
     render(<EventHeader event={event({ viewer_is_admin: false, access_code: null, qualification_round_enabled: true })} />);
     expect(screen.queryByText(/Scoring code/)).not.toBeInTheDocument();
     expect(screen.queryByText(/unpaid/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Pot/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /How do I run the night/ })).not.toBeInTheDocument();
     await waitFor(() => expect(global.fetch).not.toHaveBeenCalled());
   });
 
