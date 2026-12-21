@@ -13,6 +13,25 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.2',
+    date: '2026-12-21',
+    sections: [
+      {
+        title: 'Fixed',
+        items: [
+          'Resetting a match result clears every later match that result had sent a team to, so nobody is left in the wrong round.',
+          'Complete anyway places teams still in the bracket above teams already knocked out, and payouts follow those places.',
+          'A double-elimination bracket with only 2 teams finishes normally, with the winner in first place.',
+          'Scorers see a message right away when a start, save or submit doesn’t go through. A frame that didn’t save stays on screen so you can try again.',
+          'If Pool A and Pool B have different numbers of players, the team preview shows both counts instead of leaving a paid player off every team.',
+          'A player who was substituted out stays out of the draw after you reopen registration. Their entry is marked Substituted out, and their payment stays on file.',
+          'The roster check before bracket play shows current payment counts, including payments marked on another device.',
+          'Smaller fixes: the Missed a player? menu fits phones, new players start in Pool B, removing a player warns that their qualification frames go too, and the zone distances card says why distances are fixed.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.1',
     date: '2026-12-21',
     sections: [
