@@ -6,12 +6,15 @@ import {
   frame_results,
   lanes,
   players,
+  qualification_frames,
+  qualification_rounds,
   team_member_substitutions,
   team_members,
   teams,
 } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import { buildMatchNumbers } from '@/lib/brackets/match-numbering';
+import { listSubbedOutEventPlayerIds, wasSubbedOut } from '@/lib/repositories/team-repository.db';
 import { fillByeDb, getOpenByesDb } from '@/lib/services/bracket/fill-bye';
 import { reopenRegistrationDb } from '@/lib/services/event/reopen-registration';
 import { substituteTeamMemberDb } from '@/lib/services/team/substitution';
@@ -245,6 +248,43 @@ describe('filling a Round 1 bye', () => {
 });
 
 describe('reopening registration', () => {
+  it('keeps A → B → C history through removal of B and reopening, until the event is deleted', async () => {
+    await withRollback(db, async (tx) => {
+      const { eventId } = await seedBracket(tx, { teams: 4, laneCount: 2 });
+      const snapshot = await getBracketSnapshot(tx, eventId);
+      const { teamId, members } = await teamOfParticipant(tx, snapshot, opponentId(playableMatches(snapshot)[0].opponent1)!);
+      const a = members[0].event_player_id;
+      const [entry] = await tx.select().from(event_players).where(eq(event_players.id, a));
+      const [round] = await tx.insert(qualification_rounds).values({ event_id: eventId, status: 'completed' })
+        .returning({ id: qualification_rounds.id });
+      await tx.insert(qualification_frames).values({
+        qualification_round_id: round.id, event_id: eventId, event_player_id: a,
+        frame_number: 1, putts_made: 2, points_earned: 2, putt_distance_ft: '25',
+      });
+
+      const [b, c] = await newPlayers(tx, 2);
+      const swap = (outEventPlayerId: string, playerId: string) =>
+        substituteTeamMemberDb(tx, eventId, teamId, null, { outEventPlayerId, playerId, reason: 'left_early' });
+      const first = await swap(a, b);
+      const second = await swap(first.inEventPlayerId, c);
+      expect(second.outEntryRemoved).toBe(true);
+      await expect(swap(second.inEventPlayerId, entry.player_id)).rejects.toThrow('was substituted out');
+
+      await reopenRegistrationDb(tx, eventId, { keepTeams: true });
+      const history = () => tx.select().from(team_member_substitutions).where(eq(team_member_substitutions.event_id, eventId));
+      expect(await history()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ team_id: null, out_event_player_id: a, in_event_player_id: null }),
+        expect.objectContaining({ team_id: null, out_player_id: b, out_event_player_id: null, in_event_player_id: second.inEventPlayerId }),
+      ]));
+      expect(await listSubbedOutEventPlayerIds(tx, eventId)).toEqual([a]);
+      expect(await wasSubbedOut(tx, eventId, entry.player_id)).toBe(true);
+      expect(await wasSubbedOut(tx, eventId, b)).toBe(true);
+
+      await tx.delete(events).where(eq(events.id, eventId));
+      expect(await history()).toEqual([]);
+    });
+  });
+
   it('goes back to pre-bracket with players kept, the bracket and teams removed and the teams remembered', async () => {
     await withRollback(db, async (tx) => {
       const event = await seedBracket(tx, { teams: 4, laneCount: 2 });

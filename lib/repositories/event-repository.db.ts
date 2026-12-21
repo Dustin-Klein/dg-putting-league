@@ -7,7 +7,7 @@ import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import type { BracketFormat, EventLinkType, EventStatus, PayoutPlace, TeamAssignment } from '@/lib/types/event';
 import type { EventPlayer, PaymentType } from '@/lib/types/player';
-import type { Team } from '@/lib/types/team';
+import type { Team, TeamSubstitution } from '@/lib/types/team';
 import type { LeagueAdminRole } from './league-repository.db';
 
 export interface EventData {
@@ -41,6 +41,7 @@ export interface EventData {
 export interface EventWithPlayersData extends EventData {
   players: EventPlayer[];
   teams: Team[];
+  past_substitutions?: TeamSubstitution[];
 }
 
 export interface AccessCodeEvent {
@@ -223,11 +224,13 @@ export async function getEventWithPlayers(
     }
   }
 
+  const pastSubstitutions: TeamSubstitution[] = [];
   if (teamsById.size > 0) {
     const substitutions = await ex
       .select({
         team_id: team_member_substitutions.team_id,
         slot: team_member_substitutions.slot,
+        out_player_id: team_member_substitutions.out_player_id,
         out_player_name: players.full_name,
         in_event_player_id: team_member_substitutions.in_event_player_id,
         reason: team_member_substitutions.reason,
@@ -238,9 +241,8 @@ export async function getEventWithPlayers(
       .where(eq(team_member_substitutions.event_id, eventId))
       .orderBy(asc(team_member_substitutions.created_at));
     for (const { team_id, created_at, reason, ...rest } of substitutions) {
-      const team = teamsById.get(team_id);
-      if (!team) continue;
-      (team.substitutions ??= []).push({
+      const team = team_id === null ? undefined : teamsById.get(team_id);
+      (team ? (team.substitutions ??= []) : pastSubstitutions).push({
         ...rest,
         reason: reason as NonNullable<Team['substitutions']>[number]['reason'],
         created_at: toIsoTimestamp(created_at),
@@ -252,6 +254,7 @@ export async function getEventWithPlayers(
     ...mapEvent(eventRows[0]),
     players: [...eventPlayerById.values()],
     teams: [...teamsById.values()],
+    ...(pastSubstitutions.length > 0 ? { past_substitutions: pastSubstitutions } : {}),
   };
 }
 
