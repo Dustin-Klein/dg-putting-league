@@ -5,10 +5,12 @@ import {
 import { requireEventAdmin } from '@/lib/services/event';
 import type { Team } from '@/lib/types/team';
 import {
+  assertEqualPools,
   buildTeamPairing,
   seedTeams,
   teamFormatError,
   teamSizeShortfallMessage,
+  UnevenDrawError,
   usesPools,
   type TeamEntrant,
   type TeamFormat,
@@ -101,7 +103,7 @@ export function computeTeamPairings(
 
   const shortfall = teamSizeShortfallMessage(entrants.length, teamSize);
   if (shortfall) {
-    throw new BadRequestError(shortfall);
+    throw new UnevenDrawError(shortfall);
   }
   const ordered = teamAssignment === 'random_flat' ? shuffle(entrants, randomInt) : [...entrants];
   const teams: TeamPairing[] = [];
@@ -121,16 +123,16 @@ function pairAcrossPools(
   const poolAPlayers = entrants.filter(entrant => entrant.pool === 'A');
   const poolBPlayers = entrants.filter(entrant => entrant.pool === 'B');
 
-  if (poolAPlayers.length === 0 || poolBPlayers.length === 0) {
-    throw new BadRequestError('Both Pool A and Pool B must have players to generate teams');
+  if (poolAPlayers.length + poolBPlayers.length !== entrants.length) {
+    throw new BadRequestError('Every player must be assigned to Pool A or Pool B');
   }
+  assertEqualPools(poolAPlayers.length, poolBPlayers.length);
 
   const shuffledPoolA = shuffle(poolAPlayers, randomInt);
   const shuffledPoolB = shuffle(poolBPlayers, randomInt);
 
-  const minPoolSize = Math.min(shuffledPoolA.length, shuffledPoolB.length);
   const teams: TeamPairing[] = [];
-  for (let i = 0; i < minPoolSize; i++) {
+  for (let i = 0; i < shuffledPoolA.length; i++) {
     teams.push(buildTeamPairing([shuffledPoolA[i], shuffledPoolB[i]]));
   }
 
