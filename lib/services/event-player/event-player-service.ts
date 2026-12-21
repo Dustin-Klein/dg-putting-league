@@ -6,8 +6,9 @@ import {
 import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
 import { PaymentType } from '@/lib/types/player';
 import { EventWithDetails } from '@/lib/types/event';
-import { withTransaction, type Executor } from '@/lib/db/tx';
+import { withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
+import { insertPlayer } from '@/lib/repositories/player-repository.db';
 import { getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
 import { previewEntryZones, refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 
@@ -41,10 +42,8 @@ export interface PoolAssignment extends PlayerScore {
   pool: 'A' | 'B';
 }
 
-/**
- * Add a player to an event
- */
-export async function addPlayerToEvent(eventId: string, playerId: string) {
+/** Authorize an event admin and require that the event still takes entries. */
+async function requireOpenEntry(eventId: string) {
   const { pg } = await requireEventAdmin(eventId);
 
   // Check event status - players can only be added when event is in pre-bracket status
@@ -52,18 +51,51 @@ export async function addPlayerToEvent(eventId: string, playerId: string) {
   if (event.status !== 'pre-bracket') {
     throw new BadRequestError('Players can only be added to events in pre-bracket status');
   }
+  return { pg, event };
+}
+
+async function enterPlayer(tx: Tx, event: EventWithDetails, playerId: string) {
+  const insertedId = await eventPlayerRepo.insertEventPlayer(tx, event.id, playerId, event.putt_distance_ft);
+  // A handicap entry gets the player's zone (opening their first period if needed).
+  await refreshEntrySnapshots(tx, event.id, { entryIds: [insertedId] });
+  const [entry, newIds] = await Promise.all([
+    eventPlayerRepo.getEventPlayer(tx, event.id, insertedId),
+    getNewEventPlayerIds(tx, event.id, [insertedId]),
+  ]);
+  return { ...entry, is_new: newIds.includes(insertedId) };
+}
+
+/**
+ * Add a player to an event
+ */
+export async function addPlayerToEvent(eventId: string, playerId: string) {
+  const { pg, event } = await requireOpenEntry(eventId);
 
   return withTransaction(pg, async (tx) => {
     const existingPlayer = await eventPlayerRepo.getEventPlayerByPlayerAndEvent(tx, eventId, playerId);
     if (existingPlayer) throw new BadRequestError('Player is already in this event');
-    const insertedId = await eventPlayerRepo.insertEventPlayer(tx, eventId, playerId, event.putt_distance_ft);
-    // A handicap entry gets the player's zone (opening their first period if needed).
-    await refreshEntrySnapshots(tx, eventId, { entryIds: [insertedId] });
-    const [entry, newIds] = await Promise.all([
-      eventPlayerRepo.getEventPlayer(tx, eventId, insertedId),
-      getNewEventPlayerIds(tx, eventId, [insertedId]),
-    ]);
-    return { ...entry, is_new: newIds.includes(insertedId) };
+    return enterPlayer(tx, event, playerId);
+  });
+}
+
+/**
+ * Create a player, with their default pool in the event's league, and enter them in
+ * the event. All or nothing: a failed entry leaves no player behind.
+ */
+export async function createPlayerInEvent(
+  eventId: string,
+  input: { name: string; email: string; nickname?: string; defaultPool?: 'A' | 'B' }
+) {
+  const { pg, event } = await requireOpenEntry(eventId);
+
+  return withTransaction(pg, async (tx) => {
+    const player = await insertPlayer(tx, {
+      full_name: input.name,
+      email: input.email,
+      nickname: input.nickname,
+      setting: input.defaultPool ? { league_id: event.league_id, default_pool: input.defaultPool } : undefined,
+    });
+    return enterPlayer(tx, event, player.id);
   });
 }
 

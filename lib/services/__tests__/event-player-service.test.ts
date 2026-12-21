@@ -3,6 +3,7 @@
  *
  * Tests for event player management functions:
  * - addPlayerToEvent()
+ * - createPlayerInEvent()
  * - removePlayerFromEvent()
  * - updatePlayerPayment()
  * - computePoolAssignments()
@@ -10,6 +11,7 @@
 
 import {
   BadRequestError,
+  ForbiddenError,
   NotFoundError,
 } from '@/lib/errors';
 import {
@@ -46,6 +48,10 @@ jest.mock('@/lib/repositories/event-repository.db', () => ({
   getNewEventPlayerIds: jest.fn(),
 }));
 
+jest.mock('@/lib/repositories/player-repository.db', () => ({
+  insertPlayer: jest.fn(),
+}));
+
 jest.mock('@/lib/repositories/event-player-repository.db', () => ({
   getEventPlayerByPlayerAndEvent: jest.fn(),
   insertEventPlayer: jest.fn(),
@@ -61,9 +67,12 @@ import { createClient } from '@/lib/supabase/server';
 import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
+import { insertPlayer } from '@/lib/repositories/player-repository.db';
+import { withTransaction } from '@/lib/db/tx';
 import { getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
 import {
   addPlayerToEvent,
+  createPlayerInEvent,
   removePlayerFromEvent,
   updatePlayerPayment,
   computePoolAssignments,
@@ -140,6 +149,63 @@ describe('Event Player Service', () => {
       await expect(addPlayerToEvent(eventId, playerId)).rejects.toThrow(
         'Player is already in this event'
       );
+    });
+  });
+
+  describe('createPlayerInEvent', () => {
+    const eventId = 'event-123';
+    const input = { name: 'Sam Chains', email: 'sam@example.com', nickname: 'Sam' };
+
+    it('creates the player and their entry in one transaction', async () => {
+      const event = createMockEventWithDetails({ id: eventId, status: 'pre-bracket' });
+      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      const tx = { name: 'tx' };
+      (withTransaction as jest.Mock).mockImplementationOnce(async (_ex, fn) => fn(tx));
+      (insertPlayer as jest.Mock).mockResolvedValue({ id: 'new-player' });
+      (eventPlayerRepo.insertEventPlayer as jest.Mock).mockResolvedValue('ep-1');
+      const entry = createMockEventPlayer({ id: 'ep-1', event_id: eventId, player_id: 'new-player' });
+      (eventPlayerRepo.getEventPlayer as jest.Mock).mockResolvedValue(entry);
+      (getNewEventPlayerIds as jest.Mock).mockResolvedValue(['ep-1']);
+
+      await expect(createPlayerInEvent(eventId, { ...input, defaultPool: 'A' })).resolves.toEqual({ ...entry, is_new: true });
+
+      expect(withTransaction).toHaveBeenCalledTimes(1);
+      expect(insertPlayer).toHaveBeenCalledWith(tx, {
+        full_name: 'Sam Chains',
+        email: 'sam@example.com',
+        nickname: 'Sam',
+        setting: { league_id: event.league_id, default_pool: 'A' },
+      });
+      expect(eventPlayerRepo.insertEventPlayer).toHaveBeenCalledWith(tx, eventId, 'new-player', event.putt_distance_ft);
+      expect(refreshEntrySnapshots).toHaveBeenCalledWith(tx, eventId, { entryIds: ['ep-1'] });
+    });
+
+    it('saves no league setting without a default pool', async () => {
+      (getEventWithPlayers as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: eventId, status: 'pre-bracket' }));
+      (insertPlayer as jest.Mock).mockResolvedValue({ id: 'new-player' });
+      (getNewEventPlayerIds as jest.Mock).mockResolvedValue([]);
+
+      await createPlayerInEvent(eventId, input);
+
+      expect(insertPlayer).toHaveBeenCalledWith(mockSupabase, expect.objectContaining({ setting: undefined }));
+    });
+
+    it('writes nothing when the caller is not an event admin', async () => {
+      (requireEventAdmin as jest.Mock).mockRejectedValue(new ForbiddenError('Insufficient permissions'));
+
+      await expect(createPlayerInEvent(eventId, input)).rejects.toThrow(ForbiddenError);
+      expect(withTransaction).not.toHaveBeenCalled();
+      expect(insertPlayer).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing once the event has left pre-bracket', async () => {
+      (getEventWithPlayers as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: eventId, status: 'bracket' }));
+
+      await expect(createPlayerInEvent(eventId, input)).rejects.toThrow(
+        'Players can only be added to events in pre-bracket status'
+      );
+      expect(withTransaction).not.toHaveBeenCalled();
+      expect(insertPlayer).not.toHaveBeenCalled();
     });
   });
 
