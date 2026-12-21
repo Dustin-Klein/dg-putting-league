@@ -13,13 +13,8 @@ export async function GET(
 ) {
   try {
     const { eventId } = await params;
-    const payouts = await getEventPayouts(eventId);
-
-    if (!payouts) {
-      return NextResponse.json({ error: 'No entry fee set for this event' }, { status: 404 });
-    }
-
-    return NextResponse.json(payouts);
+    // null when the event has no entry fee
+    return NextResponse.json(await getEventPayouts(eventId));
   } catch (error) {
     return handleError(error);
   }
