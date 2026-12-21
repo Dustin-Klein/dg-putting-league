@@ -95,6 +95,8 @@ export interface EventWithDetails {
   handicap_enabled: boolean;
   created_at: string;
   players: import('./player').EventPlayer[];
+  /** Admin-only entry IDs excluded from the draw after reopening. */
+  substituted_out_ids?: string[];
   teams?: import('./team').Team[];
   /** Admin-only: substitutions whose team is gone (registration was reopened since); the players stay out. */
   past_substitutions?: import('./team').TeamSubstitution[];

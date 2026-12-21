@@ -130,6 +130,7 @@ export function PlayerManagement({
 
   const showQualificationColumn = event.qualification_round_enabled && event.status === 'pre-bracket';
   const showZoneColumn = event.handicap_enabled;
+  const substitutedOut = useMemo(() => new Set(event.substituted_out_ids), [event.substituted_out_ids]);
 
   const handleSort = (column: string) => {
     setSortConfig(prev => {
@@ -344,8 +345,14 @@ export function PlayerManagement({
   };
 
   // Handle removing a player from the event
-  const handleRemovePlayer = async (eventPlayerId: string) => {
-    if (!confirm(`Are you sure you want to remove this player from the event?${event.qualification_round_enabled ? ' Their qualification frames are deleted too.' : ''}`)) {
+  const handleRemovePlayer = async (eventPlayer: EventWithDetails['players'][number]) => {
+    const eventPlayerId = eventPlayer.id;
+    const frames = event.qualification_round_enabled ? ' Their qualification frames are deleted too.' : '';
+    const deletes = eventPlayer.counts_toward_payout === false ? 'their payment' : 'their payment and their payout entry';
+    const message = substitutedOut.has(eventPlayerId)
+      ? `${eventPlayer.player.full_name} was substituted out and already stays out of the draw. Removing them also deletes ${deletes}.${frames} Remove them anyway?`
+      : `Are you sure you want to remove this player from the event?${frames}`;
+    if (!confirm(message)) {
       return;
     }
 
@@ -692,6 +699,9 @@ export function PlayerManagement({
                     ) : (
                       eventPlayer.player.full_name
                     )}
+                    {substitutedOut.has(eventPlayer.id) && (
+                      <Badge variant="secondary" className="mt-1 block w-fit whitespace-nowrap">Substituted out</Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">
@@ -767,7 +777,7 @@ export function PlayerManagement({
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => handleRemovePlayer(eventPlayer.id)}
+                        onClick={() => handleRemovePlayer(eventPlayer)}
                         disabled={isAddingPlayer}
                       >
                         <X className="h-4 w-4" />

@@ -213,9 +213,11 @@ export const troubleshootingPage: GuidePage = {
           <p>
             <strong>Bracket started:</strong> use <Ui>Substitute a player</Ui> with the reason{' '}
             <Ui>Wrong player entered</Ui>. Frames already putted stay on the name they were scored
-            under. The player swapped out can’t be substituted back in, but if you later{' '}
-            <GuideLink to="late-changes#reopen-registration">reopen registration</GuideLink>, a player
-            with recorded frames comes back as an entrant. Check the roster before restarting play.
+            under. The player swapped out can’t be substituted back in. If you later{' '}
+            <GuideLink to="late-changes#reopen-registration">reopen registration</GuideLink>,
+            their entry is marked <Ui>Substituted out</Ui> and stays out of the draw. Leave it in
+            place to keep their qualification frames, payment and payout entry. Bracket frames go
+            with the bracket.
           </p>
           <p>
             Details: <GuideLink to="late-changes#substitute">Substitute a player</GuideLink>.
@@ -298,9 +300,13 @@ export const troubleshootingPage: GuidePage = {
       body: (
         <>
           <p>
-            The bracket only starts when the players split evenly into teams. If Pool A and Pool B
-            are uneven, the preview shows how many paid players are in each pool. If it says some
-            players aren’t marked paid, sort that out first. If you kept teams, the remaining players still need partners.
+            If the eligible players don’t split evenly into teams, the roster check shows a size
+            warning and disables <Ui>Preview teams</Ui>. If you kept teams, the remaining players
+            still need partners.
+          </p>
+          <p>
+            If uneven pools stop the preview, check any unpaid players it reports first. Once
+            everyone is marked paid, the preview shows both pool counts if they’re still uneven.
           </p>
           <p>
             Add your floater with <Ui>Add Player</Ui>, or remove someone who agrees to sit out.

@@ -1,4 +1,5 @@
 import 'server-only';
+import { eligibleRoster } from '@/lib/utils/roster-check';
 import { redirect } from 'next/navigation';
 import { EventWithDetails, PayoutPlace, type MatchProgress, type TeamAssignment } from '@/lib/types/event';
 import { matchProgress } from '@/lib/utils/event-progress';
@@ -498,13 +499,14 @@ export async function validateEventStatusTransition(
 
   // Validation for pre-bracket to bracket transition
   if (currentStatus === 'pre-bracket' && newStatus === 'bracket') {
-    const shortfall = teamSizeShortfallMessage(currentEvent.players.length, currentEvent.team_size);
+    const players = eligibleRoster(currentEvent.players, currentEvent.substituted_out_ids);
+    const shortfall = teamSizeShortfallMessage(players.length, currentEvent.team_size);
     if (shortfall) {
       throw new BadRequestError(`${shortfall} before starting bracket play`);
     }
 
     // Always check payment
-    const unpaidPlayers = currentEvent.players.filter(
+    const unpaidPlayers = players.filter(
       (player) => player.payment_type === null
     );
     if (unpaidPlayers.length > 0) {
@@ -523,7 +525,7 @@ export async function validateEventStatusTransition(
 
       const frameCounts = await eventDb.getQualificationFrameCounts(pg, eventId);
 
-      const incompletePlayers = currentEvent.players.filter(
+      const incompletePlayers = players.filter(
         (player) => (frameCounts[player.id] || 0) < qualificationRound.frame_count
       );
 
@@ -748,14 +750,15 @@ export async function previewTeams(eventId: string): Promise<TeamPreview> {
     throw new BadRequestError('Team preview is only available for events in pre-bracket status');
   }
   // Starting the bracket still requires everyone paid; the preview shows only who has.
-  const paidPlayers = (registered.players ?? []).filter((player) => player.payment_type != null);
+  const eligible = eligibleRoster(registered.players, registered.substituted_out_ids);
+  const paidPlayers = eligible.filter((player) => player.payment_type != null);
   if (paidPlayers.length === 0) {
     throw new BadRequestError('No players have been marked as paid yet');
   }
   try {
     return await computeTeamPreview(pg, eventId, { ...registered, players: paidPlayers });
   } catch (error) {
-    const unpaid = (registered.players ?? []).length - paidPlayers.length;
+    const unpaid = eligible.length - paidPlayers.length;
     if (!(error instanceof UnevenDrawError) || unpaid === 0) throw error;
     throw new BadRequestError(
       `${unpaid} registered player${unpaid === 1 ? " isn't" : "s aren't"} marked paid, and the ${paidPlayers.length} paid can't be split into even teams. Mark everyone paid or remove whoever isn't playing, then preview again.`
@@ -959,8 +962,8 @@ export async function startBracket(
       throw new BadRequestError('Pool assignments apply only to the random doubles draw');
     }
 
-    const eventPlayerIds = await eventPlayerDb.getEventPlayerIds(tx, eventId);
-    assertRosterCurrent(eventPlayerIds, authoritativeScores);
+    const { entryIds, substitutedOutIds } = await eventPlayerDb.getEventRosterIds(tx, eventId);
+    assertRosterCurrent(eligibleRoster(entryIds, substitutedOutIds), authoritativeScores);
     const assignments = pools
       ? resolvePoolAssignments({ players: authoritativeScores, providedPoolAssignments: poolAssignments! })
       : null;

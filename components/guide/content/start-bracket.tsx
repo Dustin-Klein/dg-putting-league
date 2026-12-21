@@ -93,12 +93,15 @@ export const startBracketPage: GuidePage = {
           </Steps>
           <Callout kind="warning">
             <p>
-              The preview only includes players marked paid, so mark everyone paid before you
-              preview. Doubles need an even number paid. If Pool A and Pool B are uneven, the
-              preview stops, even if you kept teams when you reopened registration. It says how many
-              players aren’t marked paid; once everyone is, it shows both pool counts. Then add or
-              remove a player so the pools match, and preview again. Triples and
-              teams of 4 need the paid count to divide by 3 or 4. Singles takes any count.
+              If the eligible players don’t split evenly into teams, the roster check shows a
+              size warning and disables <Ui>Preview teams</Ui>. Doubles need an even number,
+              triples a multiple of 3 and teams of 4 a multiple of 4. Singles takes any count.
+            </p>
+            <p>
+              The preview only includes paid players. If uneven pools stop the preview, it
+              tells you how many players aren’t marked paid. Once everyone is marked paid,
+              it shows both pool counts if they’re still uneven. Add or remove players to
+              balance the pools, even if you kept teams when you reopened registration.
             </p>
           </Callout>
           <p>

@@ -1,4 +1,5 @@
 import 'server-only';
+import { eligibleRoster } from '@/lib/utils/roster-check';
 import {
   NotFoundError,
   BadRequestError,
@@ -249,12 +250,13 @@ export async function computePlayerScoresDb(
   eventId: string,
   event: EventWithDetails
 ): Promise<PlayerScore[]> {
-  if (!event.players || event.players.length === 0) {
+  const players = eligibleRoster(event.players ?? [], event.substituted_out_ids);
+  if (players.length === 0) {
     throw new BadRequestError('No players registered for this event');
   }
 
   // Check if pools are already assigned
-  const playersWithPools = event.players.filter(player => player.pool);
+  const playersWithPools = players.filter(player => player.pool);
   if (playersWithPools.length > 0) {
     throw new BadRequestError('Players have already been assigned to pools');
   }
@@ -271,7 +273,7 @@ export async function computePlayerScoresDb(
 
   if (event.qualification_round_enabled) {
     const totals = await eventPlayerRepo.getQualificationScores(pg, eventId);
-    playersWithScores = event.players.map((eventPlayer) => ({
+    playersWithScores = players.map((eventPlayer) => ({
       eventPlayerId: eventPlayer.id,
       playerId: eventPlayer.player_id,
       playerName: eventPlayer.player.full_name,
@@ -280,11 +282,11 @@ export async function computePlayerScoresDb(
       defaultPool: (eventPlayer.player.default_pool || 'B') as 'A' | 'B',
     }));
   } else {
-    const pfaScores = await computePfaScores(pg, event.players.map((ep) => ep.player_id), {
+    const pfaScores = await computePfaScores(pg, players.map((ep) => ep.player_id), {
       leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
     });
 
-    playersWithScores = event.players.map((eventPlayer) => {
+    playersWithScores = players.map((eventPlayer) => {
       const { score, scoringMethod } = pfaScores.get(eventPlayer.player_id)!;
       return {
         eventPlayerId: eventPlayer.id,

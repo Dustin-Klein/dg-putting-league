@@ -4,6 +4,7 @@ import type { Executor } from '@/lib/db/tx';
 import { events, event_players, players, qualification_frames, qualification_rounds } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { InternalError, NotFoundError } from '@/lib/errors';
+import { notSubstitutedOut } from './event-player-repository.db';
 import { entryZoneStamp } from './frame-repository.db';
 
 export interface QualificationRound {
@@ -264,6 +265,14 @@ export async function recordQualificationFrames(
   return written.map(mapFrame);
 }
 
+function eligibleForQualification(ex: Executor, eventId: string) {
+  return and(
+    eq(event_players.event_id, eventId),
+    isNotNull(event_players.payment_type),
+    notSubstitutedOut(ex, eventId)
+  );
+}
+
 export async function getEventPlayersQualificationStatus(
   ex: Executor,
   eventId: string
@@ -283,7 +292,7 @@ export async function getEventPlayersQualificationStatus(
       eq(qualification_frames.event_player_id, event_players.id),
       eq(qualification_frames.event_id, eventId)
     ))
-    .where(and(eq(event_players.event_id, eventId), isNotNull(event_players.payment_type)))
+    .where(eligibleForQualification(ex, eventId))
     .groupBy(event_players.id, event_players.player_id, players.full_name);
 
   return rows.map((row) => {
@@ -315,6 +324,6 @@ export async function getPaidEventPlayers(ex: Executor, eventId: string): Promis
     player: { id: players.id, full_name: players.full_name, nickname: players.nickname, player_number: players.player_number },
   }).from(event_players)
     .innerJoin(players, eq(players.id, event_players.player_id))
-    .where(and(eq(event_players.event_id, eventId), isNotNull(event_players.payment_type)));
+    .where(eligibleForQualification(ex, eventId));
   return rows.map((row) => ({ ...row, putt_distance_ft: Number(row.putt_distance_ft) }));
 }

@@ -2,6 +2,7 @@ import type { EventPlayer } from '@/lib/types/player';
 import {
   keptTeamsStatus,
   paymentSplit,
+  rosterCheck,
   rosterLayout,
   rosterRows,
   zoneCounts,
@@ -66,13 +67,13 @@ describe('paymentSplit', () => {
       entry('3', 'C', { payment_type: 'electronic' }),
       entry('4', 'D', { payment_type: null }),
     ];
-    expect(paymentSplit(players, 10)).toEqual({ cash: 2, electronic: 1, waived: 0, unpaid: 1, cashTotal: 20 });
+    expect(paymentSplit(players, 10)).toEqual({ cash: 2, electronic: 1, waived: 0, cashTotal: 20 });
     expect(paymentSplit(players, null).cashTotal).toBeNull();
   });
 
   it('counts waived separately, not as unpaid or cash', () => {
     const players = [entry('1', 'A', { payment_type: 'cash' }), entry('2', 'B', { payment_type: 'waived' })];
-    expect(paymentSplit(players, 10)).toEqual({ cash: 1, electronic: 0, waived: 1, unpaid: 0, cashTotal: 10 });
+    expect(paymentSplit(players, 10)).toEqual({ cash: 1, electronic: 0, waived: 1, cashTotal: 10 });
   });
 });
 
@@ -93,4 +94,22 @@ describe('keptTeamsStatus', () => {
     expect(status.keptCount).toBe(2);
     expect(status.needTeam.map((p) => p.id)).toEqual(['c', 'e', 'f']);
   });
+});
+
+it('counts payments for substituted-out entries but excludes them from teams and zones by entry ID', () => {
+  const out = entry('old', 'Sam', { zone: null });
+  const event = {
+    players: [out, entry('2', 'Lee'), entry('3', 'Pat', { payment_type: 'waived' })],
+    team_size: 2, handicap_enabled: true, entry_fee_per_player: 10, substituted_out_ids: ['old'],
+  };
+  expect(rosterCheck(event)).toMatchObject({
+    playerCount: 2, teamCount: 1, shortfall: null, substitutedOut: [out], missingZone: [],
+    zones: [{ zone: 1, count: 2 }], split: { cash: 2, cashTotal: 20, waived: 1 },
+  });
+  event.players[0] = { ...out, payment_type: null };
+  expect(rosterCheck(event)).toMatchObject({ unpaid: 0, split: { cash: 1, waived: 1 } });
+  event.players[1] = { ...event.players[1], payment_type: null };
+  expect(rosterCheck(event)).toMatchObject({ unpaid: 1 });
+  event.players[0] = { ...out, id: 'new' };
+  expect(rosterCheck(event)).toMatchObject({ playerCount: 3, substitutedOut: [] });
 });
