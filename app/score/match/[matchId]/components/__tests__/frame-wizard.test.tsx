@@ -100,6 +100,7 @@ const defaultProps = {
   bonusPointEnabled: true,
   standardFrames: 5,
   currentFrame: 1,
+  error: null,
   onScoreChange: jest.fn(),
   onScoreClear: jest.fn(),
   onNextFrame: jest.fn().mockResolvedValue(undefined),

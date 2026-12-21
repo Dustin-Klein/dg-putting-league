@@ -10,6 +10,23 @@ import { ReviewSubmit } from './components/review-submit';
 import type { WizardStage, MatchInfo, ScoreState } from './components/wizard-types';
 import { getFrameNumbers, getScoreKey, areScoresTiedWithLocalScores } from './components/wizard-types';
 
+const SAVE_UNCONFIRMED = "Couldn't confirm the save. Check the scores and try again.";
+
+/** Sends a scoring request; failures throw the server's message, or `fallback` if there is none. */
+async function sendScoring(url: string, method: 'PUT' | 'PATCH', body: object, fallback: string): Promise<Response> {
+  const response = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+
+  if (!response?.ok) {
+    const data = await response?.json().catch(() => null);
+    throw new Error(data?.error || fallback);
+  }
+  return response;
+}
+
 export default function MatchScoringPage({
   params,
 }: {
@@ -58,10 +75,10 @@ export default function MatchScoringPage({
       // The event's scoring settings come with the match.
       setBonusPointEnabled(data.bonus_point_enabled);
       setBracketFrameCount(data.bracket_frame_count);
-      setError(null);
     } catch (err) {
       if (signal.aborted) return;
-      setError(err instanceof Error ? err.message : 'Failed to load match');
+      // Not in the banner: a message there means a save, start or submit wasn't confirmed.
+      console.error('Failed to load match:', err);
     } finally {
       if (!signal.aborted) setIsLoading(false);
     }
@@ -117,6 +134,7 @@ export default function MatchScoringPage({
   // Save all local scores for a frame to the server
   const saveFrameScores = useCallback(async (frameNumber: number): Promise<boolean> => {
     if (!accessCode || !matchId || !match) return true;
+    setError(null);
 
     // Collect all local scores for this frame
     const allPlayers = [...match.team_one.players, ...match.team_two.players];
@@ -137,22 +155,15 @@ export default function MatchScoringPage({
     if (frameScores.length === 0) return true;
 
     try {
-      const response = await fetch(`/api/score/match/${matchId}/batch`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          access_code: accessCode,
-          frame_number: frameNumber,
-          scores: frameScores,
-        }),
-      });
+      const response = await sendScoring(
+        `/api/score/match/${matchId}/batch`,
+        'PUT',
+        { access_code: accessCode, frame_number: frameNumber, scores: frameScores },
+        SAVE_UNCONFIRMED
+      );
 
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to save scores');
-      }
-
-      const updatedMatch = await response.json();
+      const updatedMatch = await response.json().catch(() => null);
+      if (!updatedMatch) throw new Error(SAVE_UNCONFIRMED);
       // A read still in flight started before this save; the save's result is newer.
       matchRefresh.invalidate();
       setMatch(updatedMatch);
@@ -170,7 +181,7 @@ export default function MatchScoringPage({
       return true;
     } catch (err) {
       console.error('Failed to save frame scores:', err);
-      setError(err instanceof Error ? err.message : 'Failed to save scores');
+      setError(err instanceof Error ? err.message : SAVE_UNCONFIRMED);
       return false;
     }
   }, [accessCode, matchId, match, localScores, matchRefresh]);
@@ -214,45 +225,40 @@ export default function MatchScoringPage({
     setError(null);
 
     try {
-      const response = await fetch(`/api/score/match/${matchId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access_code: accessCode }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to complete match');
-      }
+      await sendScoring(
+        `/api/score/match/${matchId}`,
+        'PATCH',
+        { access_code: accessCode },
+        "Couldn't confirm the match was submitted. Try again."
+      );
 
       router.push('/score/matches');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to complete match');
+      setError(err instanceof Error ? err.message : "Couldn't confirm the match was submitted. Try again.");
     } finally {
       setIsCompleting(false);
     }
   };
 
   // Wizard navigation handlers
-  const handleBeginScoring = () => {
-    if (bracketFrameCount === null) return;
+  const handleBeginScoring = async () => {
+    if (!accessCode || !matchId || bracketFrameCount === null) return;
 
     // Transition match to Running so admin idle timer clears
-    if (accessCode && matchId) {
-      fetch(`/api/score/match/${matchId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access_code: accessCode, action: 'start' }),
-      })
-        .then((res) => {
-          if (!res.ok) {
-            console.error(`Failed to start match ${matchId}: ${res.status}`);
-          }
-        })
-        .catch((err) => {
-          console.error(`Failed to start match ${matchId}:`, err);
-        });
+    setError(null);
+    try {
+      await sendScoring(
+        `/api/score/match/${matchId}`,
+        'PATCH',
+        { access_code: accessCode, action: 'start' },
+        "Couldn't confirm the match started. Try again."
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't confirm the match started. Try again.");
+      return;
     }
+    // The lane may have been assigned since this match was loaded.
+    matchRefresh.refresh();
 
     // If match already has scores, start from where they left off
     if (match && match.frames.length > 0) {
@@ -358,6 +364,7 @@ export default function MatchScoringPage({
       return (
         <MatchSetup
           match={match}
+          error={error}
           onBeginScoring={handleBeginScoring}
           onBack={handleBackToMatches}
         />
@@ -371,6 +378,7 @@ export default function MatchScoringPage({
           bonusPointEnabled={bonusPointEnabled}
           standardFrames={bracketFrameCount}
           currentFrame={currentFrame}
+          error={error}
           onScoreChange={handleScoreChange}
           onScoreClear={handleScoreClear}
           onNextFrame={handleNextFrame}

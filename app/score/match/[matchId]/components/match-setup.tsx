@@ -1,23 +1,27 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils/utils';
 import { MatchStatus, getStatusLabel } from '@/lib/types/bracket';
 import { sortBySlot } from '@/lib/utils/team-utils';
 import { ZoneBadge } from '@/components/zone-badge';
 import { PoolBadge } from '@/components/pool-badge';
 import { ScoringBoard, ScoringFooter } from '@/app/score/components/scoring-wizard/scoring-board';
+import { useWizardActionState } from '@/app/score/components/scoring-wizard/use-wizard-action-state';
 import { MatchMeta } from './frame-wizard-header';
+import { ScoringErrorBanner } from './scoring-error-banner';
 import type { MatchInfo, PlayerInfo, TeamInfo } from './wizard-types';
 
 interface MatchSetupProps {
   match: MatchInfo;
-  onBeginScoring: () => void;
+  error: string | null;
+  onBeginScoring: () => Promise<void>;
   onBack: () => void;
 }
 
-export function MatchSetup({ match, onBeginScoring, onBack }: MatchSetupProps) {
+export function MatchSetup({ match, error, onBeginScoring, onBack }: MatchSetupProps) {
+  const { isSaving: isStarting, runAction } = useWizardActionState();
   const isCompleted = match.status === MatchStatus.Completed;
   const isRunning = match.status === MatchStatus.Running;
   const scoredFrames = match.frames.length;
@@ -55,13 +59,18 @@ export function MatchSetup({ match, onBeginScoring, onBack }: MatchSetupProps) {
       </div>
 
       <ScoringFooter>
+        <ScoringErrorBanner error={error} />
         <Button
           className="w-full h-14 rounded-[14px] text-[17px]"
-          onClick={onBeginScoring}
-          disabled={isCompleted}
+          onClick={() => void runAction(onBeginScoring)}
+          disabled={isCompleted || isStarting}
         >
           {isCompleted ? 'Match Completed' : isRunning && scoredFrames > 0 ? 'Resume scoring' : 'Begin Scoring'}
-          {!isCompleted && <ArrowRight className="size-[18px]" />}
+          {isStarting ? (
+            <Loader2 className="size-[18px] animate-spin" />
+          ) : (
+            !isCompleted && <ArrowRight className="size-[18px]" />
+          )}
         </Button>
         {!isCompleted && (
           <p className="text-[13px] text-muted-foreground text-center">

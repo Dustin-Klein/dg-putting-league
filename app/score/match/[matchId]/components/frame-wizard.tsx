@@ -7,6 +7,7 @@ import { FrameNavigation, frameLabel } from '@/app/score/components/scoring-wiza
 import { ScoringFooter } from '@/app/score/components/scoring-wizard/scoring-board';
 import { getResolvedScore } from '@/app/score/components/scoring-wizard/scoring-utils';
 import { FrameWizardHeader } from './frame-wizard-header';
+import { ScoringErrorBanner } from './scoring-error-banner';
 import { TeamScoringSection } from './team-scoring-section';
 import { useMatchFrameWizard } from './use-match-frame-wizard';
 import { useRoomyLayout } from './use-roomy-layout';
@@ -18,6 +19,7 @@ interface FrameWizardProps {
   bonusPointEnabled: boolean;
   standardFrames: number;
   currentFrame: number;
+  error: string | null;
   onScoreChange: (eventPlayerId: string, frameNumber: number, puttsMade: number) => void;
   onScoreClear: (eventPlayerId: string, frameNumber: number) => void;
   onNextFrame: () => Promise<void>;
@@ -33,6 +35,7 @@ export function FrameWizard({
   bonusPointEnabled,
   standardFrames,
   currentFrame,
+  error,
   onScoreChange,
   onScoreClear,
   onNextFrame,
@@ -114,6 +117,7 @@ export function FrameWizard({
       </div>
 
       <ScoringFooter className="pt-2 pb-2.5">
+        <ScoringErrorBanner error={error} />
         <p role="status" className="sr-only">
           {frameComplete
             ? `Frame ${currentLabel} complete`

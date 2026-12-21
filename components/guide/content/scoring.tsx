@@ -172,13 +172,15 @@ export const scoringPage: GuidePage = {
         <>
           <p>
             If <Ui>Next frame</Ui> doesn’t move you forward or the screen seems stuck,
-            stop and tell the organizer your match number and lane. You may see no
-            error message while scoring.
+            read the message above the buttons. The app couldn’t confirm the save. Check the
+            frame’s scores, then tap <Ui>Next frame</Ui> again. Saving a frame twice doesn’t
+            count it twice. If it still fails, show the organizer the message and tell them your
+            match number and lane.
           </p>
           <p>
-            On the review screen, show the organizer any error message. If you see
-            {' '}<Ui>Match is already completed</Ui>, stop scoring. If the result is wrong,
-            give the organizer the correct scores.
+            If you see <Ui>Match is already completed</Ui>, its result is already in. Stop
+            scoring and tap <Ui>Back to matches</Ui>. If the result is wrong, give the organizer
+            the correct scores.
           </p>
         </>
       ),
