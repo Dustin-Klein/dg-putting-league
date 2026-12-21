@@ -1,3 +1,4 @@
+import { Callout, GuideLink, Steps, Ui } from '../guide-parts';
 import type { GuidePage } from '../types';
 
 export const startBracketPage: GuidePage = {
@@ -10,32 +11,264 @@ export const startBracketPage: GuidePage = {
     {
       id: 'roster-check',
       title: 'The roster check',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            Starting the bracket closes registration. After that, adding someone means a
+            substitution, an open bye or reopening registration, so the app asks you to check
+            the roster first.
+          </p>
+          <Steps>
+            <li>
+              Tap <Ui>Start Bracket Play</Ui> in the event header. The{' '}
+              <Ui>Close registration and start the bracket?</Ui> check opens.
+            </li>
+            <li>
+              Read the count line, for example <Ui dynamic>20 players · 10 teams · everyone marked paid</Ui>,
+              and the split by payment below it. <Ui>Does that match the cash box and payment app?</Ui>{' '}
+              If not, someone is missing or marked wrong.
+            </li>
+            <li>
+              On a handicap night, check the zone line. <Ui>Every player has a zone</Ui> is what
+              you want. If it says <Ui dynamic>2 without a zone</Ui>, it names them.
+            </li>
+            <li>
+              Call last call, then tick{' '}
+              <Ui>I called last call for registration and everyone has confirmed their name</Ui>.
+            </li>
+            <li>
+              Tap <Ui>Preview teams</Ui>.
+            </li>
+          </Steps>
+          <p>
+            Anything wrong? Tap <Ui>Keep registration open</Ui>. Nothing changes, so fix the
+            roster and start again. A line marked <strong>!</strong> is a warning; only a player
+            count that doesn’t split into teams stops you here (see{' '}
+            <GuideLink to="start-bracket#blocked-start">When the bracket won’t start</GuideLink>).
+          </p>
+          <p>
+            If you reopened registration and chose to keep the teams, a notice at the top says how
+            many teams are kept and names the players who still need a team. There’s no notice if
+            you chose to redraw. See <GuideLink to="late-changes#reopen-registration">Reopen registration</GuideLink>.
+          </p>
+        </>
+      ),
     },
     {
       id: 'team-preview',
       title: 'Team preview',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            The <Ui>Team preview</Ui> shows the draw the app made. Nothing is saved until you
+            start, so you can look as often as you like.
+          </p>
+          <ul className="flex list-disc flex-col gap-2 pl-6">
+            <li>
+              Each row is a team with its <Ui>Seed</Ui>. In a Pool A/B draw, every team has one
+              player from each pool.
+            </li>
+            <li>
+              Next to each name is their score: the qualification total, or their past average.
+              An <strong>X</strong> means no score history, which counts as 0. On a qualification
+              night, someone who hasn’t scored yet shows 0.00.
+            </li>
+            <li>
+              <Ui>Combined</Ui> adds up the team. Seeds go from the highest combined score down.
+              <Ui>Incomplete</Ui> means one partner has no history; <Ui>No data</Ui> means none
+              of them do.
+            </li>
+          </ul>
+          <Steps>
+            <li>
+              Don’t like the draw? Tap <Ui>Reshuffle</Ui> for new partners. Pools stay the same.
+              (It’s hidden when registration was reopened with kept teams.)
+            </li>
+            <li>
+              Want to swap a few people? Tap <Ui>Build teams by hand</Ui> (see below).
+            </li>
+            <li>
+              Happy? Tap <Ui>Start bracket play</Ui>.
+            </li>
+          </Steps>
+          <Callout kind="warning">
+            <p>
+              The preview only includes players marked paid, so mark everyone paid before you
+              preview. In doubles with an odd number paid, a Pool A/B draw quietly leaves one paid
+              player off every team, and a random draw shows a team-size error. With only one
+              player paid, a Pool A/B draw fails with{' '}
+              <Ui>Both Pool A and Pool B must have players to generate teams</Ui>. Triples and
+              teams of 4 need the paid count to divide by 3 or 4. Singles takes any count.
+            </p>
+          </Callout>
+          <p>
+            In singles, the preview lists players by seed instead of teams. On a night set up with
+            the organizer picking teams, the roster check leads to <Ui>Build teams</Ui> instead.
+          </p>
+        </>
+      ),
     },
     {
       id: 'build-teams-by-hand',
       title: 'Build teams by hand',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            <Ui>Build teams by hand</Ui> starts from the current draw. <Ui>Unassigned players</Ui>{' '}
+            are listed at the top, best score first, with one box per team below.
+          </p>
+          <ul className="flex list-disc flex-col gap-2 pl-6">
+            <li>Tap a player at the top to drop them into the first open slot.</li>
+            <li>
+              Or tap an <Ui>Add player</Ui> box to choose who goes in that exact slot.
+            </li>
+            <li>Tap the X next to a name to take them off a team.</li>
+            <li>
+              <Ui>Fill open slots</Ui> puts everyone still unassigned into the empty slots at
+              random. Place the players you care about first, then fill the rest.
+            </li>
+            <li>
+              <Ui>Clear</Ui> empties every team. <Ui>Back to draw</Ui> throws away your edits and
+              shows the draw again. It’s only there when you started from a draw.
+            </li>
+          </ul>
+          <p>
+            <Ui>Start bracket play</Ui> stays greyed out until every player is on exactly one
+            team. The line above the buttons says what’s missing, for example{' '}
+            <Ui dynamic>2 players not on a team yet</Ui>.
+          </p>
+          <p>
+            Seeds still follow combined score. Teams built this way don’t keep Pool A/B, and the
+            night is recorded as organizer-picked teams.
+          </p>
+          <Callout kind="warning">
+            <p>
+              Edits to a draw are lost if you close the dialog. On a night set up with
+              organizer-picked teams, your teams are kept in that browser tab, but if the paid
+              players change in the meantime (a paid player added or removed, or someone marked
+              paid or unpaid), they’re dropped without a warning. You start again from empty
+              teams, or from the kept teams if registration was reopened.
+            </p>
+          </Callout>
+        </>
+      ),
     },
     {
       id: 'blocked-start',
       title: "When the bracket won't start",
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>Each of these stops the start. Fix it, then tap <Ui>Start Bracket Play</Ui> again.</p>
+          <ul className="flex list-disc flex-col gap-3 pl-6">
+            <li>
+              <strong>The count doesn’t split into teams.</strong> The roster check says something
+              like <Ui dynamic>21 players can&apos;t be split into teams of 2: add 1 player or remove 1 player</Ui>{' '}
+              and <Ui>Preview teams</Ui> stays greyed out. Add or remove players, or bring in the{' '}
+              <GuideLink to="start-bracket#floater">floater</GuideLink>.
+            </li>
+            <li>
+              <strong>Nobody is marked paid.</strong> The preview stays empty and a red{' '}
+              <Ui>Error</Ui> message pops up saying <Ui>No players have been marked as paid yet</Ui>.
+              Close the dialog and set the <Ui>Paid</Ui> column (see{' '}
+              <GuideLink to="league-night#check-in">Check players in</GuideLink>).
+            </li>
+            <li>
+              <strong>Someone is still unpaid.</strong> The preview leaves unpaid players out,
+              and starting fails with{' '}
+              <Ui>All players must be marked as paid before starting bracket play</Ui>. If an odd
+              number have paid, you may see a team-size error first. Don’t remove anyone because
+              of it: check the <Ui>Paid</Ui> column, mark players paid or waived, and remove only
+              people who left.
+            </li>
+            <li>
+              <strong>Qualification isn’t finished.</strong> Starting fails with{' '}
+              <Ui dynamic>All players must complete 5 qualifying frames before starting bracket play</Ui>.
+              Sort the <Ui>Qualification</Ui> column to find who’s short. If a paid player went
+              home without qualifying, removing them is the only way to start.
+            </li>
+            <li>
+              <strong>Only one team.</strong> Two players in doubles pass the roster check, but
+              starting fails with <Ui>At least 2 teams are required to create a bracket</Ui>. Add
+              more players.
+            </li>
+            <li>
+              <strong>The roster changed while the preview was open</strong> (someone added,
+              removed or marked paid on another phone). Depending on the change, starting fails
+              with the team-size error, the payment error above, or{' '}
+              <Ui>Preview is out of date — regenerate the team preview.</Ui> Tap <Ui>Cancel</Ui>,
+              reload the event page, check the roster, then tap <Ui>Start Bracket Play</Ui> again.
+              The reload matters: payment changes made on another device don’t show on this page
+              until you reload, so the roster check could show old counts.
+            </li>
+          </ul>
+        </>
+      ),
     },
     {
       id: 'floater',
       title: 'Odd numbers and the floater',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            Doubles needs an even number of players. The app has no floater setting: a floater is
+            just a regular player your league keeps on standby.
+          </p>
+          <Callout kind="tip">
+            <p>
+              We’ve found it works to have one person, often an organizer, who plays only when the
+              count is odd. Add them before you start the bracket, and leave them out when the
+              count is already even.
+            </p>
+          </Callout>
+          <p>If someone turns up after the bracket starts:</p>
+          <ul className="flex list-disc flex-col gap-2 pl-6">
+            <li>
+              The floater is playing: the newcomer can{' '}
+              <GuideLink to="late-changes#substitute">take the floater’s place</GuideLink>.
+            </li>
+            <li>
+              The floater sat out: the newcomer and the floater can join together as a{' '}
+              <GuideLink to="late-changes#late-team">new team in an open bye</GuideLink>.
+            </li>
+          </ul>
+          <p>
+            Decide how your floater pays. If you mark them <Ui>Waived</Ui>, their entry still
+            counts toward the pot.
+          </p>
+        </>
+      ),
     },
     {
       id: 'what-happens',
       title: 'What starting does',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>Everything below happens together. If any part fails, nothing changes.</p>
+          <ul className="flex list-disc flex-col gap-2 pl-6">
+            <li>
+              Each player’s score, how it was worked out, and their pool (Pool A/B draw only) are
+              saved with the night.
+            </li>
+            <li>The teams and seeds from the preview are saved.</li>
+            <li>The bracket is built, with byes when the team count isn’t 2, 4, 8, 16 and so on.</li>
+            <li>
+              The night’s lanes are created and the first matches go straight onto them. Matches
+              beyond the lane count wait their turn (see{' '}
+              <GuideLink to="bracket-play#lanes">How lanes are assigned</GuideLink>).
+            </li>
+            <li>
+              The status moves to <Ui>Bracket</Ui>, the scoring code switches to bracket matches,
+              and the header shows <Ui>Public bracket</Ui> and <Ui>Public stats</Ui> links anyone
+              can open.
+            </li>
+          </ul>
+          <p>
+            The player list and payment column are gone from the event page now. Late changes go
+            through the <GuideLink to="late-changes#missed-player-menu">Missed a player? menu</GuideLink>.
+            Next: <GuideLink to="bracket-play">Run the bracket</GuideLink>.
+          </p>
+        </>
+      ),
     },
   ],
 };
