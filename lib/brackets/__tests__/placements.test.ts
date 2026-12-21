@@ -1,7 +1,12 @@
+import { BracketsManager } from 'brackets-manager';
+import { Status } from 'brackets-model';
+import { MemoryBracketStorage } from '@/lib/services/bracket/memory-bracket-storage';
 import {
+  computeDetailedPlacements,
   computeEventPlacements,
   isSingleEliminationDecided,
   placeDecidedMatchesDetailed,
+  type EventPlacementInput,
   type PlacementMatch,
 } from '../placements';
 
@@ -53,9 +58,17 @@ describe('computeEventPlacements (single elimination)', () => {
     expect(placements.map((placement) => placement.placement)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
-  it('does not place a semifinal winner first while the final is unplayed', () => {
-    const placements = computeEventPlacements(eightTeamBracket({ playFinal: false }));
-    expect(teamOrder(placements)).toEqual(['team-4', 'team-3', 'team-8', 'team-5', 'team-7', 'team-6']);
+  it('places the unbeaten finalists first, by seed, while the final is unplayed', () => {
+    const bracket = eightTeamBracket({ playFinal: false });
+    const participants = bracket.participants.map((p) => ({ ...p, seed: 9 - p.id }));
+    expect(teamOrder(computeEventPlacements({ ...bracket, participants }))).toEqual([
+      'team-2', 'team-1', 'team-4', 'team-3', 'team-8', 'team-5', 'team-7', 'team-6',
+    ]);
+  });
+
+  it('keeps unbeaten finalists above a decided third-place match', () => {
+    const placements = computeEventPlacements(eightTeamBracket({ thirdPlace: true, playFinal: false }));
+    expect(teamOrder(placements).slice(0, 4)).toEqual(['team-1', 'team-2', 'team-3', 'team-4']);
   });
 
   it('places a two-team bracket from its only match', () => {
@@ -71,13 +84,100 @@ describe('computeEventPlacements (single elimination)', () => {
   });
 });
 
+/**
+ * A generated double-elimination bracket after its first `count` ready matches. The
+ * better (lower) seed wins unless `upsets` lists the match's turn.
+ */
+async function doubleElimination(teams: number, count: number, upsets: number[] = []): Promise<EventPlacementInput> {
+  const storage = new MemoryBracketStorage();
+  const manager = new BracketsManager(storage);
+  const size = 2 ** Math.ceil(Math.log2(teams));
+  await manager.create.stage({
+    tournamentId: 1,
+    name: 'Bracket',
+    type: 'double_elimination',
+    seeding: Array.from({ length: size }, (_, i) => (i < teams ? String(i + 1) : null)),
+    settings: { grandFinal: 'double', seedOrdering: ['inner_outer'], balanceByes: true },
+  });
+  const seeds = new Map(storage.dump('participant').map((p) => [Number(p.id), Number(p.name)]));
+  for (let turn = 1; turn <= count; turn++) {
+    const next = storage.dump('match').find((match) => match.status === Status.Ready);
+    if (!next) throw new Error(`No match to play on turn ${turn}`);
+    const favoriteFirst = seeds.get(Number(next.opponent1?.id))! < seeds.get(Number(next.opponent2?.id))!;
+    const firstWins = favoriteFirst !== upsets.includes(turn);
+    await manager.update.match({
+      id: next.id,
+      opponent1: { result: firstWins ? 'win' : 'loss' },
+      opponent2: { result: firstWins ? 'loss' : 'win' },
+    });
+  }
+  return {
+    eventId: 'event-1',
+    format: 'double_elimination',
+    groups: storage.dump('group') as EventPlacementInput['groups'],
+    rounds: storage.dump('round') as EventPlacementInput['rounds'],
+    matches: storage.dump('match') as EventPlacementInput['matches'],
+    // Reversed so an order by seed can't come from the input order.
+    participants: [...seeds].reverse().map(([id, seed]) => ({ id, team_id: `team-${seed}`, seed })),
+  };
+}
+
+describe('computeDetailedPlacements (undecided double elimination)', () => {
+  const seedOrder = (input: EventPlacementInput) =>
+    computeDetailedPlacements(input).map(({ teamId }) => Number(teamId.replace('team-', '')));
+
+  it('ranks every team by seed before any match is played', async () => {
+    expect(seedOrder(await doubleElimination(8, 0))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('puts the four unbeaten teams first after winners round 1', async () => {
+    const placements = computeDetailedPlacements(await doubleElimination(8, 4, [1]));
+    // Turn 1 is seed 1 against seed 8.
+    expect(teamOrder(placements)).toEqual([
+      'team-2', 'team-3', 'team-4', 'team-8', 'team-1', 'team-5', 'team-6', 'team-7',
+    ]);
+    expect(placements.map(({ placement }) => placement)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(placements.every(({ decidedBy }) => decidedBy === null)).toBe(true);
+  });
+
+  it('ranks an unbeaten team that reached a later round above a better seed', async () => {
+    // Turn 5 is the first winners semifinal: seed 1 against seed 4.
+    const input = await doubleElimination(8, 5, [5]);
+    expect(seedOrder(input).slice(0, 4)).toEqual([4, 2, 3, 1]);
+  });
+
+  it('places teams out of the losers bracket last', async () => {
+    // Winners bracket (7 matches), then losers round 1 (2 matches).
+    const placements = computeDetailedPlacements(await doubleElimination(8, 9));
+    expect(placements).toHaveLength(8);
+    expect(placements.slice(0, 6).every(({ decidedBy }) => decidedBy === null)).toBe(true);
+    expect(placements.slice(6).map(({ decidedBy }) => decidedBy?.groupNumber)).toEqual([2, 2]);
+  });
+
+  it('ranks every team once with byes', async () => {
+    for (let count = 0; count <= 8; count++) {
+      const order = seedOrder(await doubleElimination(5, count));
+      expect([...order].sort()).toEqual([1, 2, 3, 4, 5]);
+    }
+  });
+
+  it('puts the winner of the first grand final first while the reset is pending', async () => {
+    // Turn 14 is the grand final, where seed 2 comes from the losers bracket.
+    const input = await doubleElimination(8, 14, [14]);
+    const placements = computeDetailedPlacements(input);
+    expect(teamOrder(placements).slice(0, 3)).toEqual(['team-2', 'team-1', 'team-3']);
+    expect(placements).toHaveLength(8);
+    expect(placements.every(({ decidedBy }) => decidedBy !== null)).toBe(true);
+  });
+});
+
 describe('placeDecidedMatchesDetailed', () => {
   it('records the match that decided each placement', () => {
     const placements = placeDecidedMatchesDetailed('event-1', 'single_elimination', [
       { id: 1, groupNumber: 1, roundNumber: 1, isLastRoundOfGroup: false, winnerTeamId: 'a', loserTeamId: 'c' },
       { id: 2, groupNumber: 1, roundNumber: 2, isLastRoundOfGroup: true, winnerTeamId: 'a', loserTeamId: 'b' },
     ]);
-    expect(placements.map(({ teamId, won, decidedBy }) => [teamId, won, decidedBy.id])).toEqual([
+    expect(placements.map(({ teamId, won, decidedBy }) => [teamId, won, decidedBy?.id])).toEqual([
       ['a', true, 2], ['b', false, 2], ['c', false, 1],
     ]);
   });

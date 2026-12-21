@@ -12,8 +12,7 @@ import { cn } from '@/lib/utils/utils';
 import { formatPlacement } from '@/lib/utils/format-utils';
 import { groupRole, stageFormat, type BracketFormat } from '@/lib/brackets/format';
 import {
-  decidedMatchesOf,
-  placeDecidedMatchesDetailed,
+  computeDetailedPlacements,
   type DetailedPlacement,
   type PlacementOpponent,
 } from '@/lib/brackets/placements';
@@ -34,6 +33,7 @@ interface TeamPlacement {
 
 function placementLabel(format: BracketFormat, placement: DetailedPlacement): string {
   const { decidedBy, won } = placement;
+  if (!decidedBy) return 'Still in the bracket';
   const role = groupRole(format, decidedBy.groupNumber);
   if (role === 'grand_final') return won ? 'Grand Final Winner' : 'Grand Final';
   if (role === 'losers') return `Loser's Bracket Round ${decidedBy.roundNumber}`;
@@ -48,22 +48,23 @@ function calculatePlacements(bracketData: BracketWithTeams | null): TeamPlacemen
 
   const { bracket, participantTeamMap } = bracketData;
   const format = stageFormat(bracket.stage?.type);
-  const participants = Object.entries(participantTeamMap).map(([id, team]) => ({ id: Number(id), team_id: team.id }));
-  const decided = decidedMatchesOf({
+  const participants = Object.entries(participantTeamMap).map(([id, team]) => ({ id: Number(id), team_id: team.id, seed: team.seed }));
+  const placements = computeDetailedPlacements({
+    eventId: '',
+    format,
     groups: bracket.groups.map((group) => ({ id: Number(group.id), number: group.number })),
     rounds: bracket.rounds.map((round) => ({ id: Number(round.id), group_id: Number(round.group_id), number: round.number })),
     matches: bracket.matches.map((match) => ({
       id: Number(match.id),
       round_id: Number(match.round_id),
-      // Any recorded result places a team here, even before the match row is archived.
-      status: 4,
+      status: match.status,
       opponent1: match.opponent1 as PlacementOpponent | null,
       opponent2: match.opponent2 as PlacementOpponent | null,
     })),
     participants,
   });
 
-  return placeDecidedMatchesDetailed('', format, decided).flatMap((placement) => {
+  return placements.flatMap((placement) => {
     const team = participantTeamMap[
       Number(participants.find((participant) => participant.team_id === placement.teamId)?.id)
     ];

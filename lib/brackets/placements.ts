@@ -1,3 +1,4 @@
+import { eliminatedTeamIds } from './elimination';
 import { type BracketFormat, groupRole } from './format';
 
 export interface PlacementGroup {
@@ -27,6 +28,7 @@ export interface PlacementMatch {
 export interface PlacementParticipant {
   id: number;
   team_id: string | null;
+  seed?: number | null;
 }
 
 export interface ComputedEventPlacement {
@@ -56,9 +58,12 @@ export interface DecidedMatch {
   loserSlot?: 'opponent1' | 'opponent2';
 }
 
-/** A placement plus the match that decided it (the team's last win, or its eliminating loss). */
+/**
+ * A placement plus the match that decided it (the team's last win, or its eliminating
+ * loss). `decidedBy` is null for a team still in an undecided bracket.
+ */
 export interface DetailedPlacement extends ComputedEventPlacement {
-  decidedBy: DecidedMatch;
+  decidedBy: DecidedMatch | null;
   won: boolean;
 }
 
@@ -66,19 +71,22 @@ export interface DetailedPlacement extends ComputedEventPlacement {
  * Placements from decided matches, best first; one distinct placement per team, so
  * losers of the same round are ordered by input order.
  *
- * Double elimination: grand-final teams (latest round first), then losers of the
- * losers bracket and winners bracket by descending round. Single elimination: the
- * final's winner and loser, the third-place match's winner and loser, then losers by
- * descending round.
+ * Double elimination: grand-final teams (latest round first), then `liveTeamIds`, then
+ * losers of the losers bracket and winners bracket by descending round. Single
+ * elimination: the final's winner and loser, `liveTeamIds`, the third-place match's
+ * winner and loser, then losers by descending round.
+ *
+ * `liveTeamIds` are the teams still in an undecided bracket, best first.
  */
 export function placeDecidedMatchesDetailed(
   eventId: string,
   format: BracketFormat,
-  matches: readonly DecidedMatch[]
+  matches: readonly DecidedMatch[],
+  liveTeamIds: readonly string[] = []
 ): DetailedPlacement[] {
   const placements: DetailedPlacement[] = [];
   const placed = new Set<string>();
-  const add = (teamId: string | undefined, decidedBy: DecidedMatch, won: boolean): void => {
+  const add = (teamId: string | undefined, decidedBy: DecidedMatch | null, won: boolean): void => {
     if (!teamId || placed.has(teamId)) return;
     placed.add(teamId);
     placements.push({ eventId, teamId, placement: placements.length + 1, decidedBy, won });
@@ -91,6 +99,7 @@ export function placeDecidedMatchesDetailed(
       add(match.loserTeamId, match, false);
     }
   };
+  const addLiveTeams = () => liveTeamIds.forEach((teamId) => add(teamId, null, false));
   const addLosersByRound = (decided: readonly DecidedMatch[]) => {
     const rounds = [...new Set(decided.map((match) => match.roundNumber))].sort((a, b) => b - a);
     for (const round of rounds) {
@@ -103,10 +112,12 @@ export function placeDecidedMatchesDetailed(
   if (format === 'single_elimination') {
     const main = inRole('main');
     addWinnerThenLoser(main.filter((match) => match.isLastRoundOfGroup));
+    addLiveTeams();
     addWinnerThenLoser(inRole('third_place'));
     addLosersByRound(main);
   } else {
     addWinnerThenLoser(inRole('grand_final'));
+    addLiveTeams();
     addLosersByRound(inRole('losers'));
     addLosersByRound(inRole('winners'));
   }
@@ -168,13 +179,74 @@ export function decidedMatchesOf({
   return decided;
 }
 
-/** Pure bracket-to-placement calculation. */
-export function computeEventPlacements({
+/**
+ * Teams still in the bracket, best first: fewer losses, then the furthest round they
+ * hold a slot in, then seed. Empty once the final (or a grand final) has a winner.
+ */
+function rankLiveTeams(
+  format: BracketFormat,
+  { groups, rounds, matches, participants }: Omit<EventPlacementInput, 'eventId' | 'format'>,
+  decided: readonly DecidedMatch[]
+): string[] {
+  const finalWon = decided.some((match) => {
+    const role = groupRole(format, match.groupNumber);
+    return match.winnerTeamId !== undefined &&
+      (role === 'grand_final' || (role === 'main' && match.isLastRoundOfGroup));
+  });
+  if (finalWon) return [];
+
+  // No grand final has a winner here, so whether it could be reset doesn't matter.
+  const eliminated = eliminatedTeamIds(format, true, decided);
+  const losses = new Map<string, number>();
+  for (const { loserTeamId } of decided) {
+    if (loserTeamId) losses.set(loserTeamId, (losses.get(loserTeamId) ?? 0) + 1);
+  }
+
+  const groupNumberById = new Map(groups.map((group) => [group.id, group.number]));
+  const roundById = new Map(rounds.map((round) => [round.id, round]));
+  const furthest = new Map<number, { group: number; round: number }>();
+  for (const match of matches) {
+    const round = roundById.get(match.round_id);
+    const group = round && groupNumberById.get(round.group_id);
+    if (!round || group === undefined) continue;
+    for (const id of [match.opponent1?.id, match.opponent2?.id]) {
+      if (id == null) continue;
+      const best = furthest.get(id);
+      // Double-elimination groups are numbered winners, losers, grand final.
+      if (!best || group > best.group || (group === best.group && round.number > best.round)) {
+        furthest.set(id, { group, round: round.number });
+      }
+    }
+  }
+
+  return participants
+    .flatMap(({ id, team_id, seed }) => team_id === null || eliminated.has(team_id) ? [] : [{
+      teamId: team_id,
+      losses: losses.get(team_id) ?? 0,
+      group: furthest.get(id)?.group ?? 0,
+      round: furthest.get(id)?.round ?? 0,
+      seed: seed ?? Number.MAX_SAFE_INTEGER,
+      id,
+    }])
+    .sort((a, b) =>
+      a.losses - b.losses || b.group - a.group || b.round - a.round || a.seed - b.seed || a.id - b.id)
+    .map((team) => team.teamId);
+}
+
+/** Placements of a stored bracket, with every team ranked while it is undecided. */
+export function computeDetailedPlacements({
   eventId,
   format = 'double_elimination',
   ...bracket
-}: EventPlacementInput): ComputedEventPlacement[] {
-  return placeDecidedMatches(eventId, format, decidedMatchesOf(bracket));
+}: EventPlacementInput): DetailedPlacement[] {
+  const decided = decidedMatchesOf(bracket);
+  return placeDecidedMatchesDetailed(eventId, format, decided, rankLiveTeams(format, bracket, decided));
+}
+
+/** Pure bracket-to-placement calculation. */
+export function computeEventPlacements(input: EventPlacementInput): ComputedEventPlacement[] {
+  return computeDetailedPlacements(input)
+    .map(({ eventId, teamId, placement }) => ({ eventId, teamId, placement }));
 }
 
 export interface GrandFinalMatch {
