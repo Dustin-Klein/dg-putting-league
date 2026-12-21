@@ -400,6 +400,27 @@ again as needed. Only a league copy preserves lane loans.
 
 ---
 
+## User guide
+
+The public guide at `/guide` is plain TSX with no data access.
+
+- Each page is a `GuidePage` module in `components/guide/content/<slug>.tsx`.
+  `components/guide/registry.ts` lists the pages in order. `app/guide/[slug]/page.tsx` prerenders
+  them (`dynamicParams = false`, so unknown slugs return 404), and `app/guide/page.tsx` is the index.
+- Section ids are a link contract. Other pages and the app link to them, so add sections freely but
+  never rename or remove an id. `components/guide/__tests__/guide.test.tsx` lists the required ids.
+- Every link into the guide goes through `guideHref('<slug>#<id>')`, `<GuideLink to>` (between
+  guide pages) or `<HelpLink to>` (from the app; opens a new tab). Pass `to` as a string literal.
+  The guide test checks that every target in `app/`, `components/` and `lib/` resolves, and it
+  rejects raw `/guide/…#` strings outside `components/guide/`.
+- Wrap each literal button or field label in `<Ui>`. The test checks that each one appears
+  verbatim in the app's source, after decoding `&apos;`, `&quot;` and `&amp;` and collapsing
+  whitespace. Use `<Ui dynamic>` for labels with values filled in. When you rename a label in the
+  app, the test fails until the guide matches. It proves only that the label exists, not that the
+  guide describes its behavior correctly.
+
+---
+
 ## TypeScript Standards
 
 - Strict mode assumed
