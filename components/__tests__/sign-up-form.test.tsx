@@ -160,4 +160,16 @@ describe('SignUpForm', () => {
     expect(mockSignInWithOAuth).toHaveBeenCalledTimes(1);
     expect(mockSignUp).not.toHaveBeenCalled();
   });
+
+  it('passes next to Google sign-in', async () => {
+    const user = userEvent.setup();
+    mockSignInWithOAuth.mockResolvedValue({ error: null });
+    const setCookie = jest.spyOn(document, 'cookie', 'set');
+
+    render(<SignUpForm next="/players/42" />);
+    await user.click(screen.getByRole('button', { name: /continue with google/i }));
+
+    expect(setCookie).toHaveBeenCalledWith(expect.stringMatching(/^auth_next=%2Fplayers%2F42;/));
+    setCookie.mockRestore();
+  });
 });

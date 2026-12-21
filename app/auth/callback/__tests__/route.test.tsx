@@ -5,6 +5,15 @@ import { logger } from "@/lib/utils/logger";
 import { GET } from "../route";
 
 const mockExchange = jest.fn();
+let mockCookieValue: string | undefined;
+const mockDeleteCookie = jest.fn();
+
+jest.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (name === "auth_next" && mockCookieValue !== undefined ? { name, value: mockCookieValue } : undefined),
+    delete: mockDeleteCookie,
+  }),
+}));
 
 jest.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { exchangeCodeForSession: mockExchange } }),
@@ -23,12 +32,38 @@ async function expectRedirect(query: string, expected: string) {
   expect(redirect).toHaveBeenCalledWith(expected);
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCookieValue = undefined;
+});
 
-it("exchanges the code and ignores any next parameter", async () => {
+it("exchanges the code, lands on /auth/landing and ignores any next parameter", async () => {
   mockExchange.mockResolvedValueOnce({ error: null });
-  await expectRedirect("?code=abc&next=https%3A%2F%2Fevil.example", "/admin/leagues");
+  await expectRedirect("?code=abc&next=https%3A%2F%2Fevil.example", "/auth/landing");
   expect(mockExchange).toHaveBeenCalledWith("abc");
+});
+
+it("returns to the path from the auth_next cookie and clears it", async () => {
+  mockCookieValue = "/players/42?claim=1";
+  mockExchange.mockResolvedValueOnce({ error: null });
+  await expectRedirect("?code=abc", "/players/42?claim=1");
+  expect(mockDeleteCookie).toHaveBeenCalledWith({ name: "auth_next", path: "/auth/callback" });
+});
+
+it.each(["//evil.com", "https://evil.com", "/\\evil.com", "players"])(
+  "falls back to /auth/landing for an unsafe cookie %s",
+  async (value) => {
+    mockCookieValue = value;
+    mockExchange.mockResolvedValueOnce({ error: null });
+    await expectRedirect("?code=abc", "/auth/landing");
+    expect(mockDeleteCookie).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("clears the cookie on an error without following it", async () => {
+  mockCookieValue = "/players/42";
+  await expectRedirect("?error=server_error", "/auth/error?error=server_error");
+  expect(mockDeleteCookie).toHaveBeenCalledWith({ name: "auth_next", path: "/auth/callback" });
 });
 
 it("logs a failed exchange without the code and shows a plain message", async () => {

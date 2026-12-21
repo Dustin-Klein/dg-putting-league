@@ -45,7 +45,7 @@ export function LoginForm({
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <AuthCard title="Sign in" description="Run a league or link your player profile. You don't need an account to play or score, just an access code.">
-          <GoogleSignIn disabled={isLoading} />
+          <GoogleSignIn disabled={isLoading} next={next} />
           <form onSubmit={handleLogin}>
             <div className="flex flex-col gap-[18px]">
               <div className="grid gap-2">
