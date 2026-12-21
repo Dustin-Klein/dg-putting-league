@@ -56,7 +56,7 @@ export function SignUpForm({
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <AuthCard title="Sign up" description="Create a new account">
-          <GoogleSignIn disabled={isLoading} />
+          <GoogleSignIn disabled={isLoading} next={next} />
           <form onSubmit={handleSignUp}>
             <div className="flex flex-col gap-[18px]">
               <div className="grid gap-2">

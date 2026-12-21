@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { AUTH_NEXT_COOKIE, AUTH_NEXT_COOKIE_PATH } from "@/lib/utils/auth-next-cookie";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 
@@ -15,8 +16,20 @@ function GoogleMark() {
   );
 }
 
+// Browsers silently drop oversized cookies, so a long next is skipped rather than written.
+const MAX_ENCODED_NEXT = 2000;
+
+function rememberNext(next: string | undefined) {
+  const attributes = `Path=${AUTH_NEXT_COOKIE_PATH}; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
+  document.cookie = `${AUTH_NEXT_COOKIE}=; Max-Age=0; ${attributes}`;
+  const encoded = next ? encodeURIComponent(next) : "";
+  if (encoded && encoded.length <= MAX_ENCODED_NEXT) {
+    document.cookie = `${AUTH_NEXT_COOKIE}=${encoded}; Max-Age=600; ${attributes}`;
+  }
+}
+
 /** Google button and the "or" divider shown above an email form. */
-export function GoogleSignIn({ disabled = false }: { disabled?: boolean }) {
+export function GoogleSignIn({ disabled = false, next }: { disabled?: boolean; next?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -34,6 +47,7 @@ export function GoogleSignIn({ disabled = false }: { disabled?: boolean }) {
     setError(null);
 
     try {
+      rememberNext(next);
       const { error } = await createClient().auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: `${window.location.origin}/auth/callback` },

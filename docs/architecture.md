@@ -69,7 +69,7 @@ Dependencies flow **downward only**. No upward or sideways dependencies.
 - API routes must validate the session/user
 - Never trust client-provided user IDs
 - Derive user identity from Supabase auth context
-- Google sign-in: the browser starts a PKCE flow, Google returns to Supabase, and Supabase returns to `/auth/callback`, which exchanges the code for session cookies. The button is always shown, so [enable the provider](#google-sign-in) in a project before deploying to it
+- Google sign-in: the browser starts a PKCE flow, Google returns to Supabase, and Supabase returns to `/auth/callback`, which exchanges the code for session cookies and redirects like email sign-in: to the form's validated `next` path, or `/auth/landing`. Because Supabase's redirect allowlist matches exact URLs, `next` travels in a 10-minute `auth_next` cookie scoped to `/auth/callback`, not in `redirectTo`. The button is always shown, so [enable the provider](#google-sign-in) in a project before deploying to it
 
 ### Site administration and recovery
 
