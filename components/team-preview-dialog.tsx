@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eraser, Loader2, Pencil, Shuffle, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -110,16 +110,37 @@ export function TeamPreviewDialog({
   // The server draw kept while the organizer hand-edits it, so they can go back to it.
   const [drawPreview, setDrawPreview] = useState<TeamPreview | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<TeamPreview | null>(null);
   const [draft, setDraft] = useState<TeamDraft | null>(null);
-  // The roster check comes first; the draw is fetched behind it.
   const [step, setStep] = useState<'check' | 'teams'>('check');
 
   const isManual = previewData?.teamAssignment === 'manual';
 
-  const fetchPreview = useCallback(async () => {
+  const latestRequest = useRef(0);
+  const discardPreview = useCallback(() => {
+    latestRequest.current += 1;
+    setPreviewData(null);
+    setPreviewError(null);
+    setDrawPreview(null);
+    setDraft(null);
+    setIsLoading(false);
+    setIsRegenerating(false);
+  }, []);
+
+  // The parent also closes the dialog itself, once the bracket has started.
+  useEffect(() => {
+    if (open) return;
+    discardPreview();
+    setStep('check');
+  }, [open, discardPreview]);
+
+  const fetchPreview = async () => {
+    discardPreview();
+    const request = latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
+    setIsLoading(true);
     try {
-      setIsLoading(true);
       const response = await fetch(`/api/event/${event.id}/team-preview`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -130,6 +151,7 @@ export function TeamPreviewDialog({
       }
 
       const data: TeamPreview = await response.json();
+      if (!isLatest()) return;
       setPreviewData(data);
       setDraft(
         data.teamAssignment === 'manual'
@@ -137,21 +159,20 @@ export function TeamPreviewDialog({
           : null
       );
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to generate team preview',
-        variant: 'destructive',
-      });
+      if (isLatest()) setPreviewError(error instanceof Error ? error.message : 'Failed to generate team preview');
     } finally {
-      setIsLoading(false);
+      if (isLatest()) {
+        setIsLoading(false);
+        setIsRegenerating(false);
+      }
     }
-  }, [event.id, toast]);
+  };
 
-  useEffect(() => {
-    if (open && !previewData) {
-      fetchPreview();
-    }
-  }, [open, previewData, fetchPreview]);
+  // Drawn only now, so the draw includes payments marked during the roster check.
+  const handleRosterChecked = () => {
+    setStep('teams');
+    void fetchPreview();
+  };
 
   const updateDraft = (next: TeamDraft) => {
     setDraft(next);
@@ -159,10 +180,9 @@ export function TeamPreviewDialog({
     if (previewData && !drawPreview) saveDraft(event.id, previewData, next);
   };
 
-  const handleRegenerate = async () => {
+  const handleRegenerate = () => {
+    void fetchPreview();
     setIsRegenerating(true);
-    await fetchPreview();
-    setIsRegenerating(false);
   };
 
   /**
@@ -229,12 +249,8 @@ export function TeamPreviewDialog({
   };
 
   const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen) {
-      setStep('check');
-      setPreviewData(null);
-      setDrawPreview(null);
-      setDraft(null);
-    }
+    // Before the effect runs, so a response landing in between is already stale.
+    if (!newOpen) discardPreview();
     onOpenChange(newOpen);
   };
 
@@ -246,7 +262,7 @@ export function TeamPreviewDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[680px]">
         {step === 'check' ? (
-          <RosterCheckStep event={event} onContinue={() => setStep('teams')} onCancel={() => handleOpenChange(false)} />
+          <RosterCheckStep event={event} onContinue={handleRosterChecked} onCancel={() => handleOpenChange(false)} />
         ) : (
           <>
             <DialogHeader className="gap-1.5 px-5 pt-[22px] pb-4 pr-14 text-left sm:px-7">
@@ -277,6 +293,12 @@ export function TeamPreviewDialog({
             </DialogHeader>
 
             <div className="min-h-0 flex-1 overflow-auto">
+              {previewError && !isLoading && (
+                <div role="alert" className="mx-5 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm sm:mx-7">
+                  <span className="min-w-0 flex-1 basis-60">{previewError}</span>
+                  <Button variant="outline" size="sm" onClick={() => setStep('check')}>Back to roster check</Button>
+                </div>
+              )}
               {isLoading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -426,7 +448,7 @@ export function TeamPreviewDialog({
               </Button>
               <Button
                 onClick={handleConfirm}
-                disabled={isProcessing || !previewData || (isManual && draftProblem !== null)}
+                disabled={isProcessing || !previewData || previewError !== null || (isManual && draftProblem !== null)}
                 className="w-full sm:w-auto"
               >
                 {isConfirming && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
