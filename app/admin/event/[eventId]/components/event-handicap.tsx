@@ -16,6 +16,7 @@ import { formatPct } from '@/lib/utils/handicap-format';
 import { eventZoneDistancesError, zoneDistanceWarnings } from '@/lib/services/handicap/validation';
 import {
   ZONE_DISTANCE_WARN_FT,
+  type DistancesLockedReason,
   type EvaluationSummary,
   type EvaluationSummaryEntry,
   type EventZoneDistances,
@@ -87,7 +88,13 @@ export function EventHandicapProvider({
   );
 }
 
-/** Tonight's distances, editable until the event's first recorded frame. */
+const LOCKED_COPY: Record<DistancesLockedReason, string> = {
+  handicaps_off: 'Fixed: this event does not use handicaps.',
+  bracket_started: 'Fixed: bracket play has started.',
+  frames: 'Fixed: frames have been recorded for this event.',
+};
+
+/** Tonight's distances, editable until the first recorded frame or bracket start. */
 function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
   const handicap = useEventHandicap();
   const view = handicap?.view;
@@ -165,9 +172,9 @@ function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        {view.editable
-          ? 'Applies to everyone without a hand-set distance. Fixed once the first frame is recorded.'
-          : 'Fixed: frames have been recorded for this event.'}
+        {view.locked_reason
+          ? LOCKED_COPY[view.locked_reason]
+          : 'Applies to everyone without a hand-set distance. Fixed once the first frame is recorded or bracket play starts.'}
       </p>
       {view.editable && error && <p className="text-sm text-destructive">{error}</p>}
       {view.editable && (
@@ -600,7 +607,7 @@ export function EvaluationSummaryCard({ summary, leagueId }: { summary: Evaluati
           render={(entry) => `${formatPct(entry.make_pct)} over ${entry.putts_attempted} putts in Zone ${entry.zone}`}
         />
         {summary.flagged.length > 0 && (
-          <Link href={`/admin/leagues/${leagueId}`} className="text-sm text-primary hover:underline">
+          <Link href={`/admin/leagues/${leagueId}?tab=handicaps`} className="text-sm text-primary hover:underline">
             Review in the league&apos;s Handicaps tab
           </Link>
         )}

@@ -7,6 +7,7 @@ import * as eventDb from '@/lib/repositories/event-repository.db';
 import {
   DEFAULT_HANDICAP_SETTINGS,
   DEFAULT_ZONE_LADDER,
+  type DistancesLockedReason,
   type EntryHandicapPatch,
   type EvaluationSummary,
   type EventZoneDistances,
@@ -115,12 +116,14 @@ export async function getEventHandicap(eventId: string): Promise<EventHandicapVi
     handicapDb.eventHasFrames(pg, eventId),
     event.status === 'completed' && event.handicap_enabled ? getEvaluationSummary(pg, eventId) : Promise.resolve(null),
   ]);
-  const editable = event.handicap_enabled && isBeforeBracket(event.status) && !hasFrames;
+  const lockedReason = distancesLockedReason(event, hasFrames);
+  const editable = lockedReason === null;
   return {
     event_id: eventId,
     handicap_enabled: event.handicap_enabled,
     zones: await readEventDistances(pg, eventId, event.league_id, editable),
     editable,
+    locked_reason: lockedReason,
     summary,
   };
 }
@@ -129,8 +132,17 @@ function isBeforeBracket(status: string): boolean {
   return status === 'created' || status === 'pre-bracket';
 }
 
+function distancesLockedReason(
+  event: { handicap_enabled: boolean; status: string },
+  hasFrames: boolean
+): DistancesLockedReason | null {
+  if (!event.handicap_enabled) return 'handicaps_off';
+  if (!isBeforeBracket(event.status)) return 'bracket_started';
+  return hasFrames ? 'frames' : null;
+}
+
 /**
- * Set what each zone measures at this event. Allowed until the event's first frame;
+ * Set what each zone measures at this event. Allowed until the first frame or bracket start;
  * the zones must be the league's, increasing, with the minimum step. Entries are
  * re-snapshotted to the new distances.
  */
@@ -146,8 +158,12 @@ export async function updateEventZoneDistances(
     const config = await eventDb.getEventBracketConfig(tx, eventId, { lock: 'update' });
     const event = await handicapDb.getEventHandicapContext(tx, eventId);
     if (!config || !event) throw new NotFoundError('Event not found');
-    if (!event.handicap_enabled) throw new BadRequestError('This event does not use handicaps');
-    if (!isBeforeBracket(event.status) || (await handicapDb.eventHasFrames(tx, eventId))) {
+    const lockedReason = distancesLockedReason(event, await handicapDb.eventHasFrames(tx, eventId));
+    if (lockedReason === 'handicaps_off') throw new BadRequestError('This event does not use handicaps');
+    if (lockedReason === 'bracket_started') {
+      throw new ConflictError('Zone distances are fixed once bracket play has started');
+    }
+    if (lockedReason === 'frames') {
       throw new ConflictError('Zone distances are fixed once the first frame has been recorded');
     }
 

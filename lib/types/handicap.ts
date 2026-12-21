@@ -70,12 +70,17 @@ export interface LeagueHandicapConfig {
   updated_at: string | null;
 }
 
+/** Why an event's zone distances can't change. */
+export type DistancesLockedReason = 'handicaps_off' | 'bracket_started' | 'frames';
+
 export interface EventZoneDistances {
   event_id: string;
   handicap_enabled: boolean;
   zones: Array<ZoneDefinition & { league_distance_ft: number | null }>;
-  /** Distances can change until the event's first frame is recorded. */
+  /** Distances can change until the first frame is recorded or the bracket starts. */
   editable: boolean;
+  /** Null exactly when `editable`. */
+  locked_reason: DistancesLockedReason | null;
 }
 
 /** Derived stats for a set of event entries (see lib/services/handicap/stats.ts). */
