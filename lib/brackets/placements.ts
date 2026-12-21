@@ -133,6 +133,14 @@ export function placeDecidedMatches(
     .map(({ eventId: id, teamId, placement }) => ({ eventId: id, teamId, placement }));
 }
 
+/**
+ * The format a generated stage is played as. brackets-manager gives a two-team
+ * double elimination one match and no grand final, so its winner takes the bracket.
+ */
+export function playedFormat(format: BracketFormat, matches: readonly unknown[]): BracketFormat {
+  return matches.length === 1 ? 'single_elimination' : format;
+}
+
 function isDecided(match: { status: number }): boolean {
   return match.status === 4 || match.status === 5;
 }
@@ -233,12 +241,13 @@ function rankLiveTeams(
     .map((team) => team.teamId);
 }
 
-/** Placements of a stored bracket, with every team ranked while it is undecided. */
+/** Placements of a stored bracket (all its matches), with every team ranked while it is undecided. */
 export function computeDetailedPlacements({
   eventId,
-  format = 'double_elimination',
+  format: stageFormat = 'double_elimination',
   ...bracket
 }: EventPlacementInput): DetailedPlacement[] {
+  const format = playedFormat(stageFormat, bracket.matches);
   const decided = decidedMatchesOf(bracket);
   return placeDecidedMatchesDetailed(eventId, format, decided, rankLiveTeams(format, bracket, decided));
 }

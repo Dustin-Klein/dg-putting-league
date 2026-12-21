@@ -198,12 +198,6 @@ export const bracketPlayPage: GuidePage = {
             </li>
           </Steps>
           <p>The app saves placements and evaluates handicaps where applicable.</p>
-          <Callout kind="warning">
-            <p>
-              A double-elimination bracket with only 2 teams is one match, and the app reports it
-              undecided. Don’t rely on its placements or payouts: pay out by hand.
-            </p>
-          </Callout>
         </>
       ),
     },

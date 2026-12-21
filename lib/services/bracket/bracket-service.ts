@@ -22,6 +22,7 @@ import {
   releaseMatchLanes,
   resetOccupiedLanesToIdle,
 } from '@/lib/repositories/lane-repository.db';
+import { getStoredPlacementsForEvents } from '@/lib/repositories/event-placement-repository.db';
 import { getFrameCountsForMatches, getOvertimeMatchIds } from '@/lib/repositories/frame-repository.db';
 import { getEventAccessCode, getEventBracketConfig, getEventById } from '@/lib/repositories/event-repository.db';
 import { clearScoreOverrides } from '@/lib/repositories/match-scores-repository.db';
@@ -46,6 +47,7 @@ import type {
   Lane,
   LentLaneSummary,
   MatchProgressionSources,
+  StoredPlacement,
 } from '@/lib/types/bracket';
 
 /**
@@ -650,6 +652,7 @@ export async function getBracketWithTeams(eventId: string): Promise<{
   lanes: Lane[];
   laneMap: Record<string, string>;
   lentLanes: LentLaneSummary[];
+  storedPlacements: StoredPlacement[];
 }> {
   const { pg } = await requireEventAdmin(eventId);
 
@@ -692,9 +695,10 @@ export async function getBracketWithTeams(eventId: string): Promise<{
   const runningMatchIds = effectiveBracket.matches
     .filter((m) => m.status === Status.Running)
     .map((m) => m.id as number);
-  const [frameCountMap, overtimeMatchIds] = await Promise.all([
+  const [frameCountMap, overtimeMatchIds, storedPlacements] = await Promise.all([
     getFrameCountsForMatches(pg, runningMatchIds),
     getOvertimeMatchIds(pg, effectiveBracket.matches.map((m) => m.id as number)),
+    event?.status === 'completed' ? getStoredPlacementsForEvents(pg, [eventId]) : [],
   ]);
   const progressionSourceMap = await buildProgressionSourceMap(
     {
@@ -729,6 +733,7 @@ export async function getBracketWithTeams(eventId: string): Promise<{
     frameCountMap,
     overtimeMatchIds,
     progressionSourceMap,
+    storedPlacements: storedPlacements.map(({ teamId, placement }) => ({ teamId, placement })),
   };
 }
 

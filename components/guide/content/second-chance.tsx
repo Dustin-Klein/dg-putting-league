@@ -36,14 +36,14 @@ export const secondChancePage: GuidePage = {
           <li>
             Once the main bracket starts, open the main event and tap <Ui>Create second chance</Ui>.
             On the league page, <Ui>Add second chance</Ui> takes you to the main event.
-            You can also create one after the event ends if there are eligible players.
+            You can also create one after the event ends if there are eligible players:
+            everyone but the winning team. After <Ui>Complete anyway</Ui>, that includes teams that
+            hadn’t lost.
           </li>
           <li>
             Set <Ui>Bracket format</Ui>. For <Ui>Single elimination</Ui>, turn on <Ui>Third-place match</Ui>{' '}
             if you want the semifinal losers to play for third. For <Ui>Double elimination</Ui>,
-            leave <Ui>Grand final reset</Ui> on if the undefeated finalist must lose twice. With
-            only 2 teams, use single elimination: the app gets double-elimination placements and
-            payouts wrong at that size.
+            leave <Ui>Grand final reset</Ui> on if the undefeated finalist must lose twice.
           </li>
           <li>
             Under <Ui>Putting distance</Ui>, pick <Ui>One distance for everyone</Ui> and enter

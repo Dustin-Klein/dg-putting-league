@@ -11,7 +11,7 @@ import * as teamDb from '@/lib/repositories/team-repository.db';
 import * as playerDb from '@/lib/repositories/player-repository.db';
 import * as handicapDb from '@/lib/repositories/handicap-repository.db';
 import { stageFormat } from '@/lib/brackets/format';
-import { decidedMatchesOf, type PlacementOpponent } from '@/lib/brackets/placements';
+import { decidedMatchesOf, playedFormat, type PlacementOpponent } from '@/lib/brackets/placements';
 import { eliminatedTeamIds } from '@/lib/brackets/elimination';
 import { BadRequestError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/utils/logger';
@@ -49,7 +49,8 @@ export async function eligibleSecondChancePlayerIds(
     })),
     participants,
   });
-  const teamIds = eliminatedTeamIds(stageFormat(context.stage.type), config.double_grand_final, decided);
+  const format = playedFormat(stageFormat(context.stage.type), context.matches);
+  const teamIds = eliminatedTeamIds(format, config.double_grand_final, decided);
   return teamDb.getPlayerIdsOfTeams(ex, parent.id, [...teamIds]);
 }
 

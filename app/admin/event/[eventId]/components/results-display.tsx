@@ -13,6 +13,7 @@ import { formatPlacement } from '@/lib/utils/format-utils';
 import { groupRole, stageFormat, type BracketFormat } from '@/lib/brackets/format';
 import {
   computeDetailedPlacements,
+  playedFormat,
   type DetailedPlacement,
   type PlacementOpponent,
 } from '@/lib/brackets/placements';
@@ -47,9 +48,9 @@ function calculatePlacements(bracketData: BracketWithTeams | null): TeamPlacemen
   if (!bracketData) return [];
 
   const { bracket, participantTeamMap } = bracketData;
-  const format = stageFormat(bracket.stage?.type);
+  const format = playedFormat(stageFormat(bracket.stage?.type), bracket.matches);
   const participants = Object.entries(participantTeamMap).map(([id, team]) => ({ id: Number(id), team_id: team.id, seed: team.seed }));
-  const placements = computeDetailedPlacements({
+  const computed = computeDetailedPlacements({
     eventId: '',
     format,
     groups: bracket.groups.map((group) => ({ id: Number(group.id), number: group.number })),
@@ -64,12 +65,17 @@ function calculatePlacements(bracketData: BracketWithTeams | null): TeamPlacemen
     participants,
   });
 
-  return placements.flatMap((placement) => {
-    const team = participantTeamMap[
-      Number(participants.find((participant) => participant.team_id === placement.teamId)?.id)
-    ];
-    return team ? [{ place: placement.placement, team, eliminatedIn: placementLabel(format, placement) }] : [];
-  });
+  const teamById = new Map(Object.values(participantTeamMap).map((team) => [team.id, team]));
+  const labelByTeam = new Map(computed.map((placement) => [placement.teamId, placementLabel(format, placement)]));
+  // Saved places are what was paid, even where today's ranking would differ.
+  const places = bracketData.storedPlacements?.length ? bracketData.storedPlacements : computed;
+
+  return [...places]
+    .sort((a, b) => a.placement - b.placement)
+    .flatMap(({ teamId, placement }) => {
+      const team = teamById.get(teamId);
+      return team ? [{ place: placement, team, eliminatedIn: labelByTeam.get(teamId) ?? '—' }] : [];
+    });
 }
 
 interface PayoutByPlace {

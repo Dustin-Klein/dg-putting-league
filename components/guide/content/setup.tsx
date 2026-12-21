@@ -304,13 +304,10 @@ export const setupPage: GuidePage = {
           <Callout kind="gap">
             <p>The bonus point is always on. There’s no setting to turn it off.</p>
           </Callout>
-          <Callout kind="warning">
-            <p>
-              Double elimination with only 2 teams plays a single match, with no grand final, and
-              the app gets the placements and payouts wrong. Use single elimination, or pay out by
-              hand.
-            </p>
-          </Callout>
+          <p>
+            Double elimination with only 2 teams plays a single match, with no grand final: the
+            winner takes 1st.
+          </p>
         </>
       ),
     },

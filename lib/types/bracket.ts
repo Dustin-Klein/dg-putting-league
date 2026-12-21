@@ -46,6 +46,12 @@ export interface MatchProgressionSources {
   opponent2?: ProgressionSource;
 }
 
+/** A completed event's saved place, as paid out. */
+export interface StoredPlacement {
+  teamId: string;
+  placement: number;
+}
+
 /**
  * Bracket with resolved team data
  */
@@ -64,6 +70,8 @@ export interface BracketWithTeams {
   /** Matches with at least one overtime frame. */
   overtimeMatchIds?: number[];
   progressionSourceMap?: Record<number, MatchProgressionSources>;
+  /** Admin view of a completed event; empty when it was completed without any. */
+  storedPlacements?: StoredPlacement[];
 }
 
 /**

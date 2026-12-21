@@ -57,6 +57,7 @@ import {
   computeEventPlacements,
   isBracketDecided,
   isSingleEliminationDecided,
+  playedFormat,
   type PlacementMatch,
   type PlacementOpponent,
 } from './placements';
@@ -564,7 +565,7 @@ function isGeneratedBracketDecided(
   doubleGrandFinal: boolean
 ): boolean {
   if (!context) return false;
-  if (stageFormat(context.stage.type) === 'single_elimination') {
+  if (playedFormat(stageFormat(context.stage.type), matches) === 'single_elimination') {
     return isSingleEliminationDecided(context.groups, context.rounds, matches);
   }
   const grandFinalGroup = context.groups.find((group) => isGrandFinalGroup('double_elimination', group.number));
