@@ -39,6 +39,14 @@ describe('SignUpForm', () => {
     expect(screen.getByRole('link', { name: /login/i })).toHaveAttribute('href', '/auth/login');
   });
 
+  it('links to the terms of service and privacy policy', () => {
+    render(<SignUpForm />);
+
+    expect(screen.getByText(/by signing up, you agree/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+  });
+
   it('shows error when passwords do not match', async () => {
     const user = userEvent.setup();
     render(<SignUpForm />);

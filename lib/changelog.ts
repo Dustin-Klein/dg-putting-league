@@ -13,6 +13,18 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.1',
+    date: '2026-12-21',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'Privacy Policy and Terms of Service pages, linked from the bottom of every page and the sign-in and sign-up forms.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.0',
     date: '2026-12-21',
     sections: [

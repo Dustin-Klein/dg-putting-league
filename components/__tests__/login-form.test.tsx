@@ -40,6 +40,13 @@ describe('LoginForm', () => {
     expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute('href', '/auth/sign-up');
   });
 
+  it('links to the terms and privacy policy', () => {
+    render(<LoginForm />);
+
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+  });
+
   it('shows loading state while submitting', async () => {
     const user = userEvent.setup();
     mockSignInWithPassword.mockImplementation(() => new Promise(() => {})); // Never resolves

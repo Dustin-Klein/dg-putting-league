@@ -92,6 +92,12 @@ export function LoginForm({
               </Link>
             </div>
           </form>
+          <p className="text-center text-xs text-muted-foreground">
+            By continuing, you agree to the{" "}
+            <Link href="/terms" className="underline underline-offset-4 hover:text-foreground">Terms</Link>
+            {" "}and{" "}
+            <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">Privacy Policy</Link>.
+          </p>
         </AuthCard>
     </div>
   );
