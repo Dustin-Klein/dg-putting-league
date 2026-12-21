@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { EventWithDetails } from '@/lib/types/event';
 import { PlayerManagement } from '../player-management';
 
-jest.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: jest.fn() }) }));
+const mockToast = jest.fn();
+jest.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
 jest.mock('@/lib/supabase/client', () => ({
   createClient: () => {
     const channel = { on: () => channel, subscribe: () => channel, unsubscribe: jest.fn() };
@@ -25,18 +26,20 @@ const event = {
 } as unknown as EventWithDetails;
 
 describe('PlayerManagement', () => {
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockToast.mockClear();
+  });
   afterEach(() => jest.useRealTimers());
 
-  it('sends the event id with the default pool when creating a new player', async () => {
-    const fetchMock = jest.fn((url: string) => {
-      const body = url.startsWith('/api/players/search')
-        ? { results: [] }
-        : url === '/api/players'
-          ? { playerId: 'new-player' }
-          : { data: null };
-      return Promise.resolve({ ok: true, json: async () => body });
-    });
+  async function submitNewPlayer(createResponse: { ok: boolean; body: unknown }) {
+    const fetchMock = jest.fn<Promise<{ ok: boolean; json: () => Promise<unknown> }>, [string, RequestInit?]>((url) =>
+      Promise.resolve(
+        url.startsWith('/api/players/search')
+          ? { ok: true, json: async () => ({ results: [] }) }
+          : { ok: createResponse.ok, json: async () => createResponse.body }
+      )
+    );
     global.fetch = fetchMock as unknown as typeof fetch;
     render(<PlayerManagement event={event} isAdmin />);
 
@@ -49,18 +52,48 @@ describe('PlayerManagement', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add New Player' }));
     fireEvent.change(within(dialog).getByLabelText(/Full Name/), { target: { value: 'Sam Chains' } });
     fireEvent.change(within(dialog).getByLabelText(/Email/), { target: { value: 'sam@example.com' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Player' }));
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add Player' }));
+    });
+    return fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+  }
 
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/players')).toBe(true));
-    const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/players') as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toMatchObject({
+  it('creates and enters a new player with one request and lists the entry', async () => {
+    const posts = await submitNewPlayer({
+      ok: true,
+      body: {
+        success: true,
+        data: {
+          id: 'entry-1',
+          event_id: 'event-1',
+          player_id: 'new-player',
+          created_at: '2026-10-08T00:00:00Z',
+          payment_type: null,
+          is_new: true,
+          player: { id: 'new-player', full_name: 'Sam Chains', player_number: 42, default_pool: 'A' },
+        },
+      },
+    });
+
+    expect(await screen.findByText('Sam Chains')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(posts).toHaveLength(1);
+    expect(posts[0][0]).toBe('/api/event/event-1/players');
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({
       name: 'Sam Chains',
       email: 'sam@example.com',
       default_pool: 'A',
-      event_id: 'event-1',
     });
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith('/api/event/event-1/players/new-player', expect.objectContaining({ method: 'POST' }))
-    );
+  });
+
+  it('lists nobody and reports the failure when the request fails', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const posts = await submitNewPlayer({ ok: false, body: { error: 'Internal Server Error' } });
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Failed to create new player') }));
+    expect(posts).toHaveLength(1);
+    expect(screen.queryByText('Sam Chains')).toBeNull();
+    consoleError.mockRestore();
   });
 });

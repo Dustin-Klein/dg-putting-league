@@ -298,13 +298,11 @@ export function PlayerManagement({
       // Convert FormData to JSON
       const playerData = {
         name: formData.get('name')?.toString().trim(),
-        identifier: formData.get('identifier')?.toString().trim(),
         email: formData.get('email')?.toString().trim(),
         default_pool: selectedPool,
-        event_id: event.id,
       };
 
-      const response = await fetch(`/api/players`, {
+      const response = await fetch(`/api/event/${event.id}/players`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -318,8 +316,7 @@ export function PlayerManagement({
         throw new Error(responseData.error || 'Failed to create player');
       }
 
-      const { playerId } = responseData;
-      await handleAddPlayer(playerId);
+      setPlayers((prev) => [responseData.data, ...prev]);
 
       setIsDialogOpen(false);
     } catch (error) {
