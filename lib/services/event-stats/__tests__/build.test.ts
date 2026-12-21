@@ -170,6 +170,11 @@ describe('buildEventStats', () => {
     expect(three.standings.find((t) => t.team_id === 'A')!.members).toHaveLength(3);
   });
 
+  it('marks the loser of a two-team double elimination out before completion', () => {
+    const l = buildEventStats(snapshot({ ...doubles(), matches: [completed('A', 'B', 12, 8, { id: 1 })] }), null).report;
+    expect(l.standings.map((t) => [t.team_id, t.status])).toEqual([['A', 'in'], ['B', 'out']]);
+  });
+
   it('shows live status and progress, and placement only after completion', () => {
     const live = snapshot({
       ...doubles(),

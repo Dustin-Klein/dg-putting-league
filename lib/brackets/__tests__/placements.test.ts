@@ -6,6 +6,7 @@ import {
   computeEventPlacements,
   isSingleEliminationDecided,
   placeDecidedMatchesDetailed,
+  playedFormat,
   type EventPlacementInput,
   type PlacementMatch,
 } from '../placements';
@@ -168,6 +169,26 @@ describe('computeDetailedPlacements (undecided double elimination)', () => {
     expect(teamOrder(placements).slice(0, 3)).toEqual(['team-2', 'team-1', 'team-3']);
     expect(placements).toHaveLength(8);
     expect(placements.every(({ decidedBy }) => decidedBy !== null)).toBe(true);
+  });
+});
+
+describe('two-team double elimination', () => {
+  it('is one match whose winner is first', async () => {
+    const input = await doubleElimination(2, 1, [1]);
+    expect(input.matches).toHaveLength(1);
+    expect(playedFormat('double_elimination', input.matches)).toBe('single_elimination');
+    expect(isSingleEliminationDecided(input.groups, input.rounds, input.matches)).toBe(true);
+    expect(computeEventPlacements(input).map(({ teamId, placement }) => [teamId, placement]))
+      .toEqual([['team-2', 1], ['team-1', 2]]);
+  });
+
+  it('is undecided until the match is played', async () => {
+    const input = await doubleElimination(2, 0);
+    expect(isSingleEliminationDecided(input.groups, input.rounds, input.matches)).toBe(false);
+  });
+
+  it('does not apply to a larger stage', async () => {
+    expect(playedFormat('double_elimination', (await doubleElimination(3, 0)).matches)).toBe('double_elimination');
   });
 });
 

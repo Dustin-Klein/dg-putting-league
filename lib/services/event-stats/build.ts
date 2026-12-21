@@ -8,7 +8,7 @@ import { eliminatedTeamIds } from '@/lib/brackets/elimination';
 import { DOUBLE_ELIM_GRAND_FINAL_GROUP } from '@/lib/brackets/format';
 import { buildMatchNumbers } from '@/lib/brackets/match-numbering';
 import { isScheduledMatch, playedMatchState, type PlayedMatchState } from '@/lib/brackets/match-state';
-import type { DecidedMatch } from '@/lib/brackets/placements';
+import { playedFormat, type DecidedMatch } from '@/lib/brackets/placements';
 import type {
   EventStatsSnapshot,
   StatsEntryRow,
@@ -299,7 +299,7 @@ export function buildEventStats(snapshot: EventStatsSnapshot, season: SeasonCont
   }
 
   const eliminated = event.status === 'bracket'
-    ? eliminatedTeamIds(event.bracket_format, event.double_grand_final, decided)
+    ? eliminatedTeamIds(playedFormat(event.bracket_format, snapshot.matches), event.double_grand_final, decided)
     : new Set<string>();
 
   // --- Players -----------------------------------------------------------------

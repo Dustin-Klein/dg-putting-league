@@ -32,14 +32,61 @@ describe('ResultsDisplay', () => {
   const originalFetch = global.fetch;
   afterEach(() => { global.fetch = originalFetch; });
 
-  it('shows unbeaten teams in the paid places when the night ended undecided', async () => {
-    global.fetch = jest.fn(async (url: string) => ({
+  const respond = (bracketJson: unknown, payouts: { ok: boolean; status: number; body: unknown }) => {
+    global.fetch = jest.fn(async (url: string) => url.endsWith('/bracket')
+      ? { ok: true, status: 200, json: async () => bracketJson }
+      : { ok: payouts.ok, status: payouts.status, json: async () => payouts.body }) as unknown as typeof fetch;
+  };
+
+  it('shows a two-team double elimination as a decided final, without payouts when there is no entry fee', async () => {
+    respond({
+      ...bracket,
+      bracket: {
+        ...bracket.bracket,
+        groups: [{ id: 1, number: 1 }],
+        rounds: [{ id: 11, group_id: 1, number: 1 }],
+        matches: [bracket.bracket.matches[0]],
+      },
+      participantTeamMap: { 1: team(1), 4: team(4) },
+    }, { ok: true, status: 200, body: null });
+
+    render(<ResultsDisplay eventId="event-1" />);
+
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row').slice(1).map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringMatching(/1st.*Seed 4.*Final Winner$/),
+      expect.stringMatching(/2nd.*Seed 1.*Final$/),
+    ]);
+    expect(screen.queryByRole('columnheader', { name: 'Payout' })).not.toBeInTheDocument();
+  });
+
+  it('shows the stored places of an event completed under an earlier ranking', async () => {
+    respond({
+      ...bracket,
+      storedPlacements: [{ teamId: 'team-3', placement: 2 }, { teamId: 'team-1', placement: 1 }],
+    }, {
       ok: true,
       status: 200,
-      json: async () => url.endsWith('/bracket')
-        ? bracket
-        : { payouts: [{ place: 1, amount: 30 }, { place: 2, amount: 10 }] },
-    })) as unknown as typeof fetch;
+      body: { payouts: [{ place: 1, amount: 30 }, { place: 2, amount: 10 }] },
+    });
+
+    render(<ResultsDisplay eventId="event-1" />);
+
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row').slice(1).map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringMatching(/1st.*Seed 1.*Still in the bracket.*\$30\.00/),
+      expect.stringMatching(/2nd.*Seed 3.*Still in the bracket.*\$10\.00/),
+    ]);
+  });
+
+  it('shows unbeaten teams in the paid places when the night ended undecided', async () => {
+    respond(bracket, {
+      ok: true,
+      status: 200,
+      body: { payouts: [{ place: 1, amount: 30 }, { place: 2, amount: 10 }] },
+    });
 
     render(<ResultsDisplay eventId="event-1" />);
 

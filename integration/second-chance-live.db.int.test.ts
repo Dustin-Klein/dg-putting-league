@@ -4,12 +4,13 @@
  */
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { event_players, events, players } from '@/lib/db/schema';
+import { event_placements, event_players, events, players } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import { resetMatchResult } from '@/lib/services/bracket/bracket-service';
 import { withTransaction } from '@/lib/db/tx';
 import { createSecondChanceEvent, updateEventSettingsTx } from '@/lib/services/event/event-service';
 import {
+  eligibleSecondChancePlayerIds,
   getSecondChanceRoster,
   getSecondChanceSummary,
   syncSecondChancePlayers,
@@ -92,6 +93,56 @@ describe('second chance during bracket play', () => {
       expect(await getSecondChanceSummary(parent.eventId)).toMatchObject({
         child: { id: child.id, status: 'created' }, can_create: false,
       });
+    });
+  });
+
+  it('offers everyone but the winners after Complete anyway, an unbeaten runner-up included', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const parent = await seedBracket(tx, { teams: 4, laneCount: 2 });
+      const [first] = playableMatches(await getBracketSnapshot(tx, parent.eventId));
+      await playMatch(tx, parent.eventId, first.id, opponent1Wins());
+      await updateEventSettingsTx(tx, parent.eventId, { status: 'completed', force: true });
+
+      const placements = await tx.select().from(event_placements).where(eq(event_placements.event_id, parent.eventId));
+      const { participants, matches } = await getBracketSnapshot(tx, parent.eventId);
+      const playersOf = async (place: number) => {
+        const teamId = placements.find((row) => row.placement === place)?.team_id;
+        const participant = participants.find((row) => row.team_id === teamId)!;
+        const lost = matches.some((match) => [match.opponent1, match.opponent2]
+          .some((slot) => (slot as { id?: number; result?: string } | null)?.id === participant.id
+            && (slot as { result?: string }).result === 'loss'));
+        const entries = await getParticipantPlayers(tx, parent.eventId, participant.id);
+        const rows = await tx.select({ id: event_players.id, player_id: event_players.player_id }).from(event_players)
+          .where(eq(event_players.event_id, parent.eventId));
+        return { lost, playerIds: rows.filter((row) => entries.includes(row.id)).map((row) => row.player_id) };
+      };
+      const winner = await playersOf(1);
+      const runnerUp = await playersOf(2);
+      expect(runnerUp.lost).toBe(false);
+
+      const eligible = await eligibleSecondChancePlayerIds(tx, { id: parent.eventId, status: 'completed' });
+      expect(eligible).toHaveLength(6);
+      expect(eligible).toEqual(expect.arrayContaining(runnerUp.playerIds));
+      expect(eligible.filter((id) => winner.playerIds.includes(id))).toEqual([]);
+    });
+  });
+
+  it('offers the loser of a two-team double elimination before and after completion', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const parent = await seedBracket(tx, { teams: 2 });
+      const eligible = async (status: 'bracket' | 'completed') =>
+        (await eligibleSecondChancePlayerIds(tx, { id: parent.eventId, status })).sort();
+      expect(await eligible('bracket')).toEqual([]);
+
+      await playGroup(tx, parent.eventId, 1);
+      const losers = await loserPlayerIds(tx, parent.eventId, 1);
+      expect(losers).toHaveLength(2);
+      expect(await eligible('bracket')).toEqual(losers);
+
+      await updateEventSettingsTx(tx, parent.eventId, { status: 'completed' });
+      expect(await eligible('completed')).toEqual(losers);
     });
   });
 

@@ -140,8 +140,7 @@ export const glossaryPage: GuidePage = {
           A team is out after its second loss: a first loss drops it into the losers bracket. One
           exception: with no <GuideLink to="glossary#bracket-reset">bracket reset</GuideLink>, the
           unbeaten team’s first loss, in the grand final, ends it. With only 2 teams it’s a
-          single match, and the app’s placements and payouts are wrong; use single elimination
-          instead.{' '}
+          single match, and the winner takes 1st.{' '}
           <GuideLink to="setup#bracket-formats">Bracket and match rules</GuideLink>.
         </p>
       ),
