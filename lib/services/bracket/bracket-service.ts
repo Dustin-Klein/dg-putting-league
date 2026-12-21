@@ -1,4 +1,5 @@
 import 'server-only';
+import { slotViolations } from '@/lib/brackets/slot-integrity';
 import { BracketsManager, helpers } from 'brackets-manager';
 import type { Match, Participant, Stage, Group, Round } from 'brackets-model';
 import { Status } from 'brackets-model';
@@ -33,7 +34,6 @@ import {
 } from '@/lib/errors';
 import { logger } from '@/lib/utils/logger';
 import type {
-  BracketMatchForReset,
   BracketResetContext,
   BracketResetContextMatch,
   SingleBracketMatchForScoring,
@@ -80,6 +80,18 @@ interface ProgressionContext {
   groups: Group[];
   rounds: Round[];
   matches: Match[];
+}
+
+function loserBracketSlot(
+  number: number,
+  child: Match | BracketResetContextMatch,
+  round: number
+): MatchSlot {
+  // Only the first losers' round uses positions to distinguish two incoming losers.
+  if (round === 1 && child.opponent1?.position == null && child.opponent2?.position != null) {
+    return child.opponent2.position === number ? 'opponent2' : 'opponent1';
+  }
+  return helpers.getNextSideLoserBracket(number, child as Match, round);
 }
 
 function toNumericId(value: unknown): number | null {
@@ -338,11 +350,7 @@ export async function buildProgressionSourceMap(
         : sourceRound.number;
 
     if (matchLocation === 'winner_bracket') {
-      return helpers.getNextSideLoserBracket(
-        sourceMatchNumber,
-        targetMatch,
-        adjustedRoundNumber
-      ) as ProgressionMatchSlot;
+      return loserBracketSlot(sourceMatchNumber, targetMatch, adjustedRoundNumber);
     }
 
     if (matchLocation === 'loser_bracket') {
@@ -1048,41 +1056,6 @@ export async function buildTaintedSlotPlan(
   const depthByMatchId = new Map<number, number>([[targetMatchId, 0]]);
   const visited = new Set<number>([targetMatchId]);
   const queue: Array<{ matchId: number; depth: number }> = [{ matchId: targetMatchId, depth: 0 }];
-  const normalizePosition = (value: unknown): number | null => {
-    if (value == null) return null;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  };
-  const slotPointsToParent = (position: unknown, parentMatch: BracketResetContext['matches'][number]): boolean => {
-    const normalized = normalizePosition(position);
-    if (normalized == null) return false;
-    return normalized === parentMatch.id || normalized === parentMatch.number;
-  };
-  const resolveTaintedSlot = (
-    parentMatch: BracketResetContext['matches'][number],
-    childMatch: BracketResetContext['matches'][number],
-    fallback: MatchSlot
-  ): MatchSlot => {
-    const opp1PointsToParent = slotPointsToParent(childMatch.opponent1?.position, parentMatch);
-    const opp2PointsToParent = slotPointsToParent(childMatch.opponent2?.position, parentMatch);
-
-    if (opp1PointsToParent !== opp2PointsToParent) {
-      return opp1PointsToParent ? 'opponent1' : 'opponent2';
-    }
-
-    // Historical rows with byes/manual edits may lose one side's `position`.
-    // If only one side has a different explicit source, the parent feeds the unpinned side.
-    if (!opp1PointsToParent && !opp2PointsToParent) {
-      const opp1HasPosition = normalizePosition(childMatch.opponent1?.position) != null;
-      const opp2HasPosition = normalizePosition(childMatch.opponent2?.position) != null;
-      if (opp1HasPosition !== opp2HasPosition) {
-        return opp1HasPosition ? 'opponent2' : 'opponent1';
-      }
-    }
-
-    return fallback;
-  };
-
   const taintSlot = (matchId: number, slot: MatchSlot): void => {
     if (!taintedSlotsByMatch.has(matchId)) {
       taintedSlotsByMatch.set(matchId, new Set<MatchSlot>());
@@ -1141,47 +1114,19 @@ export async function buildTaintedSlotPlan(
       ) as MatchSlot;
 
       if (nextIds[0] != null) {
-        const winnerNextMatch = matchById.get(nextIds[0]);
-        const resolvedSide = winnerNextMatch
-          ? resolveTaintedSlot(currentMatch, winnerNextMatch, nextSide)
-          : nextSide;
-        taintSlot(nextIds[0], resolvedSide);
+        taintSlot(nextIds[0], nextSide);
       }
 
-      if (nextIds[1] != null) {
-        const secondNextMatchId = nextIds[1];
-        if (matchLocation === 'single_bracket') {
-          const secondNextMatch = matchById.get(secondNextMatchId);
-          const resolvedSide = secondNextMatch
-            ? resolveTaintedSlot(currentMatch, secondNextMatch, nextSide)
-            : nextSide;
-          taintSlot(secondNextMatchId, resolvedSide);
-        } else if (matchLocation === 'winner_bracket') {
-          const secondNextMatch = matchById.get(secondNextMatchId);
-          if (secondNextMatch) {
-            const sideIntoLoserBracket = helpers.getNextSideLoserBracket(
-              currentMatch.number,
-              // The helper only reads opponent1.position.
-              secondNextMatch as unknown as Match,
-              adjustedRoundNumber
-            ) as MatchSlot;
-            const resolvedSide = resolveTaintedSlot(
-              currentMatch,
-              secondNextMatch,
-              sideIntoLoserBracket
-            );
-            taintSlot(secondNextMatchId, resolvedSide);
-          }
+      const secondId = nextIds[1];
+      if (secondId != null) {
+        let slot = nextSide;
+        if (matchLocation === 'winner_bracket') {
+          const child = matchById.get(secondId)!;
+          slot = loserBracketSlot(currentMatch.number, child, adjustedRoundNumber);
         } else if (matchLocation === 'loser_bracket') {
-          const sideIntoConsolation = helpers.getNextSideConsolationFinalDoubleElimination(
-            adjustedRoundNumber
-          ) as MatchSlot;
-          const secondNextMatch = matchById.get(secondNextMatchId);
-          const resolvedSide = secondNextMatch
-            ? resolveTaintedSlot(currentMatch, secondNextMatch, sideIntoConsolation)
-            : sideIntoConsolation;
-          taintSlot(secondNextMatchId, resolvedSide);
+          slot = helpers.getNextSideConsolationFinalDoubleElimination(adjustedRoundNumber);
         }
+        taintSlot(secondId, slot);
       }
     }
 
@@ -1262,7 +1207,7 @@ export async function resetMatchResult(
 
     const taintPlan = await buildTaintedSlotPlan(matchId, context, nextMatchesResolver);
     const resetMatchIds = [matchId, ...taintPlan.affectedMatchIds.filter((id) => id !== matchId)];
-    const baselineById = new Map<number, BracketMatchForReset>(context.matches.map((match) => [match.id, match]));
+    const matchesById = new Map(context.matches.map((match) => [match.id, match]));
 
     // Lock every match being rewritten up front, in ascending id order.
     const lockedById = await lockMatches(tx, resetMatchIds, eventId);
@@ -1271,7 +1216,7 @@ export async function resetMatchResult(
     await releaseMatchLanes(tx, eventId, resetMatchIds);
 
     for (const currentId of resetMatchIds) {
-      const baselineMatch = baselineById.get(currentId);
+      const baselineMatch = matchesById.get(currentId);
       if (!baselineMatch) {
         throw new InternalError(`Match ${currentId} not found in baseline reset snapshot`);
       }
@@ -1304,6 +1249,7 @@ export async function resetMatchResult(
       // the locked row and written once.
       const scrubbed = bracketDb.mergedMatchOpponents(before, scrubOpponent1, scrubOpponent2, Status.Waiting);
       const restored = bracketDb.mergedMatchOpponents(scrubbed, restoreOpponent1, restoreOpponent2, Status.Waiting);
+      matchesById.set(currentId, { ...baselineMatch, ...restored });
       await bracketDb.writeMatchOpponents(tx, currentId, restored);
     }
 
@@ -1326,6 +1272,13 @@ export async function resetMatchResult(
     }
 
     await autoAssignLanesTx(tx, eventId);
+
+    const after = { ...context, matches: [...matchesById.values()] };
+    const sources = await buildProgressionSourceMap(context as unknown as ProgressionContext);
+    const previous = slotViolations(context, sources);
+    for (const violation of slotViolations(after, sources)) {
+      if (!previous.has(violation)) throw new InternalError(`Invalid bracket placement after reset: ${violation}`);
+    }
 
     return { resetMatchIds, taintPlan };
   });

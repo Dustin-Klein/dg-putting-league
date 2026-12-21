@@ -495,6 +495,8 @@ export function BracketView({
       const opp1 = hiddenMatch.opponent1 as { id?: number | null; result?: 'win' | 'loss' | 'draw' } | null;
       const opp2 = hiddenMatch.opponent2 as { id?: number | null; result?: 'win' | 'loss' | 'draw' } | null;
 
+      if ((opp1 === null) !== (opp2 === null)) return opp1 === null ? source2 : source1;
+
       const wantedResult = desiredOutcome === 'winner' ? 'win' : 'loss';
       if (opp1?.result === wantedResult && opp2?.result !== wantedResult) {
         return source1;

@@ -65,7 +65,10 @@ export const troubleshootingPage: GuidePage = {
               there too.
             </li>
             <li>Tick both boxes, fill in <Ui>Correction Reason</Ui> and tap <Ui>Confirm Reset</Ui>.</li>
-            <li>Replay the match, or enter the correct result, then replay the later matches.</li>
+            <li>
+              The reset clears later slots that depended on the old result. Replay the match or
+              enter the correct result, then replay the affected matches in order.
+            </li>
           </Steps>
           <p>
             Don’t reach for <Ui>Clear Placements</Ui> here. It empties the whole bracket.

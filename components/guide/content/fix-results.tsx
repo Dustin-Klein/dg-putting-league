@@ -70,13 +70,8 @@ export const fixResultsPage: GuidePage = {
               Explain what went wrong in <Ui>Correction Reason</Ui> and tap <Ui>Confirm Reset</Ui>.
             </li>
             <li>
-              <strong>Before replaying,</strong> open <Ui>Edit Bracket</Ui> and check every
-              affected match. Teams can still appear in later rounds because of the old result.
-              Tap each later match and use <Ui>Remove</Ui> beside any team that no longer belongs.
-            </li>
-            <li>
-              Tap <Ui>Exit Edit Mode</Ui>. If you removed a team from a match already called to a
-              lane, open <Ui>Edit Lanes</Ui> and tap <Ui>Release</Ui> on that lane.
+              The reset clears later slots that depended on the old result and releases the
+              affected lanes. Tap <Ui>Exit Edit Mode</Ui>.
             </li>
             <li>
               <GuideLink to="bracket-play#admin-scoring">Score the original match</GuideLink> again.
