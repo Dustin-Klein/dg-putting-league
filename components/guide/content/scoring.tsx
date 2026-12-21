@@ -1,3 +1,4 @@
+import { Callout, GuideLink, Steps, Ui } from '../guide-parts';
 import type { GuidePage } from '../types';
 
 export const scoringPage: GuidePage = {
@@ -10,47 +11,177 @@ export const scoringPage: GuidePage = {
     {
       id: 'get-in',
       title: 'Get into scoring',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            Scan the scoring QR code to enter automatically. Or type the event code on the home
+            page and tap <Ui>Keep score</Ui>. On <code>/score</code>, tap <Ui>Enter</Ui>.
+            You don’t need an account.
+          </p>
+          <p>
+            <Ui>Invalid access code</Ui>? Check tonight’s code with the organizer.
+            If you see <Ui>Event is not accepting scores at this time</Ui>, ask whether
+            qualification or bracket play is open.
+          </p>
+        </>
+      ),
     },
     {
       id: 'qualification-scoring',
       title: 'Score a qualification round',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <Steps>
+            <li>
+              Under <Ui>Who&apos;s putting on your lane?</Ui>, select everyone you’re scoring
+              for. Tap the button with your count, for example <Ui dynamic>Score 2 Players</Ui>.
+            </li>
+            <li>
+              Tap the number of putts each player made, from 0 to 3. Enter 0 for three misses.
+              Check each frame with each player before tapping <Ui>Next frame</Ui> or,
+              on the last frame, <Ui>Review</Ui>. Each tap saves that frame to the server.
+            </li>
+            <li>
+              Check each total with the player. Tap a frame to correct it, then tap
+              {' '}<Ui>Review</Ui> to return to the totals. Tap <Ui>Submit scores</Ui> when
+              everyone agrees.
+            </li>
+          </Steps>
+          <p>
+            Once you save a player’s last frame, they’re marked <Ui>Done</Ui> and you
+            can’t select them again, even if you haven’t tapped <Ui>Submit scores</Ui>.
+            After you leave the review screen, ask the organizer to{' '}
+            <GuideLink to="troubleshooting#wrong-qualification-score">fix a wrong qualification score</GuideLink>.
+          </p>
+          <p>
+            Missing a name? Ask the organizer to check payment. Only paid players appear.
+          </p>
+        </>
+      ),
     },
     {
       id: 'pick-lane',
       title: 'Pick your lane',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            Under <Ui>This device scores</Ui>, choose your lane. Its next match opens
+            automatically. Choose <Ui>All lanes</Ui> to find a match yourself and tap <Ui>Score this match</Ui>.
+          </p>
+          <Callout kind="tip">
+            <p>
+              If you have tablets, leave one on each lane. On a personal phone, check the
+              lane when you move. The browser remembers your choice.
+            </p>
+          </Callout>
+        </>
+      ),
     },
     {
       id: 'score-a-match',
       title: 'Score a match',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <Steps>
+          <li>
+            On <Ui>Check the teams</Ui>, read the names aloud. If they don’t match the
+            players on your lane, stop and tell the organizer.
+          </li>
+          <li>
+            Tap <Ui>Begin Scoring</Ui>. Enter each player’s made putts for the frame.
+            If the bonus is on, tap 3 for a perfect frame. The app awards 4 points.
+          </li>
+          <li>
+            Check both teams, then tap <Ui>Next frame</Ui> to save. Repeat until you see <Ui>Review match</Ui> or <Ui>Overtime</Ui>.
+          </li>
+        </Steps>
+      ),
     },
     {
       id: 'resume-scoring',
       title: 'Pick up where you left off',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <Steps>
+          <li>
+            If the phone dies or the tab closes, open <code>/score</code> on any phone
+            or tablet and enter the same event code.
+          </li>
+          <li>
+            Find your <Ui>In Progress</Ui> match and tap <Ui>Continue scoring</Ui>.
+            If the match opens automatically, check the teams.
+          </li>
+          <li>
+            Tap <Ui>Resume scoring</Ui>. Saved frames carry over. Check the current frame
+            with both teams and re-enter any unsaved putts. If no frame was saved,
+            use <Ui>Begin Scoring</Ui>.
+          </li>
+        </Steps>
+      ),
     },
     {
       id: 'overtime',
       title: 'Ties and overtime',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <p>
+          Tied after the last frame? Tap <Ui>Overtime</Ui> and score a full extra frame
+          for both teams. Repeat while tied. Once one team leads, tap <Ui>Review match</Ui>.
+        </p>
+      ),
     },
     {
       id: 'review-and-submit',
       title: 'Review and submit',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            Tap <Ui>Review match</Ui> and show both teams the frame scores, totals and
+            winner. To fix a mistake, tap the frame and correct the score. Tap <Ui>Next frame</Ui>
+            {' '}through the later frames until <Ui>Review match</Ui> returns. Tap it and
+            check the totals again.
+          </p>
+          <Callout kind="warning">
+            <p>
+              Tap <Ui>Submit Match</Ui> only when both teams agree. After submission,
+              only an event admin can change the result.
+            </p>
+          </Callout>
+        </>
+      ),
     },
     {
       id: 'david-scoring',
       title: 'David scoring',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            To count makes one at a time, tap the gear on the scoreboard. In <Ui>Scoring settings</Ui>,
+            turn on <Ui>David scoring</Ui> and tap <Ui>Done</Ui>. Tap + for each make
+            or − to undo one. From a blank score, tap − to record zero.
+          </p>
+          <p>
+            The box shows points, so three makes can show 4 with the bonus. Switching
+            modes keeps your scores. The setting applies to qualification and matches
+            on this device.
+          </p>
+        </>
+      ),
     },
     {
       id: 'scoring-problems',
       title: 'If something goes wrong',
-      body: <p>This part of the guide is being written.</p>,
+      body: (
+        <>
+          <p>
+            If <Ui>Next frame</Ui> doesn’t move you forward or the screen seems stuck,
+            stop and tell the organizer your match number and lane. You may see no
+            error message while scoring.
+          </p>
+          <p>
+            On the review screen, show the organizer any error message. If you see
+            {' '}<Ui>Match is already completed</Ui>, stop scoring. If the result is wrong,
+            give the organizer the correct scores.
+          </p>
+        </>
+      ),
     },
   ],
 };
