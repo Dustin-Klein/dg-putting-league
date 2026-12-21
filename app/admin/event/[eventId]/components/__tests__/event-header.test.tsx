@@ -119,6 +119,15 @@ describe('EventHeader', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  it.each([
+    ['bracket', /How do I run the bracket/, '/guide/bracket-play'],
+    ['completed', /Where are the results/, '/guide/bracket-play#after-the-night'],
+  ] as const)('links admins to the guide for a %s event', (status, name, href) => {
+    render(<EventHeader event={event({ status })} />);
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    expect(screen.queryByRole('link', { name: /How do I run the night/ })).not.toBeInTheDocument();
+  });
+
   it('shows no code, payments or money to non-admins', async () => {
     render(<EventHeader event={event({ viewer_is_admin: false, access_code: null, qualification_round_enabled: true })} />);
     expect(screen.queryByText(/Scoring code/)).not.toBeInTheDocument();

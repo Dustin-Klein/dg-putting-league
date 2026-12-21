@@ -210,7 +210,9 @@ export const troubleshootingPage: GuidePage = {
           <p>
             <strong>Bracket started:</strong> use <Ui>Substitute a player</Ui> with the reason{' '}
             <Ui>Wrong player entered</Ui>. Frames already putted stay on the name they were scored
-            under, and the player swapped out can’t come back into this event.
+            under. The player swapped out can’t be substituted back in, but if you later{' '}
+            <GuideLink to="late-changes#reopen-registration">reopen registration</GuideLink>, a player
+            with recorded frames comes back as an entrant. Check the roster before restarting play.
           </p>
           <p>
             Details: <GuideLink to="late-changes#substitute">Substitute a player</GuideLink>.
@@ -279,7 +281,7 @@ export const troubleshootingPage: GuidePage = {
           </p>
           <p>
             Putting from a spot off the ladder tonight only? Use <Ui>Custom distance tonight</Ui>{' '}
-            before their first frame.
+            before their first frame and before the bracket starts.
           </p>
           <p>
             Details: <GuideLink to="handicaps-night#zone-on-the-night">Fix someone’s zone on the night</GuideLink>.

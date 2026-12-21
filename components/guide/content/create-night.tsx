@@ -183,8 +183,8 @@ export const createNightPage: GuidePage = {
             = $168. That’s 12 teams, so 50 / 30 / 20: 2nd gets $50, 3rd gets $30 and 1st gets $88.
           </p>
           <p>
-            Before the bracket, the <strong>Pot</strong> in the event header shows money collected
-            so far, before admin fees. During the bracket you can change the split or the pool. See{' '}
+            Before the bracket, the <strong>Pot</strong> in the event header shows a full entry fee
+            for every paid or waived entry so far, before admin fees. During the bracket you can change the split or the pool. See{' '}
             <GuideLink to="bracket-play#payouts">Set payouts</GuideLink>.
           </p>
           <Callout kind="tip">

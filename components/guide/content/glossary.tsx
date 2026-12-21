@@ -139,7 +139,9 @@ export const glossaryPage: GuidePage = {
         <p>
           A team is out after its second loss: a first loss drops it into the losers bracket. One
           exception: with no <GuideLink to="glossary#bracket-reset">bracket reset</GuideLink>, the
-          unbeaten team’s first loss, in the grand final, ends it.{' '}
+          unbeaten team’s first loss, in the grand final, ends it. With only 2 teams it’s a
+          single match, and the app’s placements and payouts are wrong; use single elimination
+          instead.{' '}
           <GuideLink to="setup#bracket-formats">Bracket and match rules</GuideLink>.
         </p>
       ),
@@ -260,9 +262,21 @@ export const glossaryPage: GuidePage = {
       title: 'Pot',
       body: (
         <p>
-          The money paid out: entry fee × entries, minus any admin fees, unless you set a{' '}
-          <Ui>Payout pool override</Ui>. A substitute doesn’t add an entry. The money itself
-          changes hands outside the app. <GuideLink to="create-night#fees-and-payouts">Fees and payouts</GuideLink>.
+          A full entry fee for every paid or waived entry, before admin fees: the{' '}
+          <strong>Pot</strong> in the event header. A substitute doesn’t add an entry. What’s paid out is the{' '}
+          <GuideLink to="glossary#payout-pool">payout pool</GuideLink>.{' '}
+          <GuideLink to="create-night#fees-and-payouts">Fees and payouts</GuideLink>.
+        </p>
+      ),
+    },
+    {
+      id: 'payout-pool',
+      title: 'Payout pool',
+      body: (
+        <p>
+          The money split among the places: entry fee × entries, minus admin fees, unless you set
+          a <Ui>Payout pool override</Ui>. The money itself changes hands outside the app.{' '}
+          <GuideLink to="bracket-play#payouts">Set payouts</GuideLink>.
         </p>
       ),
     },
