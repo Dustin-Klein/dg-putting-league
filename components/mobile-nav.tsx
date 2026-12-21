@@ -72,6 +72,9 @@ export function MobileNav() {
             <Link href={link.href}>{link.label}</Link>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuItem asChild>
+          <Link href="/guide">Guide</Link>
+        </DropdownMenuItem>
 
         {user ? (
           <>
