@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { PresentationLegend, PresentationOverlay } from '../presentation-overlay';
 
 const baseProps = {
@@ -33,6 +34,27 @@ describe('PresentationOverlay', () => {
     expect(screen.getByRole('img', { name: 'Scan to keep score' })).toBeInTheDocument();
     expect(screen.getByText('AB C1')).toBeInTheDocument();
     expect(container.querySelector('svg[aria-label="Scan to keep score"] path')).not.toBeNull();
+  });
+
+  it('shows the address of the site it runs on', () => {
+    render(<PresentationOverlay {...baseProps} accessCode="ABC123" />);
+
+    expect(screen.getByText(`${window.location.host}/score`)).toBeInTheDocument();
+  });
+
+  it('adds the address after hydration without a mismatch', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const overlay = <PresentationOverlay {...baseProps} accessCode="ABC123" />;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(overlay);
+    expect(container).not.toHaveTextContent(window.location.host);
+
+    render(overlay, { container, hydrate: true });
+
+    expect(container).toHaveTextContent(`${window.location.host}/score`);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('omits the score panel and QR code without an access code', () => {

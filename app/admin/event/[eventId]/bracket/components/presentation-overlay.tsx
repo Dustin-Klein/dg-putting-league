@@ -127,7 +127,12 @@ export function PresentationOverlay({
             )}
             <div>
               <p className="text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">Submit scores at</p>
-              <p className="font-mono font-semibold text-base">dg-putting-league.vercel.app/score</p>
+              {origin && (
+                // Fits dg-putting-league.vercel.app/score on one line; longer preview hosts wrap.
+                <p className="max-w-[35ch] font-mono font-semibold text-base wrap-anywhere">
+                  {new URL(origin).host}/score
+                </p>
+              )}
               <p className="mt-2 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">Access Code</p>
               <p className="font-score text-4xl leading-none font-bold tracking-[0.12em]">{accessCode}</p>
             </div>
