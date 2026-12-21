@@ -123,8 +123,10 @@ export function PlayerManagement({
   const [isAddingPlayer, setIsAddingPlayer] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [selectedPool, setSelectedPool] = useState<'A' | 'B'>('A');
+  const [selectedPool, setSelectedPool] = useState<'A' | 'B'>('B');
   const formRef = useRef<HTMLFormElement>(null);
+  /** Bumped whenever the form opens or closes, so a request from an earlier one leaves it alone. */
+  const formSessionRef = useRef(0);
 
   const showQualificationColumn = event.qualification_round_enabled && event.status === 'pre-bracket';
   const showZoneColumn = event.handicap_enabled;
@@ -252,7 +254,6 @@ export function PlayerManagement({
   // Handle adding a player to the event
   const handleAddPlayer = async (playerId: string) => {
     try {
-      setIsAddingPlayer(true);
       const response = await fetch(`/api/event/${event.id}/players/${playerId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
@@ -274,9 +275,19 @@ export function PlayerManagement({
         description: 'Failed to add player to event. Please try again.'
       });
       throw error;
-    } finally {
-      setIsAddingPlayer(false);
     }
+  };
+
+  const showNewPlayerForm = (show: boolean) => {
+    formSessionRef.current += 1;
+    setIsAddingPlayer(false);
+    setSelectedPool('B');
+    setShowAddForm(show);
+  };
+
+  const leaveNewPlayerForm = () => {
+    showNewPlayerForm(false);
+    setSearchQuery('');
   };
 
   // Reset form when dialog is closed
@@ -284,14 +295,15 @@ export function PlayerManagement({
     if (!open) {
       setSearchQuery('');
       setSearchResults([]);
-      setShowAddForm(false);
-      setSelectedPool('A');
+      handleSearch('');
+      showNewPlayerForm(false);
     }
     setIsDialogOpen(open);
   };
 
   // Handle creating a new player and adding to the event
   const handleCreatePlayer = async (formData: FormData) => {
+    const session = formSessionRef.current;
     try {
       setIsAddingPlayer(true);
 
@@ -318,7 +330,7 @@ export function PlayerManagement({
 
       setPlayers((prev) => [responseData.data, ...prev]);
 
-      setIsDialogOpen(false);
+      if (formSessionRef.current === session) handleDialogOpenChange(false);
     } catch (error) {
       console.error('Failed to create player');
       toast({
@@ -327,15 +339,13 @@ export function PlayerManagement({
       });
       throw error; // Re-throw to be caught by the form's onSubmit
     } finally {
-      setIsAddingPlayer(false);
-      setShowAddForm(false);
-      setSearchQuery('');
+      if (formSessionRef.current === session) setIsAddingPlayer(false);
     }
   };
 
   // Handle removing a player from the event
   const handleRemovePlayer = async (eventPlayerId: string) => {
-    if (!confirm('Are you sure you want to remove this player from the event?')) {
+    if (!confirm(`Are you sure you want to remove this player from the event?${event.qualification_round_enabled ? ' Their qualification frames are deleted too.' : ''}`)) {
       return;
     }
 
@@ -422,7 +432,7 @@ export function PlayerManagement({
           </Button>
         )}
         {isAdmin && event.status === 'pre-bracket' && (
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <Dialog open={isDialogOpen} onOpenChange={handleDialogOpenChange}>
             <DialogTrigger asChild>
               <Button>
                 <UserPlus className="mr-2 h-4 w-4" />
@@ -461,7 +471,7 @@ export function PlayerManagement({
                       <Button
                         variant="outline"
                         className="w-full"
-                        onClick={() => setShowAddForm(true)}
+                        onClick={() => showNewPlayerForm(true)}
                       >
                         <Plus className="mr-2 h-4 w-4" />
                         Add New Player
@@ -492,7 +502,7 @@ export function PlayerManagement({
                       <Button
                         variant="outline"
                         className="w-full"
-                        onClick={() => setShowAddForm(true)}
+                        onClick={() => showNewPlayerForm(true)}
                       >
                         <Plus className="mr-2 h-4 w-4" />
                         Add New Player
@@ -508,10 +518,8 @@ export function PlayerManagement({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => {
-                        setShowAddForm(false);
-                        setSearchQuery('');
-                      }}
+                      onClick={leaveNewPlayerForm}
+                      aria-label="Back to search"
                     >
                       <X className="h-4 w-4" />
                     </Button>
@@ -596,10 +604,7 @@ export function PlayerManagement({
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => {
-                          setShowAddForm(false);
-                          setSearchQuery('');
-                        }}
+                        onClick={leaveNewPlayerForm}
                         disabled={isAddingPlayer}
                       >
                         Cancel

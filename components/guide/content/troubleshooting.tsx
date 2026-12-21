@@ -108,8 +108,8 @@ export const troubleshootingPage: GuidePage = {
           </p>
           <Callout kind="warning">
             <p>
-              Removing a player deletes all their qualification frames. The remove prompt doesn’t
-              say so. They also lose their place in the registration order.
+              Removing a player deletes all their qualification frames. They also lose their
+              place in the registration order.
             </p>
             <p>
               <strong>Check first:</strong> if their zone was changed partway through qualifying,
