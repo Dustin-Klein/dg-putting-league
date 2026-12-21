@@ -22,6 +22,7 @@ export function PlayerPicker({
   value,
   onChange,
   exclude = [],
+  substitutedOut = [],
   label,
   id,
 }: {
@@ -30,6 +31,8 @@ export function PlayerPicker({
   onChange: (player: PickedPlayer | null) => void;
   /** Players picked elsewhere in the same form. */
   exclude?: string[];
+  /** Matching players are listed but can't be picked. */
+  substitutedOut?: PickedPlayer[];
   label: string;
   id: string;
 }) {
@@ -100,6 +103,16 @@ export function PlayerPicker({
       setSaving(false);
     }
   };
+
+  const text = query.trim().toLowerCase();
+  // Search leaves out players still entered in the event, so these are matched here too.
+  const blocked = text
+    ? substitutedOut.filter((p) =>
+        p.full_name.toLowerCase().includes(text) ||
+        String(p.player_number) === text ||
+        results.some((r) => r.id === p.id))
+    : [];
+  const offered = results.filter((p) => !exclude.includes(p.id) && !substitutedOut.some((out) => out.id === p.id));
 
   if (value) {
     return (
@@ -182,9 +195,9 @@ export function PlayerPicker({
             />
             {searching && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
           </div>
-          {results.filter((p) => !exclude.includes(p.id)).length > 0 && (
+          {offered.length + blocked.length > 0 && (
             <ul className="m-0 flex max-h-44 list-none flex-col overflow-auto rounded-[10px] border p-1">
-              {results.filter((p) => !exclude.includes(p.id)).map((player) => (
+              {offered.map((player) => (
                 <li key={player.id}>
                   <button
                     type="button"
@@ -193,6 +206,18 @@ export function PlayerPicker({
                   >
                     <span className="font-medium">{player.full_name}</span>
                     {player.player_number != null && <span className="text-xs text-muted-foreground">#{player.player_number}</span>}
+                  </button>
+                </li>
+              ))}
+              {blocked.map((player) => (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    disabled
+                    className="flex w-full cursor-not-allowed items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm text-muted-foreground"
+                  >
+                    <span className="font-medium">{player.full_name}</span>
+                    <span className="shrink-0 text-xs">substituted out</span>
                   </button>
                 </li>
               ))}

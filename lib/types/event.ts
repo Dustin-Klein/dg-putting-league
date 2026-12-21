@@ -96,7 +96,7 @@ export interface EventWithDetails {
   created_at: string;
   players: import('./player').EventPlayer[];
   teams?: import('./team').Team[];
-  /** Substitutions whose team is gone (registration was reopened since); the players stay out. */
+  /** Admin-only: substitutions whose team is gone (registration was reopened since); the players stay out. */
   past_substitutions?: import('./team').TeamSubstitution[];
   participant_count: number;
   league_id: string;

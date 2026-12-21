@@ -24,7 +24,7 @@ import type { BracketWithTeams } from '@/lib/types/bracket';
 import type { EventWithDetails } from '@/lib/types/event';
 import type { PaymentType } from '@/lib/types/player';
 import { useRequiredEventBracket } from './event-bracket-context';
-import { PaymentToggle, SubstituteDialog, fetchZonePreview, type ZonePreview } from './substitute-dialog';
+import { PaymentToggle, SubstituteDialog, fetchZonePreview, substitutedOutPlayers, type ZonePreview } from './substitute-dialog';
 
 interface ByeClosingMatch {
   matchId: number;
@@ -368,6 +368,7 @@ function FillByeDialog({
                   label={size === 1 ? 'Player' : `Player ${i + 1}`}
                   value={player}
                   exclude={picked.map((p) => p.id)}
+                  substitutedOut={substitutedOutPlayers(event)}
                   onChange={(next) => setPlayers(players.map((p, j) => (j === i ? next : p)))}
                 />
                 {player && zones.get(player.id)?.zone != null && (

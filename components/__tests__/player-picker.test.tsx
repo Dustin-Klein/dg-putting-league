@@ -2,6 +2,27 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PlayerPicker } from '../player-picker';
 
 describe('PlayerPicker', () => {
+  it('lists substituted-out players as disabled, whether or not search returns them', async () => {
+    const pat = { id: 'pat', full_name: 'Pat Out', player_number: 4 };
+    const patty = { id: 'patty', full_name: 'Patty In', player_number: 5 };
+    const patrick = { id: 'patrick', full_name: 'Patrick Out', player_number: null };
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [pat, patty] }) }) as unknown as typeof fetch;
+    const onChange = jest.fn();
+    render(<PlayerPicker eventId="event-1" id="pick" label="Player" value={null} substitutedOut={[pat, patrick]} onChange={onChange} />);
+
+    expect(screen.queryByText('Pat Out')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Player'), { target: { value: 'pat' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Patty In/ }));
+    expect(onChange).toHaveBeenCalledWith(patty);
+
+    for (const name of ['Pat Out', 'Patrick Out']) {
+      const row = screen.getByRole('button', { name: new RegExp(`${name}.*substituted out`) });
+      expect((row as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(row);
+    }
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the event id with the default pool when creating a player', async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ playerId: 'new-player' }) });
     global.fetch = fetchMock as unknown as typeof fetch;
