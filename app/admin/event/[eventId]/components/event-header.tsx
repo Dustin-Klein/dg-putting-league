@@ -17,6 +17,7 @@ import { formatDisplayDate } from '@/lib/utils/date-utils';
 import { eventFormatParts, formatMoney } from '@/lib/utils/event-setup';
 import { bracketProgress, headerStats, laneChips, type BracketProgress, type HeaderStat, type LaneChips } from '@/lib/utils/event-progress';
 import type { Lane } from '@/lib/types/bracket';
+import { eligibleRoster } from '@/lib/utils/roster-check';
 import type { EventWithDetails } from '@/lib/types/event';
 import { ZoneDistancesPopover, useEventHandicap } from './event-handicap';
 import { useEventBracket } from './event-bracket-context';
@@ -276,12 +277,13 @@ function StatCell({
   const isAdmin = event.viewer_is_admin === true;
   switch (stat) {
     case 'players': {
-      const unpaid = players.filter((player) => player.payment_type === null).length;
-      const newCount = players.filter((player) => player.is_new).length;
+      const inDraw = eligibleRoster(players, event.substituted_out_ids);
+      const unpaid = inDraw.filter((player) => player.payment_type === null).length;
+      const newCount = inDraw.filter((player) => player.is_new).length;
       return (
         <Stat label="Players" first={first}>
-          <span className={big}>{players.length}</span>
-          {isAdmin && players.length > 0 && (
+          <span className={big}>{inDraw.length}</span>
+          {isAdmin && inDraw.length > 0 && (
             <span className="text-[13px]">
               {unpaid > 0
                 ? <span className="font-semibold text-warning">{unpaid} unpaid</span>

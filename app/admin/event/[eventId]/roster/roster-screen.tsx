@@ -9,7 +9,7 @@ import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 import { formatDisplayDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
 import type { EventWithDetails } from '@/lib/types/event';
-import { rosterLayout, rosterRows, zoneCounts } from '@/lib/utils/roster-check';
+import { eligibleRoster, rosterLayout, rosterRows, zoneCounts } from '@/lib/utils/roster-check';
 
 /** event_players isn't in the realtime publication, so the screen polls. */
 const POLL_MS = 10_000;
@@ -68,9 +68,10 @@ export function RosterScreen({ eventId }: { eventId: string }) {
     };
   }, [exit]);
 
-  const rows = useMemo(() => (event ? rosterRows(event.players) : []), [event]);
+  const players = useMemo(() => eligibleRoster(event?.players ?? [], event?.substituted_out_ids), [event]);
+  const rows = useMemo(() => rosterRows(players), [players]);
   const layout = useMemo(() => rosterLayout(rows), [rows]);
-  const zones = useMemo(() => zoneCounts(event?.players ?? []), [event]);
+  const zones = useMemo(() => zoneCounts(players), [players]);
 
   useEffect(() => {
     if (layout.pages.length < 2) return;

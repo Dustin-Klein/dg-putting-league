@@ -3,7 +3,7 @@
 import { Users } from 'lucide-react';
 import { cn } from '@/lib/utils/utils';
 import type { EventWithDetails } from '@/lib/types/event';
-import { keptTeamsStatus } from '@/lib/utils/roster-check';
+import { eligibleRoster, keptTeamsStatus } from '@/lib/utils/roster-check';
 
 function nameList(names: string[]): string {
   if (names.length <= 1) return names.join('');
@@ -16,7 +16,7 @@ function nameList(names: string[]): string {
  */
 export function KeptTeamsNotice({ event, className }: { event: EventWithDetails; className?: string }) {
   if (!event.kept_teams || event.status !== 'pre-bracket') return null;
-  const { keptCount, needTeam } = keptTeamsStatus(event.players, event.kept_teams);
+  const { keptCount, needTeam } = keptTeamsStatus(eligibleRoster(event.players, event.substituted_out_ids), event.kept_teams);
   const names = needTeam.map((p) => p.player.full_name);
   const leftover = needTeam.length % event.team_size;
   const short = leftover === 0 ? 0 : event.team_size - leftover;

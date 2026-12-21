@@ -1,7 +1,7 @@
 import 'server-only';
-import { and, count, eq, gte, inArray, sql, sum } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, notExists, sql, sum } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
-import { event_players, events, leagues, frame_results, league_player_settings, players, qualification_frames } from '@/lib/db/schema';
+import { event_players, events, leagues, frame_results, league_player_settings, players, qualification_frames, team_member_substitutions } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import { chunks } from '@/lib/db/batch';
@@ -133,25 +133,29 @@ export async function insertLateEventPlayer(
   return row.id;
 }
 
-export async function getEventPlayer(ex: Executor, eventId: string, eventPlayerId: string): Promise<EventPlayer> {
-  const [row] = await ex.select({ eventPlayer: event_players, player: joinedPlayerColumns })
-    .from(event_players)
-    .innerJoin(players, eq(players.id, event_players.player_id))
-    .innerJoin(events, eq(events.id, event_players.event_id))
-    .leftJoin(league_player_settings, and(
-      eq(league_player_settings.player_id, players.id),
-      eq(league_player_settings.league_id, events.league_id)
-    ))
-    .where(and(eq(event_players.id, eventPlayerId), eq(event_players.event_id, eventId)))
-    .limit(1);
+export function notSubstitutedOut(ex: Executor, eventId: string) {
+  return notExists(ex.select({ id: team_member_substitutions.out_event_player_id })
+    .from(team_member_substitutions)
+    .where(and(
+      eq(team_member_substitutions.event_id, eventId),
+      eq(team_member_substitutions.out_event_player_id, event_players.id)
+    )));
+}
+
+export async function getEventPlayer(
+  ex: Executor, eventId: string, eventPlayerId: string, options?: { excludeSubstitutedOut?: boolean }
+): Promise<EventPlayer> {
+  const [row] = await getEventPlayersBulk(ex, eventId, [eventPlayerId], options);
+  if (!row && options?.excludeSubstitutedOut) throw new NotFoundError('Event player not found');
   if (!row) throw new InternalError('Failed to fetch event player');
-  return mapJoinedEventPlayer(row);
+  return row;
 }
 
 export async function getEventPlayersBulk(
   ex: Executor,
   eventId: string,
-  eventPlayerIds: string[]
+  eventPlayerIds: string[],
+  options?: { excludeSubstitutedOut?: boolean }
 ): Promise<EventPlayer[]> {
   if (eventPlayerIds.length === 0) return [];
   const rows = await ex.select({ eventPlayer: event_players, player: joinedPlayerColumns })
@@ -162,7 +166,11 @@ export async function getEventPlayersBulk(
       eq(league_player_settings.player_id, players.id),
       eq(league_player_settings.league_id, events.league_id)
     ))
-    .where(and(eq(event_players.event_id, eventId), inArray(event_players.id, eventPlayerIds)));
+    .where(and(
+      eq(event_players.event_id, eventId),
+      inArray(event_players.id, eventPlayerIds),
+      options?.excludeSubstitutedOut ? notSubstitutedOut(ex, eventId) : undefined
+    ));
   return rows.map(mapJoinedEventPlayer);
 }
 
@@ -225,10 +233,19 @@ export async function getPfaScoresBulk(
   }]));
 }
 
-export async function getEventPlayerIds(ex: Executor, eventId: string): Promise<string[]> {
-  const rows = await ex.select({ id: event_players.id }).from(event_players)
+export async function getEventRosterIds(ex: Executor, eventId: string) {
+  const rows = await ex
+    .select({ id: event_players.id, outId: team_member_substitutions.out_event_player_id })
+    .from(event_players)
+    .leftJoin(team_member_substitutions, and(
+      eq(team_member_substitutions.event_id, event_players.event_id),
+      eq(team_member_substitutions.out_event_player_id, event_players.id)
+    ))
     .where(eq(event_players.event_id, eventId));
-  return rows.map((r) => r.id);
+  return {
+    entryIds: rows.map(row => row.id),
+    substitutedOutIds: rows.flatMap(row => row.outId === null ? [] : [row.outId]),
+  };
 }
 
 export interface PlayerScoreRow {

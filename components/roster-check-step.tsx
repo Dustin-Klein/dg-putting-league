@@ -94,12 +94,12 @@ export function RosterCheckStep({
     };
   }, [refresh]);
 
-  const { playerCount, teamCount, shortfall, split, missingZone, zones } = rosterCheck(event);
+  const { substitutedOut, playerCount, teamCount, shortfall, unpaid, split, missingZone, zones } = rosterCheck(event);
 
   const countTitle = [
     `${playerCount} player${playerCount === 1 ? '' : 's'}`,
     event.team_size > 1 && !shortfall ? `${teamCount} teams` : null,
-    split.unpaid === 0 ? 'everyone marked paid' : `${split.unpaid} not marked paid`,
+    unpaid === 0 ? 'everyone marked paid' : `${unpaid} not marked paid`,
   ].filter(Boolean).join(' · ');
 
   return (
@@ -135,12 +135,18 @@ export function RosterCheckStep({
         <div aria-busy={freshness === 'loading'} className={cn(freshness !== 'current' && 'opacity-50')}>
           <KeptTeamsNotice event={event} className="mb-3" />
           <ul className="m-0 flex list-none flex-col overflow-hidden rounded-xl border p-0">
-            <CheckRow state={split.unpaid === 0 && !shortfall ? 'ok' : 'warn'} title={countTitle}>
+            <CheckRow state={unpaid === 0 && !shortfall ? 'ok' : 'warn'} title={countTitle}>
               <span className="text-[13px] text-muted-foreground">
                 {split.cash} cash{split.cashTotal != null && ` (${formatMoney(split.cashTotal)})`} · {split.electronic} electronic
                 {split.waived > 0 && ` · ${split.waived} waived`}.
                 {' '}Does that match the cash box and payment app?
               </span>
+              {substitutedOut.length > 0 && (
+                <span className="wrap-anywhere text-[13px] text-muted-foreground">
+                  {substitutedOut.length} substituted out (payments included):{' '}
+                  {substitutedOut.map((p) => `${p.player.full_name}${p.payment_type == null ? ' (not marked paid)' : ''}`).join(', ')}.
+                </span>
+              )}
               {shortfall && <span className="text-[13px] font-medium text-warning">{shortfall}.</span>}
             </CheckRow>
 

@@ -132,6 +132,28 @@ describe('PlayerManagement', () => {
     confirmSpy.mockRestore();
   });
 
+  it.each([
+    [true, undefined, 'Removing them also deletes their payment and their payout entry. Their qualification frames are deleted too. Remove them anyway?'],
+    [false, false, 'Removing them also deletes their payment. Remove them anyway?'],
+  ])('marks a substituted-out entry and warns what removing it deletes (qualification: %s)', (qualification, counts, warning) => {
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) }) as unknown as typeof fetch;
+    const entry = (id: string, name: string) => ({
+      id, event_id: 'event-1', player_id: `p-${id}`, created_at: '2026-10-08T00:00:00Z', payment_type: 'cash', counts_toward_payout: counts,
+      player: { id: `p-${id}`, full_name: name, player_number: null, default_pool: 'B' },
+    });
+    render(<PlayerManagement event={{
+      ...event, qualification_round_enabled: qualification, players: [entry('out', 'Sam Out'), entry('in', 'Jo Putter')], substituted_out_ids: ['out'],
+    } as unknown as EventWithDetails} isAdmin />);
+
+    expect(screen.getAllByText('Substituted out')).toHaveLength(1);
+    const row = screen.getByText('Sam Out').closest('tr')!;
+    expect(row).toHaveTextContent('Substituted out');
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    expect(confirmSpy).toHaveBeenCalledWith(`Sam Out was substituted out and already stays out of the draw. ${warning}`);
+    confirmSpy.mockRestore();
+  });
+
   it('lists nobody and reports the failure when the request fails', async () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
     const posts = await submitNewPlayer({ ok: false, body: { error: 'Internal Server Error' } }, 'A');

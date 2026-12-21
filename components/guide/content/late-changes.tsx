@@ -153,9 +153,10 @@ export const lateChangesPage: GuidePage = {
           </Steps>
           <Callout kind="warning">
             <p>
-              After reopening, check the roster and remove anyone who left before restarting play.
-              Whether you keep teams or draw again, a player you substituted out after at least
-              one recorded frame comes back as an entrant and can be drawn onto a team.
+              Check the roster and remove anyone who left without a substitute. Leave entries
+              marked <Ui>Substituted out</Ui> in place: they stay out of the draw whether you
+              keep teams or draw again. Their qualification frames, payment and payout entry stay
+              too, but removing them deletes all three. Bracket frames go with the bracket.
             </p>
           </Callout>
         </>

@@ -49,6 +49,24 @@ describe('TeamPreviewDialog roster check', () => {
     expect(previewButton()).toBeEnabled();
   });
 
+  it('does not count an unpaid substituted-out entry against the draw, but names it', async () => {
+    const event = eventWithPaid(3);
+    const out = event.players[3];
+    const [extra] = createMockEventPlayers(1, 'event-1');
+    fetchMock.mockResolvedValueOnce(loaded({
+      ...event,
+      players: [...event.players, { ...extra, id: 'entry-5', payment_type: 'electronic' }],
+      substituted_out_ids: [out.id],
+    }));
+    open();
+
+    const title = await screen.findByText('4 players · 2 teams · everyone marked paid');
+    const row = title.closest('li')!;
+    expect(row.querySelector('[aria-label="OK"]')).toBeInTheDocument();
+    expect(row).toHaveTextContent('3 cash ($30) · 1 electronic');
+    expect(row).toHaveTextContent(`1 substituted out (payments included): ${out.player.full_name} (not marked paid).`);
+  });
+
   it('updates on window focus and keeps the last-call checkbox', async () => {
     fetchMock.mockResolvedValueOnce(loaded(eventWithPaid(2))).mockResolvedValueOnce(loaded(eventWithPaid(4)));
     open();

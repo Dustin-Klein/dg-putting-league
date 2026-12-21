@@ -462,6 +462,13 @@ export async function insertSubstitution(
   await ex.insert(team_member_substitutions).values(row);
 }
 
+export async function getSubstitutedOutPlayerIds(ex: Executor, eventId: string): Promise<string[]> {
+  const rows = await ex.select({ id: team_member_substitutions.out_player_id })
+    .from(team_member_substitutions)
+    .where(eq(team_member_substitutions.event_id, eventId));
+  return rows.map(row => row.id);
+}
+
 /** Whether the player was subbed out of the event (they can't come back into its bracket). */
 export async function wasSubbedOut(ex: Executor, eventId: string, playerId: string): Promise<boolean> {
   const [row] = await ex

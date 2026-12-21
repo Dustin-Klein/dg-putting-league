@@ -242,7 +242,7 @@ export async function recordQualificationScoreDb(
 
   const { eventPlayer, round, frame, updatedFrames } = await withTransaction(pg, async (tx) => {
     const current = await lockQualificationScoring(tx, event.id);
-    const eventPlayer = await eventPlayerRepo.getEventPlayer(tx, event.id, eventPlayerId);
+    const eventPlayer = await eventPlayerRepo.getEventPlayer(tx, event.id, eventPlayerId, { excludeSubstitutedOut: true });
     if (eventPlayer.event_id !== event.id) throw new ForbiddenError('Player does not belong to this event');
     if (eventPlayer.payment_type === null) {
       throw new BadRequestError('Player must be marked as paid to participate in qualification');
@@ -334,7 +334,7 @@ export async function recordQualificationScoresDb(
 
   const { eventPlayers, round, frames, updatedFrames } = await withTransaction(pg, async (tx) => {
     const current = await lockQualificationScoring(tx, event.id);
-    const eventPlayers = await eventPlayerRepo.getEventPlayersBulk(tx, event.id, playerIds);
+    const eventPlayers = await eventPlayerRepo.getEventPlayersBulk(tx, event.id, playerIds, { excludeSubstitutedOut: true });
     const playerById = new Map(eventPlayers.map((ep) => [ep.id, ep]));
     for (const id of playerIds) {
       const eventPlayer = playerById.get(id);

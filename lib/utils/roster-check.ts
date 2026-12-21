@@ -78,7 +78,6 @@ export interface PaymentSplit {
   cash: number;
   electronic: number;
   waived: number;
-  unpaid: number;
   /** Cash expected in the box: cash entries × entry fee. Null when the event has no fee. */
   cashTotal: number | null;
 }
@@ -94,16 +93,26 @@ export function paymentSplit(
     cash,
     electronic,
     waived,
-    unpaid: players.length - cash - electronic - waived,
     cashTotal: entryFee != null ? cash * Number(entryFee) : null,
   };
 }
 
+export function eligibleRoster<T extends string | { id: string }>(
+  entries: readonly T[], substitutedOutIds: readonly string[] = []
+): T[] {
+  const excluded = new Set(substitutedOutIds);
+  return entries.filter((entry) => !excluded.has(typeof entry === 'string' ? entry : entry.id));
+}
+
 export interface RosterCheck {
+  substitutedOut: EventPlayer[];
   playerCount: number;
   teamCount: number;
   /** Why the players don't divide into teams, or null when they do. */
   shortfall: string | null;
+  /** Players in the draw not marked paid; substituted-out entries don't hold up the start. */
+  unpaid: number;
+  /** Every entry's payment, substituted-out ones included, to match the cash box. */
   split: PaymentSplit;
   /** Players without a zone; empty when the event has no handicaps. */
   missingZone: EventPlayer[];
@@ -112,14 +121,17 @@ export interface RosterCheck {
 
 /** What the organizer checks before teams are drawn. */
 export function rosterCheck(
-  event: Pick<EventWithDetails, 'players' | 'entry_fee_per_player' | 'team_size' | 'handicap_enabled'>
+  event: Pick<EventWithDetails, 'players' | 'substituted_out_ids' | 'entry_fee_per_player' | 'team_size' | 'handicap_enabled'>
 ): RosterCheck {
-  const { players } = event;
+  const players = eligibleRoster(event.players, event.substituted_out_ids);
+  const excluded = new Set(event.substituted_out_ids);
   return {
+    substitutedOut: event.players.filter((player) => excluded.has(player.id)),
     playerCount: players.length,
     teamCount: Math.floor(players.length / event.team_size),
     shortfall: teamSizeShortfallMessage(players.length, event.team_size),
-    split: paymentSplit(players, event.entry_fee_per_player),
+    unpaid: players.filter((player) => player.payment_type == null).length,
+    split: paymentSplit(event.players, event.entry_fee_per_player),
     missingZone: event.handicap_enabled ? players.filter((p) => p.zone == null) : [],
     zones: zoneCounts(players),
   };

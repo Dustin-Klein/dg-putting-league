@@ -92,6 +92,11 @@ async function withNames(ex: Executor, playerIds: string[]): Promise<SecondChanc
   return names.sort((a, b) => a.full_name.localeCompare(b.full_name));
 }
 
+async function pendingPlayers(ex: Executor, eventId: string, eligible: string[], entered: string[]) {
+  const excluded = new Set([...entered, ...await teamDb.getSubstitutedOutPlayerIds(ex, eventId)]);
+  return eligible.filter(id => !excluded.has(id));
+}
+
 async function rosterOf(
   ex: Executor,
   child: { id: string; status: EventStatus; parent_event_id: string }
@@ -104,14 +109,13 @@ async function rosterOf(
     playerDb.getPlayerIdsInEvent(ex, parent.id),
   ]);
   const eligibleSet = new Set(eligible);
-  const enteredSet = new Set(entered);
   const mainEventSet = new Set(inMainEvent);
   const canSync = child.status === 'created' || child.status === 'pre-bracket';
   return {
     parent_event_id: parent.id,
     parent_status: parent.status,
     status: child.status,
-    pending: canSync ? await withNames(ex, eligible.filter((id) => !enteredSet.has(id))) : [],
+    pending: canSync ? await withNames(ex, await pendingPlayers(ex, child.id, eligible, entered)) : [],
     not_eliminated: canSync ? await withNames(ex, entered.filter((id) => mainEventSet.has(id) && !eligibleSet.has(id))) : [],
     can_sync: canSync,
   };
@@ -152,13 +156,15 @@ export async function syncSecondChancePlayers(
       throw new BadRequestError('Players can only be added before the second-chance bracket starts');
     }
 
-    const entered = new Set(await playerDb.getPlayerIdsInEvent(tx, eventId));
+    const entered = await playerDb.getPlayerIdsInEvent(tx, eventId);
     const eligible = await eligibleSecondChancePlayerIds(tx, parent);
-    const pending = eligible.filter((id) => !entered.has(id));
+    const pending = await pendingPlayers(tx, eventId, eligible, entered);
     if (playerId !== undefined && !pending.includes(playerId)) {
-      throw new BadRequestError(entered.has(playerId)
+      throw new BadRequestError(entered.includes(playerId)
         ? 'That player is already entered'
-        : 'That player has not been knocked out of the main event');
+        : eligible.includes(playerId)
+          ? 'That player was substituted out of this event'
+          : 'That player has not been knocked out of the main event');
     }
     const newPlayerIds = playerId === undefined ? pending : [playerId];
     if (newPlayerIds.length > 0) {

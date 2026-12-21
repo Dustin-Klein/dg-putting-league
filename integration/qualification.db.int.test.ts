@@ -1,13 +1,17 @@
 import { eq, inArray } from 'drizzle-orm';
-import { event_players, events, qualification_frames, qualification_rounds } from '@/lib/db/schema';
+import { event_players, events, players, qualification_frames, qualification_rounds, team_members } from '@/lib/db/schema';
 import {
   recordQualificationScoreDb,
   recordQualificationScoresDb,
   type PublicQualificationEventInfo,
 } from '@/lib/services/qualification/qualification-service';
 import { closeDb, createCountingTestDb, createTestDb, withRollback } from './db/harness';
-import { cleanupLeague, seedEvent, type SeededEvent } from './db/seed';
+import { cleanupLeague, getBracketSnapshot, getParticipantPlayers, seedBracket, seedEvent, type SeededEvent } from './db/seed';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
+import { getEventPlayersQualificationStatus, getPaidEventPlayers, getQualificationFrameAggregations } from '@/lib/repositories/qualification-repository.db';
+import { reopenRegistrationDb } from '@/lib/services/event/reopen-registration';
+import { substituteTeamMemberDb } from '@/lib/services/team/substitution';
+import { opponentId, playableMatches, playMatch } from './db/play';
 
 const db = createTestDb(10);
 const seeded: SeededEvent[] = [];
@@ -106,6 +110,56 @@ describe('group qualification saves', () => {
   async function framesOf(ex: Parameters<Parameters<typeof withRollback>[1]>[0], ids: string[]) {
     return ex.select().from(qualification_frames).where(inArray(qualification_frames.event_player_id, ids));
   }
+
+  it('excludes A and B from qualification after A → B → C and reopening, preserving recorded totals', async () => {
+    await withRollback(counting.db, async (tx) => {
+      const { eventId, eventPlayerIds } = await seedBracket(tx, { teams: 4, laneCount: 2 });
+      const [match] = playableMatches(await getBracketSnapshot(tx, eventId));
+      const [a] = await getParticipantPlayers(tx, eventId, opponentId(match.opponent1)!);
+      const [member] = await tx.select().from(team_members).where(eq(team_members.event_player_id, a));
+      const [b, c] = await tx.insert(players).values([{ full_name: 'Sub B' }, { full_name: 'Sub C' }])
+        .returning({ id: players.id });
+      const swap = (outEventPlayerId: string, playerId: string) =>
+        substituteTeamMemberDb(tx, eventId, member.team_id, null, { outEventPlayerId, playerId, reason: 'left_early' });
+      await tx.update(events).set({ qualification_round_enabled: true, qualification_frame_count: 2 })
+        .where(eq(events.id, eventId));
+      const [round] = await tx.insert(qualification_rounds).values({ event_id: eventId, frame_count: 2, status: 'completed' })
+        .returning({ id: qualification_rounds.id });
+      const frames = (id: string) => [1, 2].map(frame_number => ({
+        qualification_round_id: round.id, event_id: eventId, event_player_id: id,
+        frame_number, putts_made: 2, points_earned: 2, ...entryZoneStamp(id),
+      }));
+      await tx.insert(qualification_frames).values(eventPlayerIds.flatMap(frames));
+      const first = await swap(a, b.id);
+      await playMatch(tx, eventId, match.id, 'opponent1');
+      const second = await swap(first.inEventPlayerId, c.id);
+      expect(second.outEntryRemoved).toBe(false);
+
+      await reopenRegistrationDb(tx, eventId, { keepTeams: true, discardScores: true });
+      const [former] = await tx.select().from(event_players).where(eq(event_players.id, first.inEventPlayerId));
+      expect(former.payment_type).toBe('waived');
+      const eligible = [...eventPlayerIds.filter(id => id !== a), second.inEventPlayerId].sort();
+      const { total } = await counting.count(async () => {
+        const roster = await getPaidEventPlayers(tx, eventId);
+        expect(roster.map(p => p.id).sort()).toEqual(eligible);
+      });
+      expect(total).toBe(1);
+      await tx.insert(qualification_frames).values(frames(second.inEventPlayerId));
+      const selected = [second.inEventPlayerId, a];
+      const saved = await framesOf(tx, selected);
+      const unavailable = { name: 'NotFoundError', message: 'Event player not found' };
+      await expect(recordQualificationScoreDb(tx, eventInfo(eventId), a, 1, 0)).rejects.toMatchObject(unavailable);
+      await expect(recordQualificationScoresDb(tx, eventInfo(eventId), 1,
+        selected.map(eventPlayerId => ({ eventPlayerId, puttsMade: 0 }))
+      )).rejects.toMatchObject(unavailable);
+      expect(await framesOf(tx, selected)).toEqual(expect.arrayContaining(saved));
+
+      const status = await getEventPlayersQualificationStatus(tx, eventId);
+      expect(status.map(p => p.event_player_id).sort()).toEqual(eligible);
+      expect(status.every(p => p.is_complete)).toBe(true);
+      expect((await getQualificationFrameAggregations(tx, eventId))[a]).toEqual({ count: 2, totalPoints: 4 });
+    });
+  });
 
   it('saves every player in a bounded number of statements, regardless of group size', async () => {
     const totals: number[] = [];

@@ -94,6 +94,15 @@ describe('EventHeader', () => {
     expect(potBreakdown()).toBe('$10 cash · $10 electronic · $10 waived');
   });
 
+  it('leaves substituted-out players out of the player count but in the pot', () => {
+    render(<EventHeader event={event({
+      players: [player('a', 'cash'), player('b', null), player('c', 'electronic')], substituted_out_ids: ['b', 'c'],
+    })} />);
+    const cell = stats().getByText('Players').closest('div')!;
+    expect(cell).toHaveTextContent('Players1all paid');
+    expect(potBreakdown()).toBe('$10 cash · $10 electronic');
+  });
+
   it('hides money without an entry fee', () => {
     render(<EventHeader event={event({ entry_fee_per_player: null })} />);
     expect(screen.queryByText(/^Pot/)).not.toBeInTheDocument();

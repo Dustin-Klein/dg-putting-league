@@ -8,6 +8,7 @@ import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import type { BracketFormat, EventLinkType, EventStatus, PayoutPlace, TeamAssignment } from '@/lib/types/event';
 import type { EventPlayer, PaymentType } from '@/lib/types/player';
 import type { Team, TeamSubstitution } from '@/lib/types/team';
+import { listSubbedOutEventPlayerIds } from './team-repository.db';
 import type { LeagueAdminRole } from './league-repository.db';
 
 export interface EventData {
@@ -41,6 +42,7 @@ export interface EventData {
 export interface EventWithPlayersData extends EventData {
   players: EventPlayer[];
   teams: Team[];
+  substituted_out_ids?: string[];
   past_substitutions?: TeamSubstitution[];
 }
 
@@ -255,6 +257,9 @@ export async function getEventWithPlayers(
 
   return {
     ...mapEvent(eventRows[0]),
+    ...(opts.includePaymentType && eventRows[0].status === 'pre-bracket'
+      ? { substituted_out_ids: await listSubbedOutEventPlayerIds(ex, eventId) }
+      : {}),
     players: [...eventPlayerById.values()],
     teams: [...teamsById.values()],
     ...(pastSubstitutions.length > 0 ? { past_substitutions: pastSubstitutions } : {}),

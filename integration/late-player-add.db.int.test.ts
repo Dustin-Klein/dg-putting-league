@@ -24,6 +24,15 @@ import { closeDb, createTestDb, withRollback } from './db/harness';
 import { cleanupLeague, getBracketSnapshot, getParticipantPlayers, seedBracket, type BracketSnapshot } from './db/seed';
 import { expectLaneInvariants, opponentId, playMatch, playOutBracket, playableMatches } from './db/play';
 
+import { previewTeams, startBracketPlay } from '@/lib/services/event/event-service';
+import { getEventWithPlayers } from '@/lib/repositories/event-repository.db';
+
+const mockAdmin: { tx?: Executor } = {};
+jest.mock('@/lib/services/auth', () => ({
+  ...jest.requireActual('@/lib/services/auth'),
+  authorizeEventAdmin: async () => ({ pg: mockAdmin.tx, user: { id: null } }),
+}));
+
 const db = createTestDb();
 afterAll(() => closeDb(db));
 
@@ -248,6 +257,61 @@ describe('filling a Round 1 bye', () => {
 });
 
 describe('reopening registration', () => {
+  it('keeps both former entries in A → B → C out of kept teams, redraws and manual teams', async () => {
+    await withRollback(db, async (tx) => {
+      mockAdmin.tx = tx;
+      const { eventId, eventPlayerIds, playerIds } = await seedBracket(tx, { teams: 4, laneCount: 2 });
+      const a = eventPlayerIds[0];
+      const [member] = await tx.select().from(team_members).where(eq(team_members.event_player_id, a));
+      const ledger = await payoutLedger(tx, eventId);
+      const [round] = await tx.insert(qualification_rounds).values({ event_id: eventId, frame_count: 2, status: 'completed' })
+        .returning({ id: qualification_rounds.id });
+      const frame = (id: string, n = 1) => ({
+        qualification_round_id: round.id, event_id: eventId, event_player_id: id,
+        frame_number: n, putts_made: 2, points_earned: 2, putt_distance_ft: '25',
+      });
+      const [b, c] = await newPlayers(tx, 2);
+      const swap = (outEventPlayerId: string, playerId: string) =>
+        substituteTeamMemberDb(tx, eventId, member.team_id, null, { outEventPlayerId, playerId, reason: 'left_early' });
+      await tx.insert(qualification_frames).values(frame(a));
+      const first = await swap(a, b);
+      await tx.insert(qualification_frames).values(frame(first.inEventPlayerId));
+      const second = await swap(first.inEventPlayerId, c);
+      const eligible = [...eventPlayerIds.slice(1), second.inEventPlayerId];
+      await tx.insert(qualification_frames).values(eligible.flatMap(id => [frame(id), frame(id, 2)]));
+      await tx.update(events).set({ qualification_round_enabled: true, qualification_frame_count: 2 }).where(eq(events.id, eventId));
+      const frames = () => tx.select().from(qualification_frames).where(eq(qualification_frames.event_id, eventId))
+        .orderBy(qualification_frames.id);
+      const before = await frames();
+
+      for (const keepTeams of [true, false]) {
+        await reopenRegistrationDb(tx, eventId, { keepTeams });
+        expect(await getEventWithPlayers(tx, eventId)).not.toHaveProperty('substituted_out_ids');
+        const preview = await previewTeams(eventId);
+        expect(preview.players.map(p => p.eventPlayerId).sort()).toEqual([...eligible].sort());
+        if (keepTeams) expect(preview.keptTeamCount).toBe(4);
+        const pools = preview.players.map(p => ({ eventPlayerId: p.eventPlayerId, pool: p.pool! }));
+        const badTeams = structuredClone(preview.teamPairings);
+        badTeams[0].members[0].eventPlayerId = a;
+        await expect(startBracketPlay(eventId, pools, badTeams)).rejects.toMatchObject({ name: 'ConflictError' });
+        const badPools = [{ ...pools[0], eventPlayerId: a }, ...pools.slice(1)];
+        await expect(startBracketPlay(eventId, badPools, preview.teamPairings)).rejects.toMatchObject({ name: 'ConflictError' });
+        const started = keepTeams
+          ? await startBracketPlay(eventId, pools, preview.teamPairings)
+          : await startBracketPlay(eventId, undefined, preview.teamPairings, { teamAssignment: 'manual' });
+        const members = started.teams!.flatMap(t => t.team_members);
+        expect(members.map(m => m.event_player_id).sort()).toEqual([...eligible].sort());
+        const team = started.teams![0];
+        await expect(substituteTeamMemberDb(tx, eventId, team.id, null, {
+          outEventPlayerId: team.team_members[0].event_player_id, playerId: playerIds[0], reason: 'left_early',
+        })).rejects.toThrow('was substituted out');
+        expect(await frames()).toEqual(before);
+        expect(await payoutLedger(tx, eventId)).toEqual(ledger);
+        expect(started.players.find(p => p.id === a)).toMatchObject({ payment_type: 'cash', counts_toward_payout: true });
+      }
+    });
+  });
+
   it('keeps A → B → C history through removal of B and reopening, until the event is deleted', async () => {
     await withRollback(db, async (tx) => {
       const { eventId } = await seedBracket(tx, { teams: 4, laneCount: 2 });

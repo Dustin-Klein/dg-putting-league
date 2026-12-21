@@ -4,8 +4,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { event_placements, event_players, events, players } from '@/lib/db/schema';
+import { event_placements, event_players, events, players, team_member_substitutions } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
+import { addPlayerToEvent } from '@/lib/services/event-player';
 import { resetMatchResult } from '@/lib/services/bracket/bracket-service';
 import { withTransaction } from '@/lib/db/tx';
 import { createSecondChanceEvent, updateEventSettingsTx } from '@/lib/services/event/event-service';
@@ -195,6 +196,30 @@ describe('second chance during bracket play', () => {
       await tx.update(events).set({ status: 'bracket' }).where(eq(events.id, child.id));
       await expect(syncSecondChancePlayers(child.id)).rejects.toMatchObject({ name: 'BadRequestError' });
       expect((await getSecondChanceRoster(child.id)).can_sync).toBe(false);
+    });
+  });
+
+  it('skips a substituted-out player with no entry on reopen but allows deliberate registration', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const parent = await seedBracket(tx, { teams: 4, bracketFormat: 'single_elimination' });
+      const [semi] = playableMatches(await getBracketSnapshot(tx, parent.eventId));
+      await playMatch(tx, parent.eventId, semi.id, 'opponent1');
+      const child = await createSecondChanceEvent(parent.eventId, { access_code: accessCode() });
+      const [out, other] = (await getSecondChanceRoster(child.id)).pending;
+
+      // After reopening, only the substitution history identifies the deleted entry.
+      await tx.update(events).set({ status: 'pre-bracket' }).where(eq(events.id, child.id));
+      await tx.insert(team_member_substitutions).values({
+        event_id: child.id, slot: 1, out_player_id: out.player_id, reason: 'left_early',
+      });
+      expect((await getSecondChanceRoster(child.id)).pending).toEqual([other]);
+      await expect(syncSecondChancePlayers(child.id, out.player_id)).rejects.toMatchObject({ name: 'BadRequestError' });
+      expect((await syncSecondChancePlayers(child.id)).added).toBe(1);
+      expect(await entrantIds(tx, child.id)).toEqual([other.player_id]);
+
+      await addPlayerToEvent(child.id, out.player_id);
+      expect(await entrantIds(tx, child.id)).toEqual([out.player_id, other.player_id].sort());
     });
   });
 

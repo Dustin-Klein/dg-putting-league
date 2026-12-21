@@ -181,6 +181,20 @@ describe('event service Drizzle port', () => {
       return createMockEventWithDetails({ status: 'pre-bracket', team_size: 2, team_assignment: 'manual' }, players);
     }
 
+    it('omits substituted-out entries from manual teams and validates only eligible players', async () => {
+      const event = { ...eventWithPayments('cash', 'cash', 'cash'), substituted_out_ids: ['event-player-2'] };
+      (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (eventDb.getReopenedTeamDraft as jest.Mock).mockResolvedValue(null);
+      const preview = await previewTeams('event-1');
+      expect(preview.players.map((p) => p.eventPlayerId)).toEqual(['event-player-1', 'event-player-3']);
+
+      event.players[1].payment_type = null;
+      event.qualification_round_enabled = true;
+      (eventDb.getQualificationRound as jest.Mock).mockResolvedValue({ frame_count: 5 });
+      (eventDb.getQualificationFrameCounts as jest.Mock).mockResolvedValue({ 'event-player-1': 5, 'event-player-3': 5 });
+      await expect(validateEventStatusTransition('event-1', 'bracket', event, pg as never)).resolves.toBeUndefined();
+    });
+
     it('previews only paid players', async () => {
       (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(eventWithPayments('cash', null, 'cash'));
       (eventDb.getReopenedTeamDraft as jest.Mock).mockResolvedValue(null);
