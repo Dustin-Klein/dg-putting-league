@@ -132,7 +132,7 @@ export function MissedPlayerMenu({ event, onEventChanged }: { event: EventWithDe
             <ChevronDown className="ml-1.5 h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-[400px] p-1.5">
+        <DropdownMenuContent align="end" className="w-[min(400px,calc(100vw-1rem))] p-1.5">
           <MenuOption
             icon={<ArrowLeftRight className="size-[18px]" />}
             title="Substitute a player"
@@ -531,11 +531,13 @@ function ReopenRegistrationDialog({
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-[1.45] text-muted-foreground">
             <li>The bracket and lane assignments are removed. The public bracket is hidden until it starts again.</li>
             <li>Players, payments and zones are kept.</li>
-            <li>
-              {hasScores
-                ? 'Anyone already entered in the second chance stays entered; it lists them as still in the main event.'
-                : 'The second chance is untouched (nobody has been knocked out yet).'}
-            </li>
+            {event.link_type !== 'second_chance' && (
+              <li>
+                {hasScores
+                  ? 'Anyone already entered in the second chance stays entered; it lists them as still in the main event.'
+                  : 'The second chance is untouched (nobody has been knocked out yet).'}
+              </li>
+            )}
           </ul>
         </div>
         <fieldset className="flex flex-col gap-2">
