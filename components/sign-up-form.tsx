@@ -109,6 +109,12 @@ export function SignUpForm({
               </Link>
             </div>
           </form>
+          <p className="text-center text-xs text-muted-foreground">
+            By signing up, you agree to the{" "}
+            <Link href="/terms" className="underline underline-offset-4 hover:text-foreground">Terms of Service</Link>
+            {" "}and{" "}
+            <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">Privacy Policy</Link>.
+          </p>
         </AuthCard>
     </div>
   );

@@ -81,6 +81,7 @@ async function handleSession(request: NextRequest) {
     !/^\/event(?:\/|$)/.test(request.nextUrl.pathname) &&
     !/^\/whats-new(?:\/|$)/.test(request.nextUrl.pathname) &&
     !/^\/guide(?:\/|$)/.test(request.nextUrl.pathname) &&
+    !/^\/(?:privacy|terms)\/?$/.test(request.nextUrl.pathname) &&
     !/^\/api\/public(?:\/|$)/.test(request.nextUrl.pathname)
   ) {
     // no user, potentially respond by redirecting the user to the login page
