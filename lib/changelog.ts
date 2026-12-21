@@ -21,16 +21,16 @@ export const changelog: ChangelogRelease[] = [
         items: [
           'The guide at /guide walks organizers, scorers and players through league night. Find it in the footer and mobile menu, or follow the “How do I…?” links on admin screens and /score.',
           'Tap “Is this you?” on your player profile to link it to your account right away. Open it from My player in the menu or unlink it on the profile.',
-          'If someone else claimed your profile, report it from the profile page. Site admins can review the report and move the link to your account or dismiss the report.',
+          "If someone else claimed your profile, report it from the profile page. We'll review it and move the profile to your account if it's yours.",
           'You can sign up or sign in with Google. Signing in takes you back to the page you came from.',
-          'Site admins can manage all leagues and events, correct player details and restore deleted leagues and events.',
         ],
       },
       {
         title: 'Improved',
         items: [
           'Player profiles now have Overview, Seasons and Events tabs. See your make percentage by distance and your season records by league.',
-          'Each league sets its own default pool for each player. Pool seeding uses that league’s history plus putts from verified leagues within 1 ft of the event distance.',
+          'Each league sets its own default pool for each player. Pool seeding uses that league’s history plus comparable putts from other leagues.',
+          'Improvements for site administrators.',
         ],
       },
       {
