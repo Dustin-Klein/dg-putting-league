@@ -230,6 +230,9 @@ export function fillByeDb(ex: Executor, eventId: string, input: FillByeInput): P
     }
     if (input.payments.length !== input.playerIds.length) throw new BadRequestError('Give a payment for each player');
     for (const playerId of input.playerIds) {
+      if (await teamDb.wasSubbedOut(tx, eventId, playerId)) {
+        throw new BadRequestError('That player was substituted out of this event and can’t come back in');
+      }
       if (await eventPlayerDb.getEventPlayerByPlayerAndEvent(tx, eventId, playerId)) {
         throw new BadRequestError('A player on the new team is already in this event');
       }

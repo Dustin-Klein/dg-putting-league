@@ -44,6 +44,18 @@ export async function fetchZonePreview(eventId: string, playerIds: string[]): Pr
   return new Map(data.players.map(({ player_id, ...zone }) => [player_id, zone]));
 }
 
+/** Players substituted out of the event, who can't come back into its bracket. */
+export function substitutedOutPlayers(event: EventWithDetails): PickedPlayer[] {
+  const substitutions = [...(event.teams ?? []).flatMap((team) => team.substitutions ?? []), ...(event.past_substitutions ?? [])];
+  const byId = new Map<string, PickedPlayer>();
+  for (const { out_player_id: id, out_player_name } of substitutions) {
+    if (!id) continue;
+    const entry = event.players.find((player) => player.player_id === id);
+    byId.set(id, { id, full_name: out_player_name, player_number: entry?.player.player_number ?? null });
+  }
+  return [...byId.values()];
+}
+
 export function PaymentToggle({
   value,
   onChange,
@@ -96,9 +108,8 @@ function useNextMatch(team: Team | null) {
       const o2 = m.opponent2 as { id?: number | null } | null;
       return o1?.id === pid || o2?.id === pid;
     });
-    const played = mine.some((m) => m.status >= Status.Completed && m.opponent1 && m.opponent2);
     const next = mine.filter((m) => m.status < Status.Completed && m.opponent1 && m.opponent2).sort((a, b) => Number(a.id) - Number(b.id))[0];
-    return { running: next?.status === Status.Running, played, hasNext: Boolean(next) };
+    return { running: next?.status === Status.Running, hasNext: Boolean(next) };
   }, [bracket, team]);
 }
 
@@ -266,7 +277,14 @@ export function SubstituteDialog({
             </fieldset>
           )}
 
-          <PlayerPicker eventId={event.id} id="sub-in" label="Who goes in" value={incoming} onChange={setIncoming} />
+          <PlayerPicker
+            eventId={event.id}
+            id="sub-in"
+            label="Who goes in"
+            value={incoming}
+            substitutedOut={substitutedOutPlayers(event)}
+            onChange={setIncoming}
+          />
           {incoming && incomingZone?.zone != null && (
             <div className="-mt-2 flex justify-end">
               <ZoneBadge zone={incomingZone.zone} distanceFt={incomingZone.putt_distance_ft} />
@@ -297,14 +315,8 @@ export function SubstituteDialog({
 
           {outgoing && incoming && (
             <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-[1.45] text-muted-foreground">
-              {next?.played || event.qualification_round_enabled ? (
-                <>
-                  <li>If {firstName(outName)} putted, those frames stay on {firstName(outName)}&apos;s record and {firstName(inName)} plays with no entry fee. Otherwise {firstName(inName)} takes over {firstName(outName)}&apos;s entry and payment.</li>
-                  <li>Either way, still {entries} entries toward the payout.</li>
-                </>
-              ) : (
-                <li>{firstName(outName)} hasn&apos;t putted, so {firstName(inName)} takes over {firstName(outName)}&apos;s entry and payment: still {entries} entries toward the payout.</li>
-              )}
+              <li>If {firstName(outName)} putted, those frames stay on {firstName(outName)}&apos;s record and {firstName(inName)} plays with no entry fee. Otherwise {firstName(inName)} takes over {firstName(outName)}&apos;s entry and payment.</li>
+              <li>Either way, still {entries} entries toward the payout.</li>
               <li>Teams show &ldquo;{teamLine}&rdquo;.</li>
             </ul>
           )}

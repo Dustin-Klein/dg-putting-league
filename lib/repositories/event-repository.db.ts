@@ -240,10 +240,13 @@ export async function getEventWithPlayers(
       .innerJoin(players, eq(players.id, team_member_substitutions.out_player_id))
       .where(eq(team_member_substitutions.event_id, eventId))
       .orderBy(asc(team_member_substitutions.created_at));
-    for (const { team_id, created_at, reason, ...rest } of substitutions) {
+    for (const { team_id, created_at, reason, out_player_id, ...rest } of substitutions) {
       const team = team_id === null ? undefined : teamsById.get(team_id);
+      // Admin-only: who was substituted out by id, and rows left behind by a reopen or a removed entry.
+      if (!opts.includePaymentType && (!team || rest.in_event_player_id === null)) continue;
       (team ? (team.substitutions ??= []) : pastSubstitutions).push({
         ...rest,
+        ...(opts.includePaymentType ? { out_player_id } : {}),
         reason: reason as NonNullable<Team['substitutions']>[number]['reason'],
         created_at: toIsoTimestamp(created_at),
       });
