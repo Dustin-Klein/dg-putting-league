@@ -49,6 +49,16 @@ describe('updateSession sign-in redirect', () => {
     expect(response.headers.get('location')).toBe(`http://localhost:3000${destination}`);
   });
 
+  it.each(['/guide', '/guide/scoring', '/whats-new'])('lets a signed-out visitor open %s', async (path) => {
+    const response = await updateSession(new NextRequest(`http://localhost:3000${path}`));
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('does not treat paths that only start with "guide" as the guide', async () => {
+    const response = await updateSession(new NextRequest('http://localhost:3000/guidebook'));
+    expect(response.headers.get('location')).toBe('http://localhost:3000/auth/login');
+  });
+
   it('lets a signed-in visitor open /me', async () => {
     mockGetClaims.mockResolvedValue({ data: { claims: { sub: 'user-1' } } });
     const response = await updateSession(new NextRequest('http://localhost:3000/me'));
