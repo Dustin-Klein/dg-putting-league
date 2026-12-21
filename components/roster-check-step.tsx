@@ -1,15 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatMoney } from '@/lib/utils/event-setup';
 import { cn } from '@/lib/utils/utils';
 import { KeptTeamsNotice } from '@/components/kept-teams-notice';
-import { teamSizeShortfallMessage } from '@/lib/services/team/composition';
 import type { EventWithDetails } from '@/lib/types/event';
-import { paymentSplit, zoneCounts } from '@/lib/utils/roster-check';
+import { rosterCheck } from '@/lib/utils/roster-check';
 
 type CheckState = 'ok' | 'warn';
 
@@ -35,10 +35,11 @@ function CheckRow({ state, title, children }: { state: CheckState; title: string
 
 /**
  * Last call before teams are drawn: the roster count against payments (the cash box and
- * payment app) and zones.
+ * payment app) and zones. The page's copy of the roster misses payments marked on other
+ * devices, so the counts are fetched here and on every return to the window.
  */
 export function RosterCheckStep({
-  event,
+  event: pageEvent,
   onContinue,
   onCancel,
 }: {
@@ -47,16 +48,57 @@ export function RosterCheckStep({
   onCancel: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
-  const players = event.players;
-  const split = paymentSplit(players, event.entry_fee_per_player);
-  const shortfall = teamSizeShortfallMessage(players.length, event.team_size);
-  const teams = Math.floor(players.length / event.team_size);
-  const missingZone = event.handicap_enabled ? players.filter((p) => p.zone == null) : [];
-  const zones = zoneCounts(players);
+  const [event, setEvent] = useState(pageEvent);
+  const [freshness, setFreshness] = useState<'loading' | 'current' | 'failed' | 'signed-out'>('loading');
+  const latestRequest = useRef(0);
+  const eventId = pageEvent.id;
+
+  const refresh = useCallback(async () => {
+    const request = ++latestRequest.current;
+    setFreshness('loading');
+    try {
+      const response = await fetch(`/api/event/${eventId}`, { cache: 'no-store' });
+      if (request !== latestRequest.current) return;
+      if (response.status === 401 || response.status === 403) {
+        setFreshness('signed-out');
+        return;
+      }
+      if (!response.ok) throw new Error('Failed to load the roster');
+      const loaded: EventWithDetails = await response.json();
+      if (request !== latestRequest.current) return;
+      // A public viewer gets the roster too, but without payments: everyone would look unpaid.
+      if (loaded.viewer_is_admin !== true) {
+        setFreshness('signed-out');
+        return;
+      }
+      setEvent(loaded);
+      setFreshness('current');
+    } catch {
+      if (request === latestRequest.current) setFreshness('failed');
+    }
+  }, [eventId]);
+
+  useEffect(() => {
+    void refresh();
+    const onFocus = () => void refresh();
+    // Phones returning from another app may not fire focus.
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      latestRequest.current += 1;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [refresh]);
+
+  const { playerCount, teamCount, shortfall, split, missingZone, zones } = rosterCheck(event);
 
   const countTitle = [
-    `${players.length} player${players.length === 1 ? '' : 's'}`,
-    event.team_size > 1 && !shortfall ? `${teams} teams` : null,
+    `${playerCount} player${playerCount === 1 ? '' : 's'}`,
+    event.team_size > 1 && !shortfall ? `${teamCount} teams` : null,
     split.unpaid === 0 ? 'everyone marked paid' : `${split.unpaid} not marked paid`,
   ].filter(Boolean).join(' · ');
 
@@ -71,30 +113,51 @@ export function RosterCheckStep({
       </DialogHeader>
 
       <div className="min-h-0 flex-1 overflow-auto px-5 pb-4 sm:px-7">
-        <KeptTeamsNotice event={event} className="mb-3" />
-        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-xl border p-0">
-          <CheckRow state={split.unpaid === 0 && !shortfall ? 'ok' : 'warn'} title={countTitle}>
-            <span className="text-[13px] text-muted-foreground">
-              {split.cash} cash{split.cashTotal != null && ` (${formatMoney(split.cashTotal)})`} · {split.electronic} electronic
-              {split.waived > 0 && ` · ${split.waived} waived`}.
-              {' '}Does that match the cash box and payment app?
+        {freshness === 'signed-out' ? (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm">
+            <span className="min-w-0 flex-1 basis-60">
+              You’re no longer signed in as an admin of this league. Sign in again to see current payments.
             </span>
-            {shortfall && <span className="text-[13px] font-medium text-warning">{shortfall}.</span>}
-          </CheckRow>
-
-          {event.handicap_enabled && (
-            <CheckRow
-              state={missingZone.length === 0 ? 'ok' : 'warn'}
-              title={missingZone.length === 0 ? 'Every player has a zone' : `${missingZone.length} without a zone`}
-            >
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/auth/login?next=${encodeURIComponent(`/admin/event/${eventId}`)}`}>Sign in</Link>
+            </Button>
+          </div>
+        ) : freshness === 'failed' ? (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm">
+            <span>Couldn’t load the current roster. The counts below may be out of date.</span>
+            <Button variant="outline" size="sm" onClick={() => void refresh()}>Try again</Button>
+          </div>
+        ) : (
+          <p role="status" className="mb-2 text-[13px] text-muted-foreground">
+            {freshness === 'loading' ? 'Updating counts…' : 'Counts are up to date.'}
+          </p>
+        )}
+        <div aria-busy={freshness === 'loading'} className={cn(freshness !== 'current' && 'opacity-50')}>
+          <KeptTeamsNotice event={event} className="mb-3" />
+          <ul className="m-0 flex list-none flex-col overflow-hidden rounded-xl border p-0">
+            <CheckRow state={split.unpaid === 0 && !shortfall ? 'ok' : 'warn'} title={countTitle}>
               <span className="text-[13px] text-muted-foreground">
-                {missingZone.length > 0
-                  ? missingZone.map((p) => p.player.full_name).join(', ')
-                  : zones.map(({ zone, count }) => `Zone ${zone} · ${count}`).join('  ·  ')}
+                {split.cash} cash{split.cashTotal != null && ` (${formatMoney(split.cashTotal)})`} · {split.electronic} electronic
+                {split.waived > 0 && ` · ${split.waived} waived`}.
+                {' '}Does that match the cash box and payment app?
               </span>
+              {shortfall && <span className="text-[13px] font-medium text-warning">{shortfall}.</span>}
             </CheckRow>
-          )}
-        </ul>
+
+            {event.handicap_enabled && (
+              <CheckRow
+                state={missingZone.length === 0 ? 'ok' : 'warn'}
+                title={missingZone.length === 0 ? 'Every player has a zone' : `${missingZone.length} without a zone`}
+              >
+                <span className="text-[13px] text-muted-foreground">
+                  {missingZone.length > 0
+                    ? missingZone.map((p) => p.player.full_name).join(', ')
+                    : zones.map(({ zone, count }) => `Zone ${zone} · ${count}`).join('  ·  ')}
+                </span>
+              </CheckRow>
+            )}
+          </ul>
+        </div>
 
         <label className="mt-[18px] flex cursor-pointer items-start gap-2.5 text-sm leading-[1.45]">
           <input
@@ -114,7 +177,7 @@ export function RosterCheckStep({
         <Button variant="outline" onClick={onCancel} className="w-full sm:w-auto">
           Keep registration open
         </Button>
-        <Button onClick={onContinue} disabled={!confirmed || shortfall !== null} className="w-full sm:w-auto">
+        <Button onClick={onContinue} disabled={!confirmed || freshness !== 'current' || shortfall !== null} className="w-full sm:w-auto">
           Preview teams
         </Button>
       </DialogFooter>

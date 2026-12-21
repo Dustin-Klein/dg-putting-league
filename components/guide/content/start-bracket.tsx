@@ -95,8 +95,9 @@ export const startBracketPage: GuidePage = {
             <p>
               The preview only includes players marked paid, so mark everyone paid before you
               preview. Doubles need an even number paid. If Pool A and Pool B are uneven, the
-              preview shows both counts and stops, even if you kept teams when you reopened
-              registration. Add or remove a player so the pools match, then preview again. Triples and
+              preview stops, even if you kept teams when you reopened registration. It says how many
+              players aren’t marked paid; once everyone is, it shows both pool counts. Then add or
+              remove a player so the pools match, and preview again. Triples and
               teams of 4 need the paid count to divide by 3 or 4. Singles takes any count.
             </p>
           </Callout>
@@ -166,17 +167,17 @@ export const startBracketPage: GuidePage = {
               <GuideLink to="start-bracket#floater">floater</GuideLink>.
             </li>
             <li>
-              <strong>Nobody is marked paid.</strong> The preview stays empty and a red{' '}
-              <Ui>Error</Ui> message pops up saying <Ui>No players have been marked as paid yet</Ui>.
+              <strong>Nobody is marked paid.</strong> Instead of teams, the preview says{' '}
+              <Ui>No players have been marked as paid yet</Ui>.
               Close the dialog and set the <Ui>Paid</Ui> column (see{' '}
               <GuideLink to="league-night#check-in">Check players in</GuideLink>).
             </li>
             <li>
               <strong>Someone is still unpaid.</strong> The preview leaves unpaid players out,
               and starting fails with{' '}
-              <Ui>All players must be marked as paid before starting bracket play</Ui>. If an odd
-              number have paid, you may see a team-size error first. Don’t remove anyone because
-              of it: check the <Ui>Paid</Ui> column, mark players paid or waived, and remove only
+              <Ui>All players must be marked as paid before starting bracket play</Ui>. If
+              the paid players don’t split into even teams, the preview stops first and says how
+              many aren’t marked paid. Don’t remove anyone because of it: check the <Ui>Paid</Ui> column, mark players paid or waived, and remove only
               people who left.
             </li>
             <li>
@@ -195,9 +196,8 @@ export const startBracketPage: GuidePage = {
               removed or marked paid on another phone). Depending on the change, starting fails
               with the team-size error, the payment error above, or{' '}
               <Ui>Preview is out of date — regenerate the team preview.</Ui> Tap <Ui>Cancel</Ui>,
-              reload the event page, check the roster, then tap <Ui>Start Bracket Play</Ui> again.
-              The reload matters: payment changes made on another device don’t show on this page
-              until you reload, so the roster check could show old counts.
+              then <Ui>Start Bracket Play</Ui> again: the roster check loads the current counts. If
+              someone still isn’t paid, reload the event page to see who.
             </li>
           </ul>
         </>

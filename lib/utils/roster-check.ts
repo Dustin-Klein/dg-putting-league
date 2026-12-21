@@ -1,3 +1,5 @@
+import { teamSizeShortfallMessage } from '@/lib/services/team/composition';
+import type { EventWithDetails } from '@/lib/types/event';
 import type { EventPlayer } from '@/lib/types/player';
 
 export const ROSTER_MAX_COLUMNS = 4;
@@ -94,6 +96,32 @@ export function paymentSplit(
     waived,
     unpaid: players.length - cash - electronic - waived,
     cashTotal: entryFee != null ? cash * Number(entryFee) : null,
+  };
+}
+
+export interface RosterCheck {
+  playerCount: number;
+  teamCount: number;
+  /** Why the players don't divide into teams, or null when they do. */
+  shortfall: string | null;
+  split: PaymentSplit;
+  /** Players without a zone; empty when the event has no handicaps. */
+  missingZone: EventPlayer[];
+  zones: Array<{ zone: number; count: number }>;
+}
+
+/** What the organizer checks before teams are drawn. */
+export function rosterCheck(
+  event: Pick<EventWithDetails, 'players' | 'entry_fee_per_player' | 'team_size' | 'handicap_enabled'>
+): RosterCheck {
+  const { players } = event;
+  return {
+    playerCount: players.length,
+    teamCount: Math.floor(players.length / event.team_size),
+    shortfall: teamSizeShortfallMessage(players.length, event.team_size),
+    split: paymentSplit(players, event.entry_fee_per_player),
+    missingZone: event.handicap_enabled ? players.filter((p) => p.zone == null) : [],
+    zones: zoneCounts(players),
   };
 }
 
