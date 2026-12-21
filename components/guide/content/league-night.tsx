@@ -114,7 +114,7 @@ export const leagueNightPage: GuidePage = {
           <p>
             <Ui>Default Pool</Ui> only matters in a Pool A/B draw. It places players with no score
             history, and it breaks exact ties between scored players (Pool A first). The form
-            starts on Pool A. Pools are capped at half the field, so it’s a preference, not a
+            starts on Pool B. Pools are capped at half the field, so it’s a preference, not a
             promise. See <GuideLink to="setup#pools">how pools are filled</GuideLink>.
           </p>
           <p>
