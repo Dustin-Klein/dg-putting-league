@@ -2,6 +2,7 @@ import { BadRequestError, ConflictError } from '@/lib/errors';
 import { STALE_PREVIEW_MESSAGE } from '@/lib/constants/event';
 import type { PlayerScore, PoolAssignment } from '@/lib/services/event-player';
 import {
+  assertEqualPools,
   buildTeamPairing,
   seedTeams,
   teamSizeShortfallMessage,
@@ -46,6 +47,8 @@ export function resolvePoolAssignments(input: {
     throw new ConflictError(STALE_PREVIEW_MESSAGE);
   }
 
+  const poolA = providedPoolAssignments.filter((assignment) => assignment.pool === 'A').length;
+  assertEqualPools(poolA, providedPoolAssignments.length - poolA);
   return providedPoolAssignments.map((provided) => ({
     ...playerById.get(provided.eventPlayerId)!,
     pool: provided.pool,
@@ -119,10 +122,13 @@ export function validatePoolPairing(input: {
 }): void {
   const poolById = new Map(input.assignments.map((assignment) => [assignment.eventPlayerId, assignment.pool]));
   for (const team of input.teams) {
-    const pools = team.members.map((member) => poolById.get(member.eventPlayerId));
-    if (pools.length !== 2 || !pools.includes('A') || !pools.includes('B')) {
-      throw new BadRequestError('Each team must contain one Pool A player and one Pool B player');
-    }
+    assertPoolPair(team.members.map((member) => poolById.get(member.eventPlayerId)));
+  }
+}
+
+function assertPoolPair(pools: Array<'A' | 'B' | null | undefined>): void {
+  if (pools.length !== 2 || !pools.includes('A') || !pools.includes('B')) {
+    throw new BadRequestError('Each team must contain one Pool A player and one Pool B player');
   }
 }
 
@@ -143,7 +149,7 @@ export interface KeptTeamPreview {
  * members are all still registered stays as it was; everyone else (newcomers, and the
  * partner of anyone who left) is paired among themselves, highest score first. For
  * pool-paired doubles kept members keep their pool and newcomers split top half A,
- * bottom half B, so they always pair. Seeds are recomputed over every team.
+ * bottom half B. Seeds are recomputed over every team.
  */
 export function keptTeamPreview(input: {
   scores: PlayerScore[];
@@ -167,9 +173,17 @@ export function keptTeamPreview(input: {
     const half = Math.ceil(newcomers.length / 2);
     const poolA = newcomers.slice(0, half);
     const poolB = newcomers.slice(half);
+    const keptPools = [...keptPool.values()];
+    assertEqualPools(
+      keptPools.filter((pool) => pool === 'A').length + poolA.length,
+      keptPools.filter((pool) => pool === 'B').length + poolB.length
+    );
+    for (const team of keptTeams) {
+      assertPoolPair(team.members.map((member) => member.pool));
+    }
     poolA.forEach((p) => newcomerPool.set(p.eventPlayerId, 'A'));
     poolB.forEach((p) => newcomerPool.set(p.eventPlayerId, 'B'));
-    for (let i = 0; i < Math.min(poolA.length, poolB.length); i++) {
+    for (let i = 0; i < poolA.length; i++) {
       newTeams.push(buildTeamPairing([poolA[i], poolB[i]]));
     }
   } else {

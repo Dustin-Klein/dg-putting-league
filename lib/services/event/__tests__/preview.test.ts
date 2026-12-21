@@ -193,6 +193,12 @@ describe('validatePoolPairing', () => {
 });
 
 describe('resolvePoolAssignments', () => {
+  it('rejects unequal supplied pools even with an even roster at start', () => {
+    const providedPoolAssignments = assignments.map((a) => a.eventPlayerId === 'a1' ? { ...a, pool: 'B' as const } : a);
+    expect(() => resolvePoolAssignments({ players: assignments, providedPoolAssignments }))
+      .toThrow('Pool A has 1 paid player and Pool B has 3');
+  });
+
   it('takes only the pool choice from the client', () => {
     const spoofed = assignments.map((item) => ({
       ...item,

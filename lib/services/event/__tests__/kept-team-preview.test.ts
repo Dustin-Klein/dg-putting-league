@@ -11,6 +11,28 @@ const kept = [
 ];
 
 describe('keptTeamPreview', () => {
+  const original = [score('a1', 10), score('b1', 4), score('a2', 9), score('b2', 3)];
+
+  it('keeps all teams when there are no newcomers', () => {
+    const preview = keptTeamPreview({ scores: original, kept, teamSize: 2, pooled: true });
+    expect(preview.keptTeamCount).toBe(2);
+    expect(preview.newTeamSeeds).toEqual([]);
+  });
+
+  it('counts kept players when a newcomer or a remaining partner would be left out', () => {
+    const preview = (scores: PlayerScore[]) => keptTeamPreview({ scores, kept, teamSize: 2, pooled: true });
+    expect(() => preview([...original, score('new', 5)])).toThrow('Pool A has 3 paid players and Pool B has 2');
+    expect(() => preview(original.slice(0, 3))).toThrow('Pool A has 2 paid players and Pool B has 1');
+  });
+
+  it('counts actual kept pools and rejects same-pool teams even if the totals balance', () => {
+    const invalid = [0, 1].map((slot) => ({ members: kept.map((team) => team.members[slot]) }));
+    expect(() => keptTeamPreview({ scores: original, kept: invalid.slice(0, 1), teamSize: 2, pooled: true }))
+      .toThrow('Pool A has 3 paid players and Pool B has 1');
+    expect(() => keptTeamPreview({ scores: original, kept: invalid, teamSize: 2, pooled: true }))
+      .toThrow('Each team must contain one Pool A player and one Pool B player');
+  });
+
   it('keeps announced teams and pairs only the newcomers, one per pool', () => {
     const preview = keptTeamPreview({
       scores: [score('a1', 10), score('b1', 4), score('a2', 9), score('b2', 3), score('missed', 5), score('floater', 8)],

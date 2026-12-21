@@ -74,7 +74,7 @@ export const startBracketPage: GuidePage = {
               night, someone who hasn’t scored yet shows 0.00.
             </li>
             <li>
-              <Ui>Combined</Ui> adds up the team. Seeds go from the highest combined score down.
+              <Ui>Combined</Ui> adds up the team. Seeds go from the highest combined score down.{' '}
               <Ui>Incomplete</Ui> means one partner has no history; <Ui>No data</Ui> means none
               of them do.
             </li>
@@ -94,10 +94,9 @@ export const startBracketPage: GuidePage = {
           <Callout kind="warning">
             <p>
               The preview only includes players marked paid, so mark everyone paid before you
-              preview. In doubles with an odd number paid, a Pool A/B draw quietly leaves one paid
-              player off every team, and a random draw shows a team-size error. With only one
-              player paid, a Pool A/B draw fails with{' '}
-              <Ui>Both Pool A and Pool B must have players to generate teams</Ui>. Triples and
+              preview. Doubles need an even number paid. If Pool A and Pool B are uneven, the
+              preview shows both counts and stops, even if you kept teams when you reopened
+              registration. Add or remove a player so the pools match, then preview again. Triples and
               teams of 4 need the paid count to divide by 3 or 4. Singles takes any count.
             </p>
           </Callout>

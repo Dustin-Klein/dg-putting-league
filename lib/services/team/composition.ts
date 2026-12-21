@@ -1,3 +1,4 @@
+import { BadRequestError } from '@/lib/errors/custom-errors';
 import type { TeamAssignment } from '@/lib/types/event';
 import type { TeamMemberPairing, TeamPairing } from '@/lib/types/team';
 
@@ -24,6 +25,17 @@ export interface TeamEntrant {
  */
 export function usesPools(format: TeamFormat): boolean {
   return format.teamSize === 2 && format.teamAssignment === 'random_pairing';
+}
+
+/** The players can't be split into full teams, whatever the draw. */
+export class UnevenDrawError extends BadRequestError {}
+
+export function assertEqualPools(poolA: number, poolB: number): void {
+  if (poolA !== poolB) {
+    throw new UnevenDrawError(
+      `Pool A has ${poolA} paid player${poolA === 1 ? '' : 's'} and Pool B has ${poolB}. Add or remove a player so the pools match.`
+    );
+  }
 }
 
 /**

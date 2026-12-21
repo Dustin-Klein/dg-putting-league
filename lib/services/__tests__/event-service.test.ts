@@ -188,6 +188,38 @@ describe('event service Drizzle port', () => {
       expect(preview.players.map((p) => p.eventPlayerId)).toEqual(['event-player-1', 'event-player-3']);
     });
 
+    describe('when the paid players cannot be split evenly', () => {
+      const setUp = (assignment: 'random_pairing' | 'random_flat', kept: unknown, ...payments: Array<'cash' | null>) => {
+        (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue({ ...eventWithPayments(...payments), team_assignment: assignment });
+        (eventDb.getReopenedTeamDraft as jest.Mock).mockResolvedValue(kept);
+      };
+      const keptPair = (pools: [string | null, string | null]) => [{ seed: 1, members: [
+        { event_player_id: 'event-player-1', slot: 1, pool: pools[0] },
+        { event_player_id: 'event-player-2', slot: 2, pool: pools[1] },
+      ] }];
+
+      it.each([
+        ['a Pool A/B draw', 'random_pairing', null],
+        ['a flat draw', 'random_flat', null],
+        ['kept Pool A/B teams', 'random_pairing', keptPair(['A', 'B'])],
+        ['kept flat teams', 'random_flat', keptPair([null, null])],
+      ] as const)('names the unpaid players for %s', async (_name, assignment, kept) => {
+        setUp(assignment, kept, 'cash', 'cash', 'cash', null);
+        await expect(previewTeams('event-1')).rejects.toMatchObject({
+          name: 'BadRequestError',
+          message: expect.stringMatching(/^1 registered player isn't marked paid, and the 3 paid /),
+        });
+      });
+
+      it.each([
+        ['random_pairing', /^Pool A has \d paid players? and Pool B has \d\./],
+        ['random_flat', /^3 players can't be split into teams of 2/],
+      ] as const)('keeps the %s message when everyone is paid', async (assignment, message) => {
+        setUp(assignment, null, 'cash', 'cash', 'cash');
+        await expect(previewTeams('event-1')).rejects.toThrow(message);
+      });
+    });
+
     it('rejects the preview when nobody has paid', async () => {
       (eventDb.getEventWithPlayers as jest.Mock).mockResolvedValue(eventWithPayments(null, null));
       await expect(previewTeams('event-1')).rejects.toThrow('No players have been marked as paid yet');

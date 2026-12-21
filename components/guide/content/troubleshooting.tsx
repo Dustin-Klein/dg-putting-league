@@ -298,8 +298,9 @@ export const troubleshootingPage: GuidePage = {
       body: (
         <>
           <p>
-            The bracket only starts when the players split evenly into teams. The message says how
-            many to add or remove.
+            The bracket only starts when the players split evenly into teams. If Pool A and Pool B
+            are uneven, the preview shows how many paid players are in each pool. If it says some
+            players aren’t marked paid, sort that out first. If you kept teams, the remaining players still need partners.
           </p>
           <p>
             Add your floater with <Ui>Add Player</Ui>, or remove someone who agrees to sit out.

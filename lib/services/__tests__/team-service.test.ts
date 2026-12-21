@@ -150,7 +150,7 @@ describe('Team Service', () => {
 
       expect(() => computeTeamPairings(DOUBLES, poolAssignments)).toThrow(BadRequestError);
       expect(() => computeTeamPairings(DOUBLES, poolAssignments)).toThrow(
-        'Both Pool A and Pool B must have players'
+        'Pool A has 0 paid players and Pool B has 1'
       );
     });
 
@@ -170,50 +170,28 @@ describe('Team Service', () => {
       expect(() => computeTeamPairings(DOUBLES, poolAssignments)).toThrow(BadRequestError);
     });
 
-    it('should handle uneven pool sizes by using minimum', () => {
-      const poolAssignments: PoolAssignment[] = [
-        {
-          eventPlayerId: 'ep-1',
-          playerId: 'p-1',
-          playerName: 'Player One',
-          pool: 'A',
-          pfaScore: 30,
-          scoringMethod: 'default',
-          defaultPool: 'A',
-        },
-        {
-          eventPlayerId: 'ep-2',
-          playerId: 'p-2',
-          playerName: 'Player Two',
-          pool: 'A',
-          pfaScore: 20,
-          scoringMethod: 'default',
-          defaultPool: 'A',
-        },
-        {
-          eventPlayerId: 'ep-3',
-          playerId: 'p-3',
-          playerName: 'Player Three',
-          pool: 'A',
-          pfaScore: 10,
-          scoringMethod: 'default',
-          defaultPool: 'A',
-        },
-        {
-          eventPlayerId: 'ep-4',
-          playerId: 'p-4',
-          playerName: 'Player Four',
-          pool: 'B',
-          pfaScore: 25,
-          scoringMethod: 'default',
-          defaultPool: 'B',
-        },
-      ];
+    it('refuses a 7/6 draw and places everyone once when the 14th player pays', () => {
+      const players = Array.from({ length: 14 }, (_, i): DrawEntrant => ({
+        eventPlayerId: String(i),
+        playerName: `Player ${i}`,
+        pfaScore: i,
+        pool: i < 7 ? 'A' : 'B',
+      }));
+      expect(() => computeTeamPairings(DOUBLES, players.slice(0, 13))).toThrow(
+        'Pool A has 7 paid players and Pool B has 6. Add or remove a player so the pools match.'
+      );
+      const teams = computeTeamPairings(DOUBLES, players);
+      expect(teams).toHaveLength(7);
+      expect(new Set(teams.flatMap((team) => team.members.map((m) => m.eventPlayerId))).size).toBe(14);
+    });
 
-      const result = computeTeamPairings(DOUBLES, poolAssignments);
-
-      // Should only create 1 team (min of 3 Pool A, 1 Pool B)
-      expect(result).toHaveLength(1);
+    it('does not silently skip an unassigned player alongside balanced pools', () => {
+      const player = { playerName: 'Player', pfaScore: 1 };
+      expect(() => computeTeamPairings(DOUBLES, [
+        { ...player, eventPlayerId: '1', pool: 'A' },
+        { ...player, eventPlayerId: '2', pool: 'B' },
+        { ...player, eventPlayerId: '3', pool: null },
+      ])).toThrow('Every player must be assigned to Pool A or Pool B');
     });
 
     it('should calculate combined score correctly', () => {

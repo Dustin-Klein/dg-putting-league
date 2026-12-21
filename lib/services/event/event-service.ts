@@ -27,6 +27,7 @@ import {
   computeTeamPairings,
   teamFormatError,
   teamSizeShortfallMessage,
+  UnevenDrawError,
   usesPools,
   type TeamFormat,
 } from '@/lib/services/team';
@@ -751,18 +752,31 @@ export async function previewTeams(eventId: string): Promise<TeamPreview> {
   if (paidPlayers.length === 0) {
     throw new BadRequestError('No players have been marked as paid yet');
   }
-  const event = { ...registered, players: paidPlayers };
+  try {
+    return await computeTeamPreview(pg, eventId, { ...registered, players: paidPlayers });
+  } catch (error) {
+    const unpaid = (registered.players ?? []).length - paidPlayers.length;
+    if (!(error instanceof UnevenDrawError) || unpaid === 0) throw error;
+    throw new BadRequestError(
+      `${unpaid} registered player${unpaid === 1 ? " isn't" : "s aren't"} marked paid, and the ${paidPlayers.length} paid can't be split into even teams. Mark everyone paid or remove whoever isn't playing, then preview again.`
+    );
+  }
+}
 
+async function computeTeamPreview(ex: Executor, eventId: string, event: EventWithDetails): Promise<TeamPreview> {
   const format: TeamFormat = { teamSize: event.team_size, teamAssignment: event.team_assignment };
-  const playerScores = await computePlayerScoresDb(pg, eventId, event);
+  const playerScores = await computePlayerScoresDb(ex, eventId, event);
   const entryById = new Map((event.players ?? []).map((entry) => [entry.id, entry]));
   const zoneOf = (eventPlayerId: string) => ({
     zone: entryById.get(eventPlayerId)?.zone ?? null,
     puttDistanceFt: entryById.get(eventPlayerId)?.putt_distance_ft ?? null,
   });
 
-  const kept = await eventDb.getReopenedTeamDraft(pg, eventId);
+  const kept = await eventDb.getReopenedTeamDraft(ex, eventId);
   if (kept) {
+    // Kept teams are full, so anyone left over would have no team.
+    const shortfall = teamSizeShortfallMessage(playerScores.length, format.teamSize);
+    if (shortfall && format.teamAssignment === 'random_flat') throw new UnevenDrawError(shortfall);
     const preview = keptTeamPreview({ scores: playerScores, kept, teamSize: format.teamSize, pooled: usesPools(format) });
     return {
       teamSize: format.teamSize,
