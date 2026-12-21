@@ -471,7 +471,15 @@ export async function wasSubbedOut(ex: Executor, eventId: string, playerId: stri
   return (row?.n ?? 0) > 0;
 }
 
-/** Delete every team of the event (members, placements and substitutions cascade). */
+export async function listSubbedOutEventPlayerIds(ex: Executor, eventId: string): Promise<string[]> {
+  const rows = await ex
+    .select({ id: team_member_substitutions.out_event_player_id })
+    .from(team_member_substitutions)
+    .where(eq(team_member_substitutions.event_id, eventId));
+  return rows.flatMap(({ id }) => id === null ? [] : [id]);
+}
+
+/** Delete every team of the event (members and placements cascade). */
 export async function deleteTeamsForEvent(ex: Executor, eventId: string): Promise<void> {
   await ex.delete(teams).where(eq(teams.event_id, eventId));
 }

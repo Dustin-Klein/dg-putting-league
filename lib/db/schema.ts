@@ -800,11 +800,11 @@ export const site_admins = putting_league.table("site_admins", {
 export const team_member_substitutions = putting_league.table("team_member_substitutions", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	event_id: uuid().notNull(),
-	team_id: uuid().notNull(),
+	team_id: uuid(),
 	slot: smallint().notNull(),
 	out_player_id: uuid().notNull(),
 	out_event_player_id: uuid(),
-	in_event_player_id: uuid().notNull(),
+	in_event_player_id: uuid(),
 	reason: text().notNull(),
 	created_by: uuid(),
 	created_at: timestamp({ withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -825,7 +825,7 @@ export const team_member_substitutions = putting_league.table("team_member_subst
 			columns: [table.in_event_player_id],
 			foreignColumns: [event_players.id],
 			name: "team_member_substitutions_in_event_player_id_fkey"
-		}).onDelete("cascade"),
+		}).onDelete("set null"),
 	foreignKey({
 			columns: [table.out_event_player_id],
 			foreignColumns: [event_players.id],
@@ -840,7 +840,7 @@ export const team_member_substitutions = putting_league.table("team_member_subst
 			columns: [table.team_id],
 			foreignColumns: [teams.id],
 			name: "team_member_substitutions_team_id_fkey"
-		}).onDelete("cascade"),
+		}).onDelete("set null"),
 	index("idx_team_member_substitutions_event").using("btree", table.event_id.asc().nullsLast().op("uuid_ops")),
 	index("idx_team_member_substitutions_team").using("btree", table.team_id.asc().nullsLast().op("uuid_ops")),
 ]);

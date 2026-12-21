@@ -28,8 +28,9 @@ export interface Team {
 
 export interface TeamSubstitution {
   slot: number;
+  out_player_id: string;
   out_player_name: string;
-  in_event_player_id: string;
+  in_event_player_id: string | null;
   reason: 'missed_registration' | 'left_early' | 'injury' | 'wrong_player';
   created_at: string;
 }
