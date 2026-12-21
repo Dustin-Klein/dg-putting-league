@@ -32,14 +32,10 @@ export function PayoutsDisplay({ eventId, eventStatus, isAdmin, showHeading = tr
     try {
       setLoading(true);
       const response = await fetch(`/api/event/${eventId}/payouts`);
-      if (response.status === 404) {
-        setPayoutInfo(null);
-        return;
-      }
       if (!response.ok) {
         throw new Error('Failed to load payouts');
       }
-      const data = await response.json();
+      const data: EventPayoutInfo | null = await response.json();
       setPayoutInfo(data);
       setError(null);
     } catch (err) {

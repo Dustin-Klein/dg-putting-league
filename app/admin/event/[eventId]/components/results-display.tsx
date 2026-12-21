@@ -107,11 +107,11 @@ export function ResultsDisplay({ eventId, aside, memberAccessory }: ResultsDispl
       if (payoutsResponse.ok) {
         const payoutsJson = await payoutsResponse.json();
         const map: PayoutByPlace = {};
-        for (const p of payoutsJson.payouts ?? []) {
+        for (const p of payoutsJson?.payouts ?? []) {
           map[p.place] = p.amount;
         }
         setPayoutsByPlace(map);
-      } else if (payoutsResponse.status !== 404) {
+      } else {
         const data = await payoutsResponse.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to load payout data');
       }
