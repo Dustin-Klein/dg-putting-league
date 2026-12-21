@@ -176,6 +176,17 @@ function LaneChipRow({ chips }: { chips: LaneChips }) {
   );
 }
 
+function EventHelpLink({ status }: { status: EventWithDetails['status'] }) {
+  switch (status) {
+    case 'bracket':
+      return <HelpLink to="bracket-play">How do I run the bracket?</HelpLink>;
+    case 'completed':
+      return <HelpLink to="bracket-play#after-the-night">Where are the results?</HelpLink>;
+    default:
+      return <HelpLink to="league-night#run-of-show">How do I run the night?</HelpLink>;
+  }
+}
+
 /** A second chance's borrowed lanes, before its bracket data has any. */
 function useBorrowedLanes(event: EventWithDetails, skip: boolean): LaneChips | null {
   const [chips, setChips] = useState<LaneChips | null>(null);
@@ -385,7 +396,7 @@ export function EventHeader({ event, onStatusUpdate }: { event: EventWithDetails
       <div className="flex flex-wrap items-center justify-between gap-4">
         <StatusTrack status={event.status} qualifying={event.qualification_round_enabled} progress={trackProgress} />
         <div className="flex flex-wrap items-center gap-4">
-          {isAdmin && <HelpLink to="league-night#run-of-show">How do I run the night?</HelpLink>}
+          {isAdmin && <EventHelpLink status={event.status} />}
           <NextStatusButton event={event} onStatusUpdate={onStatusUpdate} />
         </div>
       </div>

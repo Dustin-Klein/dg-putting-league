@@ -271,6 +271,12 @@ export const setupPage: GuidePage = {
             half by qualification total. The Default Pool only breaks ties: at equal scores, a
             player who defaults to Pool A goes ahead of one who defaults to Pool B.
           </p>
+          <p>
+            These rules apply to a fresh draw. If you{' '}
+            <GuideLink to="late-changes#reopen-registration">reopen registration</GuideLink> and keep
+            teams, kept players stay in their pools, and players who still need a team are split by
+            score, the higher half to Pool A, without using Default Pool.
+          </p>
         </>
       ),
     },
@@ -297,6 +303,13 @@ export const setupPage: GuidePage = {
           </ul>
           <Callout kind="gap">
             <p>The bonus point is always on. There’s no setting to turn it off.</p>
+          </Callout>
+          <Callout kind="warning">
+            <p>
+              Double elimination with only 2 teams plays a single match, with no grand final, and
+              the app gets the placements and payouts wrong. Use single elimination, or pay out by
+              hand.
+            </p>
           </Callout>
         </>
       ),

@@ -41,7 +41,9 @@ export const secondChancePage: GuidePage = {
           <li>
             Set <Ui>Bracket format</Ui>. For <Ui>Single elimination</Ui>, turn on <Ui>Third-place match</Ui>{' '}
             if you want the semifinal losers to play for third. For <Ui>Double elimination</Ui>,
-            leave <Ui>Grand final reset</Ui> on if the undefeated finalist must lose twice.
+            leave <Ui>Grand final reset</Ui> on if the undefeated finalist must lose twice. With
+            only 2 teams, use single elimination: the app gets double-elimination placements and
+            payouts wrong at that size.
           </li>
           <li>
             Under <Ui>Putting distance</Ui>, pick <Ui>One distance for everyone</Ui> and enter
