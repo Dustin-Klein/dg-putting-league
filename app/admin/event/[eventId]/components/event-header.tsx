@@ -10,6 +10,7 @@ import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils/utils';
 import { NextStatusButton } from '@/components/next-status-button';
+import { HelpLink } from '@/components/guide/help-link';
 import { StatusTrack } from '@/components/event-status-track';
 import { zoneColorClass } from '@/components/zone-badge';
 import { formatDisplayDate } from '@/lib/utils/date-utils';
@@ -383,7 +384,10 @@ export function EventHeader({ event, onStatusUpdate }: { event: EventWithDetails
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <StatusTrack status={event.status} qualifying={event.qualification_round_enabled} progress={trackProgress} />
-        <NextStatusButton event={event} onStatusUpdate={onStatusUpdate} />
+        <div className="flex flex-wrap items-center gap-4">
+          {isAdmin && <HelpLink to="league-night#run-of-show">How do I run the night?</HelpLink>}
+          <NextStatusButton event={event} onStatusUpdate={onStatusUpdate} />
+        </div>
       </div>
 
       <dl

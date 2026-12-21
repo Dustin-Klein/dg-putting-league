@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Status } from 'brackets-model';
-import { ArrowLeftRight, ChevronDown, Loader2, RotateCcw, SquarePlus, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, CircleHelp, Loader2, RotateCcw, SquarePlus, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,7 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { guideHref } from '@/components/guide/href';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
 import { PlayerPicker, type PickedPlayer } from '@/components/player-picker';
@@ -159,6 +160,15 @@ export function MissedPlayerMenu({ event, onEventChanged }: { event: EventWithDe
             warn={scoredCount > 0}
             onSelect={() => setDialog('reopen')}
           />
+          <DropdownMenuSeparator />
+          {/* A plain anchor, not HelpLink: the menu item's asChild must land on the <a> itself. */}
+          <DropdownMenuItem asChild className="gap-2 rounded-[10px] px-3 py-2 text-sm text-info">
+            <a href={guideHref('troubleshooting#missed-player')} target="_blank" rel="noopener">
+              <CircleHelp className="size-4 shrink-0" aria-hidden="true" />
+              Which option do I need?
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 

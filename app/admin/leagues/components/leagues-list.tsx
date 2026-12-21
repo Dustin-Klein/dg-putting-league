@@ -15,6 +15,7 @@ import { LentLanes } from '@/components/league/lent-lanes';
 import { SecondChanceMark } from '@/components/league/second-chance-mark';
 import { TimelineBranch } from '@/components/league/league-timeline';
 import { useToast } from '@/components/ui/use-toast';
+import { HelpLink } from '@/components/guide/help-link';
 import { cn } from '@/lib/utils/utils';
 
 interface LeaguesListProps {
@@ -255,7 +256,10 @@ export default function LeaguesList({ leagues }: LeaguesListProps) {
           <>
             <CreateLeagueDialog />
             {leagues.length === 0 && (
-              <span className="self-center text-sm text-muted-foreground">Invited to help run one? Ask its owner to add you.</span>
+              <>
+                <span className="self-center text-sm text-muted-foreground">Invited to help run one? Ask its owner to add you.</span>
+                <HelpLink to="setup" className="self-center">How do I set up a league?</HelpLink>
+              </>
             )}
           </>
         }

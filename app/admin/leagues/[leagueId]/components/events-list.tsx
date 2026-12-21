@@ -12,6 +12,7 @@ import { StatusTrack } from '@/components/event-status-track';
 import { LeagueTimeline, TimelineBranch } from '@/components/league/league-timeline';
 import { SecondChanceMark } from '@/components/league/second-chance-mark';
 import { useToast } from '@/components/ui/use-toast';
+import { HelpLink } from '@/components/guide/help-link';
 import { eventDistanceLabel, type EventSetupContext } from '@/lib/utils/event-setup';
 import { MoneyNote } from '@/components/league/money-note';
 import { LentLanes } from '@/components/league/lent-lanes';
@@ -98,7 +99,12 @@ export function EventsList({ events = [], leagueId, leagueName, isAdmin = false,
         <p className="text-muted-foreground mt-2 mb-4">
           This league doesn&apos;t have any events yet. {isAdmin && 'Create one to get started.'}
         </p>
-        {isAdmin && <CreateEventDialog leagueId={leagueId} leagueName={leagueName} handicap={handicap} />}
+        {isAdmin && (
+          <div className="flex flex-col items-center gap-3">
+            <CreateEventDialog leagueId={leagueId} leagueName={leagueName} handicap={handicap} />
+            <HelpLink to="create-night#create-event">How do I create a night?</HelpLink>
+          </div>
+        )}
       </div>
     );
   }
