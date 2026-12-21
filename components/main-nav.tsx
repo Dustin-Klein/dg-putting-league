@@ -22,7 +22,8 @@ function LeagueMark() {
  */
 export function MainNav() {
   return (
-    <nav aria-label="Main" className="w-full bg-board border-b border-board dark:border-border">
+    // A dialog opened before this Suspense boundary hydrates sets aria-hidden here first.
+    <nav aria-label="Main" className="w-full bg-board border-b border-board dark:border-border" suppressHydrationWarning>
       <div className="dark text-foreground max-w-[1200px] mx-auto flex items-center gap-7 h-16 px-4 md:px-6">
         <Link href="/" className="inline-flex items-center gap-2.5">
           <LeagueMark />
