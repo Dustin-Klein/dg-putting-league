@@ -391,8 +391,9 @@ export const troubleshootingPage: GuidePage = {
       body: (
         <>
           <p>
-            A scorer sees <Ui>Match has no lane assigned</Ui> when the match hasn’t been called to
-            a lane yet. Usually it’s just early: lanes go out in play order as matches finish.
+            A scorer who taps <Ui>Begin Scoring</Ui> sees <Ui>Match has no lane assigned</Ui> when
+            the match hasn’t been called to a lane yet. Usually it’s just early: lanes go out in
+            play order as matches finish.
           </p>
           <p>
             To start it now, put it on an idle lane: <Ui>Edit Lanes</Ui>, type its number in{' '}

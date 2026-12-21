@@ -5,6 +5,7 @@ import { Check, Loader2, Trophy, Users } from 'lucide-react';
 import { cn } from '@/lib/utils/utils';
 import { sortBySlot } from '@/lib/utils/team-utils';
 import { ScoringBoard, LaneChip, ScoringFooter } from '@/app/score/components/scoring-wizard/scoring-board';
+import { ScoringErrorBanner } from './scoring-error-banner';
 import type { MatchInfo, PlayerInfo, TeamInfo } from './wizard-types';
 import { getFrameNumbers, MAX_PUTTS } from './wizard-types';
 
@@ -128,15 +129,10 @@ export function ReviewSubmit({
             Show this screen to both teams before you submit. After that, only an event admin can change the result.
           </p>
         </div>
-
-        {error && (
-          <div role="alert" className="rounded-xl bg-destructive/15 p-3 text-sm text-center text-destructive">
-            {error}
-          </div>
-        )}
       </div>
 
       <ScoringFooter>
+        <ScoringErrorBanner error={error} />
         {isTied && (
           <p className="text-[13px] text-muted-foreground text-center">
             Cannot submit while scores are tied
