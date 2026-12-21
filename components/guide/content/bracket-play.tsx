@@ -191,8 +191,10 @@ export const bracketPlayPage: GuidePage = {
           <Steps>
             <li>Tap <Ui>Complete Event</Ui>. If the bracket is decided, confirm completion.</li>
             <li>
-              If the app warns that the bracket is undecided, cancel and finish the bracket first.
-              Choose <Ui>Complete anyway</Ui> only if you’ll work out placements and payouts by hand.
+              If the app warns that the bracket is undecided, cancel and finish the bracket first.{' '}
+              <Ui>Complete anyway</Ui> ends the night where it stands: teams still in the bracket
+              place above eliminated teams. Fewer losses rank first, then the furthest round
+              reached, then the better seed. Payouts follow those places.
             </li>
           </Steps>
           <p>The app saves placements and evaluates handicaps where applicable.</p>

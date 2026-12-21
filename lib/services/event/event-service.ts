@@ -672,13 +672,17 @@ export async function updateEventSettingsTx(
       throw new ConflictError(BRACKET_NOT_DECIDED_MESSAGE);
     }
 
+    const seedByTeam = new Map((await teamDb.getTeamsForSeeding(tx, eventId)).map((team) => [team.id, team.seed]));
     const placements = computeEventPlacements({
       eventId,
       format,
       groups: context?.groups ?? [],
       rounds: context?.rounds ?? [],
       matches,
-      participants,
+      participants: participants.map((participant) => ({
+        ...participant,
+        seed: participant.team_id === null ? null : seedByTeam.get(participant.team_id),
+      })),
     });
     await eventPlacementDb.upsertEventPlacements(tx, placements);
   }
