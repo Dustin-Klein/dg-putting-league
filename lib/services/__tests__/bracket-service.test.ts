@@ -405,6 +405,24 @@ describe('Bracket Service', () => {
       expect(plan.affectedMatchIds).toEqual([2, 4, 3]);
     });
 
+    it('routes the losers final winner to the bottom of the grand final despite a repeated number', async () => {
+      const context = {
+        stage: { id: 1, type: 'double_elimination', settings: {} },
+        groups: [{ id: 20, number: 2 }, { id: 30, number: 3 }],
+        rounds: [
+          { id: 201, group_id: 20, number: 1 },
+          { id: 202, group_id: 20, number: 2 },
+          { id: 301, group_id: 30, number: 1 },
+        ],
+        matches: [
+          { id: 50, stage_id: 1, group_id: 20, round_id: 202, number: 1, status: 4, opponent1: { id: 4 }, opponent2: { id: 5 } },
+          { id: 60, stage_id: 1, group_id: 30, round_id: 301, number: 1, status: 2, opponent1: { id: 3, position: 1 }, opponent2: { id: 4 } },
+        ],
+      };
+      const plan = await buildTaintedSlotPlan(50, context, async id => id === 50 ? [60] : []);
+      expect(plan.taintedSlotsByMatch.get(60)).toEqual(new Set(['opponent2']));
+    });
+
     it('should prefer structural position mapping over loser-bracket helper fallback', async () => {
       const context = {
         stage: { id: 1, type: 'double_elimination', settings: {} },

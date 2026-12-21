@@ -442,11 +442,14 @@ export async function writeMatchOpponents(
  * Empty every slot, drop lane assignments and set every match to Waiting.
  */
 export async function clearAllMatchOpponents(ex: Executor, stageId: number): Promise<void> {
+  // Losers' bracket feeds use position to distinguish the two incoming matches.
+  const cleared = (slot: typeof bracket_match.opponent1 | typeof bracket_match.opponent2) =>
+    sql`jsonb_strip_nulls(jsonb_build_object('position', ${slot}->'position')) || '{"id":null}'::jsonb`;
   await ex
     .update(bracket_match)
     .set({
-      opponent1: { id: null },
-      opponent2: { id: null },
+      opponent1: cleared(bracket_match.opponent1),
+      opponent2: cleared(bracket_match.opponent2),
       status: Status.Waiting,
       lane_id: null,
       lane_assigned_at: null,
