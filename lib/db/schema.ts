@@ -440,6 +440,7 @@ export const league_admins = putting_league.table("league_admins", {
 	index("idx_league_admins_league_id").using("btree", table.league_id.asc().nullsLast().op("uuid_ops")),
 	index("idx_league_admins_user_id").using("btree", table.user_id.asc().nullsLast().op("uuid_ops")),
 	unique("league_admins_league_id_user_id_key").on(table.league_id, table.user_id),
+	uniqueIndex("one_league_owner").using("btree", table.league_id.asc().nullsLast().op("uuid_ops")).where(sql`(role = 'owner'::putting_league.league_admin_role)`),
 ]);
 
 export const league_handicap_settings = putting_league.table("league_handicap_settings", {
