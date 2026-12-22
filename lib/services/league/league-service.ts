@@ -10,6 +10,7 @@ import {
   getViewer,
   type Db,
 } from '@/lib/services/auth';
+import { setFreeNightsReleased } from '@/lib/repositories/billing-repository.db';
 import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
 import { lockEvents, lockLeagueHandicap, withTransaction, type Tx } from '@/lib/db/tx';
 import { isSiteAdmin as hasSiteGrant, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
@@ -313,15 +314,17 @@ export async function lockLeagueForDelete(tx: Tx, id: string) {
   if ((await eventRepo.listLeagueEventIds(tx, leagueId)).some(id => !locked.has(id))) {
     throw new ConflictError('League events changed. Reload the league before deleting.');
   }
-  return { leagueId, name: league.name, eventIds: ids };
+  const unstarted = events.filter(event => event.status === 'created').map(event => event.id);
+  return { leagueId, name: league.name, eventIds: ids, unstarted };
 }
 
 /** Hand-entered frames can also contain results belonging to other leagues. */
 export async function deleteLeagueTx(
-  tx: Tx, { leagueId, name, eventIds }: Awaited<ReturnType<typeof lockLeagueForDelete>>, actorId: string
+  tx: Tx, { leagueId, name, eventIds, unstarted }: Awaited<ReturnType<typeof lockLeagueForDelete>>, actorId: string
 ): Promise<void> {
   const frameIds = await frameRepo.getUnlinkedMatchFrameIdsForLeague(tx, leagueId);
   await saveDeletionCopy(tx, { kind: 'league', targetId: leagueId, actorId, label: name, eventIds });
+  await setFreeNightsReleased(tx, unstarted, true);
   await leagueRepo.deleteLeague(tx, leagueId);
   await frameRepo.deleteEmptyUnlinkedMatchFrames(tx, frameIds);
 }

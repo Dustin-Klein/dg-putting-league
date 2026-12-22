@@ -76,7 +76,7 @@ assignment, live scoring, and double-elimination brackets (`brackets-manager`).
   using Drizzle use `.db.ts` suffix and take `ex: Executor` (`Db | Tx`) as their first parameter.
 - Lock order (prevents deadlocks): event advisory lock (`lockEvent`) → event row (`FOR SHARE`, or
   `FOR UPDATE` when changing it) → match rows (`lockMatch`, ascending id) → lane rows (ascending id)
-  → league handicap lock (`lockLeagueHandicap`, always last). Mutating bracket structure/progression or lanes takes the
+  → league handicap lock (`lockLeagueHandicap`) → league owner lock (`lockLeagueOwner`) → owner plan lock (`lockOwnerPlan`, always last). Mutating bracket structure/progression or lanes takes the
   event lock first; score submission locks only the match row. Every writer of zone periods,
   zone evaluations or a league's handicap settings/ladder takes the league handicap lock.
 - CSRF protection is enforced centrally in `lib/supabase/proxy.ts` (rejects non-GET/HEAD/OPTIONS

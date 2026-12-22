@@ -70,6 +70,13 @@ export async function getLeagueAdminRole(
   return rows[0]?.role ?? null;
 }
 
+/** Null when the league has no owner. */
+export async function getLeagueOwnerId(ex: Executor, leagueId: string): Promise<string | null> {
+  const [row] = await ex.select({ userId: league_admins.user_id }).from(league_admins)
+    .where(and(eq(league_admins.league_id, leagueId), eq(league_admins.role, 'owner')));
+  return row?.userId ?? null;
+}
+
 /** Whether the user is an admin (any role) of at least one league. */
 export async function isAnyLeagueAdmin(ex: Executor, userId: string): Promise<boolean> {
   const rows = await ex

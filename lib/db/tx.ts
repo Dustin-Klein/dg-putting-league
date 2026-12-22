@@ -15,8 +15,8 @@ export type Executor = Db | Tx;
  *
  * Lock order (prevents deadlocks): event advisory lock (several events: ascending
  * event id, see lockEvents) → event row (FOR SHARE / FOR UPDATE) → match rows
- * (ascending id) → lane rows (ascending id) → league handicap lock (lockLeagueHandicap,
- * always last: never take an event, match or lane lock after it).
+ * (ascending id) → lane rows (ascending id) → league handicap lock →
+ * league owner advisory lock → owner plan lock (always last).
  */
 export function withTransaction<T>(
   ex: Executor,
@@ -64,7 +64,15 @@ export async function lockEvents(tx: Tx, eventIds: readonly string[]): Promise<v
  * gets no row at all). Taken after any event lock the caller needs, never before one.
  */
 export async function lockLeagueHandicap(tx: Tx, leagueId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'handicap:' + leagueId}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'handicap:' + leagueId.toLowerCase()}, 0))`);
+}
+
+export async function lockLeagueOwner(tx: Tx, leagueId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'league-owner:' + leagueId.toLowerCase()}, 0))`);
+}
+
+export async function lockOwnerPlan(tx: Tx, ownerId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'owner-plan:' + ownerId.toLowerCase()}, 0))`);
 }
 
 export type LockedMatch = typeof bracket_match.$inferSelect;
