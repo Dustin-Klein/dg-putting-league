@@ -93,6 +93,27 @@ it('names the added or removed league admin', () => {
   expect(within(items[2]).getByText('Cleanup')).toBeInTheDocument();
 });
 
+it('labels coverage changes with the account and reason', () => {
+  const row = { targetId: NEW_OWNER, subjectEmail: 'owner@example.test', changedFields: ['coverage' as const] };
+  render(
+    <RecentActivity
+      userId={ME}
+      audit={[
+        entry({ ...row, action: 'set_owner_coverage', reason: 'organizer_request' }),
+        entry({ ...row, action: 'remove_owner_coverage', reason: 'cleanup' }),
+      ]}
+    />
+  );
+  const items = screen.getAllByRole('listitem');
+  [
+    ['Owner coverage set', 'Organizer request'],
+    ['Owner coverage removed', 'Cleanup'],
+  ].forEach((texts, i) => {
+    for (const text of [...texts, 'Account', 'owner@example.test']) expect(within(items[i]).getByText(text)).toBeInTheDocument();
+    expect(within(items[i]).queryByText('League')).not.toBeInTheDocument();
+  });
+});
+
 it('labels a removed player link with the player and the account', () => {
   render(
     <RecentActivity

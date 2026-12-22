@@ -52,6 +52,11 @@ export interface SiteLeagueAdmin {
   role: 'owner' | 'admin';
 }
 
+/** Complimentary coverage. `through` is the last covered event date, null for no end date. */
+export interface SiteLeagueCoverage {
+  through: string | null;
+}
+
 export interface SiteLeagueRow {
   historyVerified: boolean;
   id: string;
@@ -65,6 +70,7 @@ export interface SiteLeagueRow {
   liveEventId: string | null;
   nextEventDate: string | null;
   lastEventDate: string | null;
+  coverage: SiteLeagueCoverage | null;
 }
 
 export interface SiteEventRow {
@@ -110,6 +116,10 @@ export const siteLeagueUpdateSchema = z.strictObject({
   expected: z.strictObject({ name: z.string(), city: z.string().nullable() }),
   reason,
 });
+export const siteOwnerCoverageSchema = z.strictObject({
+  coverage: z.strictObject({ through: date.nullable() }).nullable(),
+  reason,
+});
 export const siteOwnerTransferSchema = z.strictObject({ email, confirmName, reason });
 export const siteAdminAddSchema = z.strictObject({ email, reason });
 export const siteAdminRemoveSchema = z.strictObject({ reason });
@@ -129,6 +139,7 @@ export const siteEventFiltersSchema = z.strictObject({
 }).refine(({ from, to }) => !from || !to || from <= to);
 
 export type SiteLeagueUpdate = z.infer<typeof siteLeagueUpdateSchema>;
+export type SiteOwnerCoverageUpdate = z.infer<typeof siteOwnerCoverageSchema>;
 export type SiteOwnerTransfer = z.infer<typeof siteOwnerTransferSchema>;
 export type SiteAdminAdd = z.infer<typeof siteAdminAddSchema>;
 export type SiteLeagueDelete = z.infer<typeof siteLeagueDeleteSchema>;
@@ -152,11 +163,12 @@ export interface SiteAdminAuditEntry {
   action: 'bootstrap' | SiteAdminChange['action'] | 'correct_player'
     | 'remove_player_link' | 'assign_player_link' | 'dismiss_player_report'
     | 'verify_league_history' | 'unverify_league_history'
+    | 'set_owner_coverage' | 'remove_owner_coverage'
     | 'update_league' | 'transfer_league_owner' | 'add_league_admin' | 'remove_league_admin'
     | 'delete_league' | 'update_event' | 'delete_event' | 'restore_event' | 'restore_league';
   reason: SiteAdminChange['reason'] | SiteAdminCorrection['reason'] | SiteAdminReason
     | PlayerLinkRemoval['reason'] | 'moved' | SiteReportDecision['reason'];
-  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location' | 'history_verified' | 'access_code')[];
+  changedFields: ('full_name' | 'nickname' | 'name' | 'city' | 'owner' | 'admins' | 'event_date' | 'location' | 'history_verified' | 'access_code' | 'coverage')[];
 }
 
 export interface SiteAdminDashboard {

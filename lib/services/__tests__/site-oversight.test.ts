@@ -8,7 +8,7 @@ import { authorizeSiteAdmin } from '@/lib/services/auth';
 import { deleteEventTx } from '@/lib/services/event';
 import {
   addSiteLeagueAdmin, deleteSiteEvent, deleteSiteLeague, getDeletedItems, getSiteEvents, getSiteLeagues, removeSiteLeagueAdmin,
-  setLeagueVerification, transferSiteLeagueOwner, updateSiteEvent, updateSiteLeague,
+  setLeagueVerification, setSiteOwnerCoverage, transferSiteLeagueOwner, updateSiteEvent, updateSiteLeague,
 } from '@/lib/services/site-admin';
 
 jest.mock('@/lib/services/auth', () => ({ authorizeSiteAdmin: jest.fn() }));
@@ -27,7 +27,7 @@ jest.mock('@/lib/repositories/event-repository.db', () => ({
   lockEventRows: jest.fn(), updateEvent: jest.fn(), listLeagueEventIds: jest.fn(), lockEventMatchesAndLanes: jest.fn(),
 }));
 jest.mock('@/lib/repositories/league-repository.db', () => ({
-  lockLeagueForWrite: jest.fn(), deleteLeague: jest.fn(), getUserIdByEmail: jest.fn(),
+  lockLeagueForWrite: jest.fn(), ownsAnyLeague: jest.fn(), deleteLeague: jest.fn(), getUserIdByEmail: jest.fn(),
   getLeagueAdminRole: jest.fn(), insertLeagueAdmin: jest.fn(), deleteLeagueAdmin: jest.fn(),
 }));
 
@@ -67,6 +67,7 @@ it.each([getSiteLeagues, getSiteEvents, getDeletedItems])('checks membership ins
 
 it.each([
   ['verify', () => setLeagueVerification(leagueId, { historyVerified: true, reason })],
+  ['set coverage', () => setSiteOwnerCoverage('owner', { coverage: { through: null }, reason })],
   ['update league', () => updateSiteLeague(leagueId, { expected, name: 'After', reason })],
   ['transfer', () => transferSiteLeagueOwner(leagueId, transfer)],
   ['add', () => addSiteLeagueAdmin(leagueId, admin)],
@@ -81,6 +82,7 @@ it.each([
   expect(jest.mocked(lockSiteAdministration).mock.invocationCallOrder[0])
     .toBeLessThan(jest.mocked(isSiteAdmin).mock.invocationCallOrder[0]);
   expect(leagues.lockLeagueForWrite).not.toHaveBeenCalled();
+  expect(leagues.ownsAnyLeague).not.toHaveBeenCalled();
   expect(lockEvent).not.toHaveBeenCalled();
   expect(lockEvents).not.toHaveBeenCalled();
   expect(deleteEventTx).not.toHaveBeenCalled();

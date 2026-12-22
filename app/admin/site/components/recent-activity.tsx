@@ -27,6 +27,8 @@ const ACTIONS: Record<string, ActionStyle> = {
   remove_league_admin: { label: 'League admin removed', tone: 'danger', target: 'league', subject: 'Admin' },
   verify_league_history: { label: 'League history verified', tone: 'success', target: 'league' },
   unverify_league_history: { label: 'League verification removed', tone: 'warning', target: 'league' },
+  set_owner_coverage: { label: 'Owner coverage set', tone: 'success', target: 'account' },
+  remove_owner_coverage: { label: 'Owner coverage removed', tone: 'warning', target: 'account' },
   delete_league: { label: 'League deleted', tone: 'danger', target: 'league' },
   update_event: { label: 'Event edited', tone: 'neutral', target: 'event' },
   delete_event: { label: 'Event deleted', tone: 'danger', target: 'event' },

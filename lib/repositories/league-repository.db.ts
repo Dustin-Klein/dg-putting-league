@@ -80,6 +80,15 @@ export async function isAnyLeagueAdmin(ex: Executor, userId: string): Promise<bo
   return rows.length > 0;
 }
 
+export async function ownsAnyLeague(ex: Executor, userId: string): Promise<boolean> {
+  const rows = await ex
+    .select({ id: league_admins.id })
+    .from(league_admins)
+    .where(and(eq(league_admins.user_id, userId), eq(league_admins.role, 'owner')))
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function getLeagueById(ex: Executor, leagueId: string): Promise<LeagueData | null> {
   const rows = await ex.select().from(leagues).where(eq(leagues.id, leagueId)).limit(1);
   return rows[0] ? mapLeague(rows[0]) : null;
