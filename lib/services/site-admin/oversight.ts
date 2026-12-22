@@ -1,5 +1,5 @@
 import 'server-only';
-import { lockEvent, type Tx } from '@/lib/db/tx';
+import { lockEvent, lockLeagueOwner, type Tx } from '@/lib/db/tx';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import { deleteOwnerComp, getOwnerComp, saveOwnerComp } from '@/lib/repositories/billing-repository.db';
 import { getBracketProgressRows } from '@/lib/repositories/bracket-repository.db';
@@ -117,8 +117,12 @@ function assignLeagueRole(
     if (role === 'owner') throw new ConflictError('This account already owns the league.');
     if (role && !transfer) throw new ConflictError('This account already administers the league.');
     try {
-      if (transfer) await oversight.setLeagueOwner(tx, leagueId, subjectId);
-      else await leagueRepo.insertLeagueAdmin(tx, leagueId, subjectId, 'admin');
+      if (transfer) {
+        await lockLeagueOwner(tx, leagueId);
+        await oversight.setLeagueOwner(tx, leagueId, subjectId);
+      } else {
+        await leagueRepo.insertLeagueAdmin(tx, leagueId, subjectId, 'admin');
+      }
     } catch (error) {
       if (violatesConstraint(error, '23503', 'league_admins_user_id_fkey')) {
         throw new NotFoundError('Account no longer exists.');

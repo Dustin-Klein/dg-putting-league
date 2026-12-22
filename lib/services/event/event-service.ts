@@ -38,6 +38,8 @@ import {
   restoreGrandFinalResetMatchTx,
 } from '@/lib/services/bracket';
 import { autoAssignLanesTx, lendLanesTx, returnAllLanesTx } from '@/lib/services/lane';
+import { setFreeNightsReleased } from '@/lib/repositories/billing-repository.db';
+import { coverNewNightTx } from '@/lib/services/billing/entitlements';
 import { lockEvent, lockEvents, lockLeagueHandicap, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
 import { getLeagueById } from '@/lib/repositories/league-repository.db';
@@ -269,6 +271,7 @@ export async function createEvent(data: {
         await eventDb.copyEventPlayers(tx, copy_players_from_event_id, created.id, created.putt_distance_ft);
         await refreshEntrySnapshots(tx, created.id);
       }
+      await coverNewNightTx(tx, created);
       return created;
     });
   } catch (error) {
@@ -389,12 +392,12 @@ export async function createSecondChanceEvent(
       if (handicapEnabled && parent.handicap_enabled) {
         await handicapDb.replaceEventZoneDistances(tx, created.id, await handicapDb.getEventZoneDistances(tx, parentEventId));
       } else if (handicapEnabled) {
-        // After the lane locks: the league handicap lock is always last.
         await lockLeagueHandicap(tx, link.league_id);
         const handicap = await handicapDb.getLeagueHandicapSettings(tx, link.league_id);
         if (!handicap?.settings.enabled) throw new BadRequestError('This league does not use distance handicaps');
         await handicapDb.replaceEventZoneDistances(tx, created.id, await handicapDb.getLeagueZones(tx, link.league_id));
       }
+      if (created.event_date !== parent.event_date) await coverNewNightTx(tx, created);
       return created;
     });
   } catch (error) {
@@ -475,6 +478,8 @@ export async function deleteEventTx(tx: Tx, eventId: string, actorId: string, co
   await lockLeagueHandicap(tx, event.league_id);
   const label = await eventLabel(tx, event);
   const eventIds = [...children.map(child => child.id), eventId];
+  const unstarted = locked.filter(row => row.status === 'created' && eventIds.includes(row.id)).map(row => row.id);
+  await setFreeNightsReleased(tx, unstarted, true);
   await saveDeletionCopy(tx, { kind: 'event', actorId, targetId: eventId, label, eventIds });
   for (const id of eventIds) {
     const unlinkedFrameIds = await frameDb.getUnlinkedMatchFrameIdsForEvent(tx, id);

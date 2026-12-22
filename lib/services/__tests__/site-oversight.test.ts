@@ -1,4 +1,4 @@
-import { lockEvent, lockEvents, lockLeagueHandicap, withTransaction } from '@/lib/db/tx';
+import { lockEvent, lockEvents, lockLeagueHandicap, lockLeagueOwner, withTransaction } from '@/lib/db/tx';
 import { BadRequestError, ConflictError, ForbiddenError } from '@/lib/errors';
 import * as events from '@/lib/repositories/event-repository.db';
 import * as leagues from '@/lib/repositories/league-repository.db';
@@ -15,7 +15,7 @@ jest.mock('@/lib/services/auth', () => ({ authorizeSiteAdmin: jest.fn() }));
 jest.mock('@/lib/services/event', () => ({ deleteEventTx: jest.fn(), eventLabel: jest.fn() }));
 jest.mock('@/lib/db/tx', () => ({
   withTransaction: jest.fn(async (pg, fn) => fn(pg)), lockEvent: jest.fn(),
-  lockEvents: jest.fn(), lockLeagueHandicap: jest.fn(),
+  lockEvents: jest.fn(), lockLeagueHandicap: jest.fn(), lockLeagueOwner: jest.fn(),
 }));
 jest.mock('@/lib/repositories/site-admin-repository.db', () => ({
   isSiteAdmin: jest.fn(), lockSiteAdministration: jest.fn(), appendSiteAudit: jest.fn(),
@@ -92,6 +92,10 @@ it.each([
 it('promotes an eligible existing admin without inserting another membership', async () => {
   await transferSiteLeagueOwner(leagueId, transfer);
   expect(leagues.getUserIdByEmail).toHaveBeenCalledWith(pg, admin.email);
+  expect(lockLeagueOwner).toHaveBeenCalledWith(pg, leagueId);
+  const ownerLock = jest.mocked(lockLeagueOwner).mock.invocationCallOrder[0];
+  expect(jest.mocked(leagues.lockLeagueForWrite).mock.invocationCallOrder[0]).toBeLessThan(ownerLock);
+  expect(ownerLock).toBeLessThan(jest.mocked(oversight.setLeagueOwner).mock.invocationCallOrder[0]);
   expect(oversight.setLeagueOwner).toHaveBeenCalledWith(pg, leagueId, 'member');
   expect(leagues.insertLeagueAdmin).not.toHaveBeenCalled();
   expect(appendSiteAudit).toHaveBeenCalledTimes(1);

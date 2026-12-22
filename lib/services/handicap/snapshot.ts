@@ -19,7 +19,7 @@ import type { ZoneDefinition } from '@/lib/types/handicap';
  *    the stamp: frames before the move stay with the old zone.
  *
  * Callers authorize and hold any event lock they need; this takes the league handicap
- * lock (last in the lock order) for handicap events.
+ * lock for handicap events.
  */
 
 export type DistanceLookup = (zone: number) => number | undefined;
