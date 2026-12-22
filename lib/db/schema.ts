@@ -580,17 +580,6 @@ export const player_claims = putting_league.table("player_claims", {
 	unique("player_claims_user_id_key").on(table.user_id),
 ]);
 
-export const player_profiles = putting_league.table("player_profiles", {
-	player_id: uuid().primaryKey().notNull(),
-	default_pool: pool_type(),
-}, (table) => [
-	foreignKey({
-			columns: [table.player_id],
-			foreignColumns: [players.id],
-			name: "player_profiles_player_id_fkey"
-		}).onDelete("cascade"),
-]);
-
 export const player_zone_evaluations = putting_league.table("player_zone_evaluations", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	event_id: uuid().notNull(),

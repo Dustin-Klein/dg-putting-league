@@ -281,8 +281,8 @@ app_private      user_emails                      server-only view over auth.use
 future apps      approach.*, driving.*, …         FK to public.players(id)
 ```
 
-- `public` holds only cross-app player identity (`id, player_number, full_name, nickname, email, created_at`). Anything that only makes sense for one app (such as the A/B `default_pool`) goes in that app's schema, keyed by `player_id → public.players(id)`.
-- Creating a player with a default pool requires event admin access. The server derives the league from that event and inserts the player and setting in one transaction. Event reads default to B when the setting is absent. The legacy `player_profiles.default_pool` is retained only for rollback.
+- `public` holds only cross-app player identity (`id, player_number, full_name, nickname, email, created_at`). The A/B `default_pool` lives in `putting_league.league_player_settings`, keyed by league and player.
+- Creating a player with a default pool requires event admin access. The server derives the league from that event and inserts the player and setting in one transaction. Event reads default to B when the setting is absent.
 - Seeding PFA averages putts made per frame over 18 months. It includes all local frames, even in live events, plus frames from leagues with `history_verified` whose actual distance is within one foot of the destination event distance. Imported estimates count. Stored seeds stay unchanged. Site admins change verification through `PUT /api/site-admin/leagues/[leagueId]/verification` under the site lock and league row lock, with a reason and an audit entry for each change.
 - Public player profiles include explicit league pool settings even before a first entry. Event statistics use visible completed events, with points per frame by league. Make rates combine reliable frames across leagues by rounded distance, starting at 30 attempts.
 - Each app owns one schema and references `public.players(id)`; no app references another app's schema. Enums live with the tables that use them.

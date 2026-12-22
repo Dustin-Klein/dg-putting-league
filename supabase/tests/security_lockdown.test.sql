@@ -185,7 +185,6 @@ SELECT table_privs_are('putting_league', 'bracket_match', 'anon', ARRAY['SELECT'
 -- Column-level since 202611230000000_frame_zone_stamp (see frame_zone_stamp.test.sql).
 SELECT table_privs_are('putting_league', 'frame_results', 'anon', ARRAY[]::text[]);
 SELECT table_privs_are('putting_league', 'league_admins', 'authenticated', ARRAY['SELECT']);
-SELECT table_privs_are('putting_league', 'player_profiles', 'anon', ARRAY['SELECT']);
 SELECT table_privs_are('putting_league', 'rate_limits', 'anon', ARRAY[]::text[]);
 SELECT table_privs_are('putting_league', 'rate_limits', 'authenticated', ARRAY[]::text[]);
 
@@ -209,8 +208,8 @@ SELECT table_privs_are('putting_league', 'zz_lockdown_probe', 'app_server', ARRA
 -- ---------------------------------------------------------------------------
 
 SELECT tables_are('public', ARRAY['players', 'zz_lockdown_probe'], 'public holds only shared player identity');
-SELECT hasnt_column('public', 'players', 'default_pool', 'default_pool moved to putting_league.player_profiles');
-SELECT fk_ok('putting_league', 'player_profiles', 'player_id', 'public', 'players', 'id');
+SELECT hasnt_column('public', 'players', 'default_pool', 'default_pool moved to putting_league.league_player_settings');
+SELECT hasnt_table('putting_league', 'player_profiles', 'player_profiles is dropped');
 SELECT fk_ok('putting_league', 'event_players', 'player_id', 'public', 'players', 'id');
 SELECT ok(
   has_schema_privilege('app_server', 'putting_league', 'USAGE')
