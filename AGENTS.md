@@ -86,7 +86,7 @@ assignment, live scoring, and double-elimination brackets (`brackets-manager`).
   policies / `SECURITY DEFINER` functions in `supabase/migrations/`.
 - Postgres schemas: `public` holds only the player identity shared by every app (`players`,
   `player_number_seq`). This app's tables, enums and RLS helpers live in `putting_league`
-  (league-specific player data such as `default_pool` is in `putting_league.player_profiles`).
+  (league-specific player data such as `default_pool` is in `putting_league.league_player_settings`).
   Future apps get their own schema that references `public.players(id)`; no app references another
   app's schema. Raw SQL must schema-qualify league names (`putting_league.lane_status`); Drizzle
   tables from `lib/db/schema` are qualified automatically. Realtime subscriptions use
