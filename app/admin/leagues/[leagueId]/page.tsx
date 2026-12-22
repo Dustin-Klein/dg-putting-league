@@ -3,6 +3,7 @@ import { EventsContent } from './components/events-content';
 import { getEventsByLeagueId } from '@/lib/services/event';
 import { getLeague, canManageLeague } from '@/lib/services/league';
 import { requireLeagueAdmin } from '@/lib/services/auth';
+import { getLeaguePlan } from '@/lib/services/billing/plan';
 import { getHandicapSettings } from '@/lib/services/handicap';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 
@@ -39,10 +40,11 @@ export default async function LeagueEventsPage({
       redirect('/admin/leagues');
   }
 
-  const [eventsWithParticipantCount, canManage, handicapConfig] = await Promise.all([
+  const [eventsWithParticipantCount, canManage, handicapConfig, plan] = await Promise.all([
     getEventsByLeagueId(leagueId),
     canManageLeague(leagueId),
     getHandicapSettings(leagueId),
+    getLeaguePlan(leagueId),
   ]);
 
   return (
@@ -54,6 +56,7 @@ export default async function LeagueEventsPage({
       isSiteAdmin={isSiteAdmin}
       handicap={{ leagueHandicaps: handicapConfig.settings.enabled, zones: handicapConfig.zones }}
       leagueId={params.leagueId}
+      plan={plan}
       initialTab={initialTab((await searchParams).tab, isAdmin, canManage)}
     />
   );

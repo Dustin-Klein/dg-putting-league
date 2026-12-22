@@ -25,6 +25,7 @@ interface EventsListProps {
   leagueName?: string;
   isAdmin?: boolean;
   handicap?: EventSetupContext;
+  ownsPlan?: boolean;
 }
 
 function plural(count: number, word: string) {
@@ -51,7 +52,7 @@ function canAddSecondChance(night: LeagueNight<AdminLeagueEvent>, latestComplete
   return main.status === 'bracket' || main.id === latestCompletedId;
 }
 
-export function EventsList({ events = [], leagueId, leagueName, isAdmin = false, handicap }: EventsListProps) {
+export function EventsList({ events = [], leagueId, leagueName, isAdmin = false, handicap, ownsPlan }: EventsListProps) {
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const { toast } = useToast();
 
@@ -101,7 +102,7 @@ export function EventsList({ events = [], leagueId, leagueName, isAdmin = false,
         </p>
         {isAdmin && (
           <div className="flex flex-col items-center gap-3">
-            <CreateEventDialog leagueId={leagueId} leagueName={leagueName} handicap={handicap} />
+            <CreateEventDialog leagueId={leagueId} leagueName={leagueName} handicap={handicap} ownsPlan={ownsPlan} />
             <HelpLink to="create-night#create-event">How do I create a night?</HelpLink>
           </div>
         )}

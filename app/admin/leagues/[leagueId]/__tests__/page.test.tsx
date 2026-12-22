@@ -2,6 +2,7 @@
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import { requireLeagueAdmin } from '@/lib/services/auth';
 import { canManageLeague, getLeague } from '@/lib/services/league';
+import { getLeaguePlan } from '@/lib/services/billing/plan';
 import { EventsContent } from '../components/events-content';
 import LeagueEventsPage from '../page';
 
@@ -16,6 +17,7 @@ jest.mock('@/lib/services/event', () => ({ getEventsByLeagueId: jest.fn().mockRe
 jest.mock('@/lib/services/handicap', () => ({
   getHandicapSettings: jest.fn().mockResolvedValue({ settings: { enabled: false }, zones: [] }),
 }));
+jest.mock('@/lib/services/billing/plan', () => ({ getLeaguePlan: jest.fn() }));
 jest.mock('../components/events-content', () => ({ EventsContent: jest.fn(() => null) }));
 
 const LEAGUE_ID = '11111111-1111-4111-8111-111111111111';
@@ -32,6 +34,7 @@ function contentProps(element: Awaited<ReturnType<typeof renderPage>>) {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(getLeague).mockResolvedValue({ id: LEAGUE_ID, name: 'Tuesday Putts', city: null } as never);
+  jest.mocked(getLeaguePlan).mockResolvedValue(null);
 });
 
 it('passes server-decided site admin management to the page', async () => {
@@ -47,6 +50,14 @@ it('keeps a plain league admin out of the Admins tab', async () => {
   jest.mocked(canManageLeague).mockResolvedValue(false);
   const props = contentProps(await renderPage('admins'));
   expect(props).toMatchObject({ isSiteAdmin: false, canManageAdmins: false, initialTab: 'events' });
+});
+
+it('passes plan access through and treats a retired Plan tab link as Events', async () => {
+  jest.mocked(requireLeagueAdmin).mockResolvedValue({ user: {}, isAdmin: true, isSiteAdmin: false } as never);
+  jest.mocked(canManageLeague).mockResolvedValue(true);
+  const plan = { blocked: null, own: { comp: null, used: 1, utcToday: '2027-01-01' } };
+  jest.mocked(getLeaguePlan).mockResolvedValue(plan);
+  expect(contentProps(await renderPage('plan'))).toMatchObject({ plan, initialTab: 'events' });
 });
 
 it('sends a viewer whose access ended back to the list instead of an error page', async () => {

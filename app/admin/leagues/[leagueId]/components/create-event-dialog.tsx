@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -17,6 +17,8 @@ import {
   upcomingWeekdayDates,
   type EventSetupContext,
 } from '@/lib/utils/event-setup';
+import type { CoverageRefusal } from '@/lib/types/billing';
+import { CoverageRefusalMessage } from './league-plan';
 import { createEventSchema, type CreateEventField, type CreateEventFormValues } from './create-event-wizard/schema';
 import { GuidedStep, STEPS, StepProgress, firstStepWith, stepFields } from './create-event-wizard/guided-steps';
 import { SentenceReview, StartScreen, type StartChoice, type TemplateEvent } from './create-event-wizard/repeat-event';
@@ -37,6 +39,8 @@ interface CreateEventDialogProps {
   /** The event "Same as last event" copies; without one the dialog goes straight to the steps. */
   templateEvent?: TemplateEvent | null;
   handicap?: EventSetupContext;
+  /** Whether the viewer owns the league, so its plan is theirs. */
+  ownsPlan?: boolean;
 }
 
 type Screen = 'start' | 'sentence' | 'steps';
@@ -53,6 +57,7 @@ export function CreateEventDialog({
   completedEvents = [],
   templateEvent = null,
   handicap = NO_HANDICAP,
+  ownsPlan = false,
 }: CreateEventDialogProps) {
   const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>('steps');
@@ -61,7 +66,8 @@ export function CreateEventDialog({
   const [copyTemplatePlayers, setCopyTemplatePlayers] = useState(true);
   const [copyFrom, setCopyFrom] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
+  const planStale = useRef(false);
   const router = useRouter();
 
   const form = useForm<CreateEventFormValues>({
@@ -99,6 +105,13 @@ export function CreateEventDialog({
     setOpen(true);
   };
 
+  // Waits for the dialog to close: a refresh can swap the list's empty state out and unmount the form.
+  const close = () => {
+    setOpen(false);
+    if (planStale.current) router.refresh();
+    planStale.current = false;
+  };
+
   const copyPlayersFrom = screen === 'sentence'
     ? (copyTemplatePlayers && templateEvent && templateEvent.participant_count > 0 ? templateEvent.id : null)
     : copyFrom || null;
@@ -113,10 +126,19 @@ export function CreateEventDialog({
         body: JSON.stringify(toCreateEventBody(values, copyPlayersFrom)),
       });
       const data = await response.json().catch(() => ({}));
+      const refusal: CoverageRefusal | undefined =
+        data?.details?.code === 'coverage_required' ? data.details : undefined;
+      if (refusal) {
+        planStale.current = true;
+        setError(<CoverageRefusalMessage refusal={refusal} ownsPlan={ownsPlan} />);
+        return;
+      }
       if (!response.ok) throw new Error(data?.error || 'Failed to create event');
       if (!data?.id) throw new Error('Missing event ID in response');
       setOpen(false);
       router.push(`/admin/event/${data.id}`);
+      // Otherwise the browser's Back button shows the league page without this night.
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create event');
       if (screen === 'steps') setStep(STEPS.length - 1);
@@ -171,7 +193,7 @@ export function CreateEventDialog({
   return (
     <>
       <Button onClick={openDialog}>Create Event</Button>
-      <Dialog open={open} onOpenChange={(next) => !isLoading && setOpen(next)}>
+      <Dialog open={open} onOpenChange={(next) => !next && !isLoading && close()}>
         <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 max-sm:h-(--vvh) max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none sm:max-w-[720px]">
           <DialogHeader className="gap-0.5 border-b px-5 py-[22px] pr-14 text-left sm:px-7">
             <DialogTitle className="font-score text-[32px] leading-none">New event</DialogTitle>
@@ -228,7 +250,7 @@ export function CreateEventDialog({
                   {canGoBack ? (
                     <Button type="button" variant="outline" size="lg" onClick={back} disabled={isLoading}>Back</Button>
                   ) : (
-                    <Button type="button" variant="outline" size="lg" onClick={() => setOpen(false)} disabled={isLoading}>
+                    <Button type="button" variant="outline" size="lg" onClick={close} disabled={isLoading}>
                       Cancel
                     </Button>
                   )}
