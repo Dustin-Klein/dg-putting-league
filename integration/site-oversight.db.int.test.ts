@@ -8,6 +8,7 @@ import { GET as listLeagues } from '@/app/api/site-admin/leagues/route';
 import { DELETE as deleteLeague, PATCH as editLeague } from '@/app/api/site-admin/leagues/[leagueId]/route';
 import { POST as transferOwner } from '@/app/api/site-admin/leagues/[leagueId]/owner/route';
 import { POST as addAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/route';
+import { PUT as cover } from '@/app/api/site-admin/owners/[ownerId]/coverage/route';
 import { DELETE as removeAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/[userId]/route';
 import { POST as restore } from '@/app/api/site-admin/deleted/[copyId]/restore/route';
 import { restoreCopyTx } from '@/lib/services/site-admin/restore';
@@ -15,14 +16,14 @@ import { GET as listDeleted } from '@/app/api/site-admin/deleted/route';
 import { GET as listEvents } from '@/app/api/site-admin/events/route';
 import { DELETE as deleteEvent, PATCH as editEvent } from '@/app/api/site-admin/events/[eventId]/route';
 import { _createDbForTests, _getDb } from '@/lib/db/client';
-import { events, frame_results, league_admins, leagues, match_frames, rate_limits } from '@/lib/db/schema';
+import { events, frame_results, league_admins, owner_comps, leagues, match_frames, rate_limits } from '@/lib/db/schema';
 import { lockEvent, type Executor, type Tx } from '@/lib/db/tx';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { getLeagueById, insertLeagueAdmin } from '@/lib/repositories/league-repository.db';
 import { deleteSiteAdmin, insertSiteAdmin } from '@/lib/repositories/site-admin-repository.db';
 import { deleteEvent as deleteCoordinatorEvent } from '@/lib/services/event';
 import { deleteLeague as deleteCoordinatorLeague } from '@/lib/services/league';
-import { addSiteLeagueAdmin, changeSiteAdmin, getSiteAdminDashboard, transferSiteLeagueOwner } from '@/lib/services/site-admin';
+import { addSiteLeagueAdmin, changeSiteAdmin, getSiteAdminDashboard, setSiteOwnerCoverage, transferSiteLeagueOwner } from '@/lib/services/site-admin';
 import { createClient } from '@/lib/supabase/server';
 import type { DeletedItem, SiteEventRow, SiteLeagueRow } from '@/lib/types/site-admin';
 import { closeDb, createTestDb, TEST_DATABASE_URL, withRollback } from './db/harness';
@@ -88,6 +89,9 @@ function leagueApi(leagueId: string) {
   };
 }
 
+const setCoverage = (ownerId: string, coverage: unknown, extra = {}) =>
+  cover(request('PUT', `/owners/${ownerId}/coverage`, { coverage, reason, ...extra }), { params: Promise.resolve({ ownerId }) });
+
 function eventApi(eventId: string) {
   const path = '/events/' + eventId;
   const context = { params: Promise.resolve({ eventId }) };
@@ -134,6 +138,8 @@ it.each(['unverified', 'revoked'])('denies all oversight endpoints with %s acces
     await response(restoreApi(1), 403);
     await response(league.patch({ name: 'Test', expected: { name, city }, reason }), 403);
     await response(league.verify(true), 403);
+    await response(setCoverage(actor.id, { through: null }), 403);
+    expect(await tx.select().from(owner_comps).where(eq(owner_comps.owner_id, actor.id))).toEqual([]);
     await response(league.add(member.email), 403);
     await response(league.remove(member.id), 403);
     await response(league.transfer(member.email, name), 403);
@@ -163,7 +169,7 @@ it('lists every league including empty and ownerless ones, with counts independe
       liveEventId: live.eventId, createdAt: expect.any(String),
     });
     expect(ours.find(row => row.id === empty.leagueId)).toMatchObject({
-      owner: null, admins: [], eventCount: 0, activeEventCount: 0,
+      owner: null, coverage: null, admins: [], eventCount: 0, activeEventCount: 0,
       liveEventId: null, nextEventDate: null, lastEventDate: null,
     });
     expect(await history()).toEqual([]);
@@ -606,6 +612,99 @@ it('audits both directions of history verification and skips retries', async () 
     }
     expect(await history()).toEqual(['unverify_league_history', 'verify_league_history'].map(action =>
       expect.objectContaining({ action, targetId: leagueId, reason, changedFields: ['history_verified'] })));
+  });
+});
+
+it('sets, changes and removes coverage, auditing only effective changes', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId } = await setup(tx);
+    const second = await seedLeague(tx);
+    await insertLeagueAdmin(tx, second.leagueId, owner.id, 'owner');
+    const set = (coverage: SiteLeagueRow['coverage']) => response(setCoverage(owner.id.toUpperCase(), coverage));
+    const listed = async () => {
+      const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
+      const [first, other] = [leagueId, second.leagueId].map(id => leagues.find(row => row.id === id)!.coverage);
+      expect(other).toEqual(first);
+      return first;
+    };
+    const { eventId } = await seedEvent(tx, { leagueId, players: 0 });
+    expect(await listed()).toBeNull();
+    await set(null);
+    const dated = { through: '2027-03-31' };
+    const open = { through: null };
+    for (const coverage of [dated, dated, open, open]) {
+      expect(await set(coverage)).toEqual({ coverage });
+      expect(await listed()).toEqual(coverage);
+      expect(await tx.select().from(owner_comps).where(eq(owner_comps.owner_id, owner.id)))
+        .toMatchObject([{ covered_through: coverage.through, granted_by: actor.id }]);
+    }
+    expect(await set(null)).toEqual({ coverage: null });
+    expect(await listed()).toBeNull();
+    expect(await tx.select().from(events).where(eq(events.id, eventId))).toHaveLength(1);
+    const entry = { targetId: owner.id, targetLabel: null, subjectEmail: owner.email, subjectId: null, reason, changedFields: ['coverage'] };
+    expect(await history()).toMatchObject([
+      { ...entry, action: 'remove_owner_coverage' },
+      { ...entry, action: 'set_owner_coverage' },
+      { ...entry, action: 'set_owner_coverage' },
+    ]);
+    expect(await history()).toHaveLength(3);
+  });
+});
+
+it('rejects malformed coverage and accounts that own nothing without writing', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId } = await setup(tx);
+    await insertLeagueAdmin(tx, leagueId, member.id, 'admin');
+    for (const coverage of [undefined, {}, { through: '2027-02-30' }, { through: '' }, { through: null, ownerId: owner.id }]) {
+      await response(setCoverage(owner.id, coverage), 400);
+    }
+    await response(setCoverage(owner.id, { through: null }, { reason: 'typo' }), 400);
+    await response(setCoverage('x', { through: null }), 400);
+    const missing = randomUUID();
+    for (const id of [member.id, other.id, missing]) await response(setCoverage(id, { through: null }), 404);
+    expect(await tx.select().from(owner_comps)
+      .where(inArray(owner_comps.owner_id, [owner.id, member.id, other.id, missing]))).toEqual([]);
+    expect(await history()).toEqual([]);
+  });
+});
+
+it('does not move coverage to the new owner on transfer', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId, api, expected } = await setup(tx);
+    await response(setCoverage(owner.id, { through: null }));
+    const transferred = await response(api.transfer(member.email, expected.name));
+    const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
+    for (const row of [transferred, leagues.find(({ id }) => id === leagueId)]) {
+      expect(row).toMatchObject({
+        coverage: null, owner: { userId: member.id },
+        admins: [{ userId: member.id, role: 'owner' }, { userId: owner.id, role: 'admin' }],
+      });
+    }
+    expect(await tx.select().from(owner_comps).where(eq(owner_comps.owner_id, owner.id))).toHaveLength(1);
+    await response(setCoverage(owner.id, null), 404);
+  });
+});
+
+it('rolls back coverage when its audit row fails', async () => {
+  await withRollback(db, async tx => {
+    await setup(tx);
+    await expect(setSiteOwnerCoverage(owner.id, {
+      coverage: { through: null }, reason: 'invalid' as typeof reason,
+    })).rejects.toThrow();
+    expect(await tx.select().from(owner_comps).where(eq(owner_comps.owner_id, owner.id))).toEqual([]);
+  });
+});
+
+it('keeps coverage through league deletion and restore', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId, api, expected } = await setup(tx);
+    const coverage = { through: '2027-03-31' };
+    await setSiteOwnerCoverage(owner.id, { coverage, reason });
+    await response(api.delete(expected.name));
+    const [copy] = await deletedItems([leagueId]);
+    await response(restoreApi(copy.id));
+    const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
+    expect(leagues.find(row => row.id === leagueId)).toMatchObject({ coverage });
   });
 });
 

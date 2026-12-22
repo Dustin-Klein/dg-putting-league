@@ -53,7 +53,7 @@ export async function recentSiteAudit(ex: Executor): Promise<SiteAdminAuditEntry
   const actor = ex.select().from(user_emails).as('audit_actor');
   const subject = ex.select().from(user_emails).as('audit_subject');
   const subjectAccountId = sql`case
-    when ${site_admin_audit.action} in ('bootstrap', 'grant', 'revoke') then ${site_admin_audit.target_id}
+    when ${site_admin_audit.action} in ('bootstrap', 'grant', 'revoke', 'set_owner_coverage', 'remove_owner_coverage') then ${site_admin_audit.target_id}
     else ${site_admin_audit.subject_id}
   end`;
   const rows = await ex.select({

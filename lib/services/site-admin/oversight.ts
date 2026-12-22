@@ -1,6 +1,7 @@
 import 'server-only';
 import { lockEvent, type Tx } from '@/lib/db/tx';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
+import { deleteOwnerComp, getOwnerComp, saveOwnerComp } from '@/lib/repositories/billing-repository.db';
 import { getBracketProgressRows } from '@/lib/repositories/bracket-repository.db';
 import * as eventRepo from '@/lib/repositories/event-repository.db';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
@@ -10,7 +11,7 @@ import { deleteEventTx, eventLabel } from '@/lib/services/event';
 import { deleteLeagueTx, lockLeagueForDelete, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
 import type {
   SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
-  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerTransfer, SiteRestore,
+  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerCoverageUpdate, SiteOwnerTransfer, SiteRestore,
 } from '@/lib/types/site-admin';
 import { matchProgress } from '@/lib/utils/event-progress';
 import { restoreCopyTx } from './restore';
@@ -51,6 +52,23 @@ export function setLeagueVerification(leagueId: string, input: SiteLeagueVerific
       });
     }
     return { success: true, league: await updatedLeague(tx, leagueId) };
+  });
+}
+
+export function setSiteOwnerCoverage(ownerId: string, { coverage, reason }: SiteOwnerCoverageUpdate) {
+  return siteWrite(async (tx, actorId) => {
+    if (!await leagueRepo.ownsAnyLeague(tx, ownerId)) throw new NotFoundError('This account no longer owns a league.');
+    const current = await getOwnerComp(tx, ownerId);
+    const changed = coverage ? !current || current.through !== coverage.through : current !== null;
+    if (changed) {
+      if (coverage) await saveOwnerComp(tx, ownerId, coverage, actorId);
+      else await deleteOwnerComp(tx, ownerId);
+      await appendSiteAudit(tx, {
+        actorId, targetId: ownerId, targetLabel: null, subjectId: null,
+        action: coverage ? 'set_owner_coverage' : 'remove_owner_coverage', reason, changedFields: ['coverage'],
+      });
+    }
+    return { coverage };
   });
 }
 

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BadgeCheck, Loader2, Pencil, Trash2, UserCog, Users } from 'lucide-react';
-import type { SiteLeagueRow } from '@/lib/types/site-admin';
+import { ArrowRight, BadgeCheck, Gift, Loader2, Pencil, Trash2, UserCog, Users } from 'lucide-react';
+import type { SiteLeagueAdmin, SiteLeagueCoverage, SiteLeagueRow } from '@/lib/types/site-admin';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,7 @@ import { formatShortDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
 import { errorMessage, siteAdminFetch } from './site-admin-api';
 import { plural, useAccessRecheck } from './oversight-shared';
+import { CoverageDialog, coverageLabel } from './coverage-dialog';
 import {
   DeleteLeagueDialog,
   EditLeagueDialog,
@@ -28,7 +29,11 @@ type State =
   | { kind: 'error'; message: string }
   | { kind: 'leaving' };
 
-type Pending = { action: 'edit' | 'admins' | 'owner' | 'verify' | 'delete'; leagueId: string };
+type LeagueAction = 'edit' | 'admins' | 'owner' | 'verify' | 'delete';
+type Pending =
+  | { action: LeagueAction; leagueId: string }
+  // The owner as shown on the row: a refresh that brings a new owner must not redirect the change to them.
+  | { action: 'coverage'; owner: SiteLeagueAdmin; coverage: SiteLeagueCoverage | null };
 
 function matches(league: SiteLeagueRow, query: string) {
   return league.name.toLowerCase().includes(query) || (league.city?.toLowerCase().includes(query) ?? false);
@@ -89,6 +94,16 @@ export function SiteLeagues() {
         : prev
     );
 
+  const replaceCoverage = (ownerId: string, coverage: SiteLeagueCoverage | null) =>
+    setState((prev) =>
+      prev.kind === 'ready'
+        ? {
+            ...prev,
+            leagues: prev.leagues.map((league) => (league.owner?.userId === ownerId ? { ...league, coverage } : league)),
+          }
+        : prev
+    );
+
   if (state.kind === 'leaving') return null;
 
   if (state.kind === 'loading') {
@@ -116,7 +131,7 @@ export function SiteLeagues() {
   const { leagues } = state;
   const query = filter.trim().toLowerCase();
   const visible = query ? leagues.filter((league) => matches(league, query)) : leagues;
-  const target = pending ? leagues.find((league) => league.id === pending.leagueId) : undefined;
+  const target = pending && pending.action !== 'coverage' ? leagues.find((league) => league.id === pending.leagueId) : undefined;
   const close = () => setPending(null);
 
   return (
@@ -172,7 +187,12 @@ export function SiteLeagues() {
       ) : (
         <ol aria-labelledby="site-leagues-heading" className="m-0 flex list-none flex-col gap-3 p-0">
           {visible.map((league) => (
-            <LeagueRow key={league.id} league={league} onAction={(action) => setPending({ action, leagueId: league.id })} />
+            <LeagueRow
+              key={league.id}
+              league={league}
+              onAction={(action) => setPending({ action, leagueId: league.id })}
+              onCoverage={(owner) => setPending({ action: 'coverage', owner, coverage: league.coverage })}
+            />
           ))}
         </ol>
       )}
@@ -188,7 +208,20 @@ export function SiteLeagues() {
           onUpdated={replaceLeague}
         />
       )}
-      {target && pending && pending.action !== 'verify' && (
+      {pending?.action === 'coverage' && (
+        <CoverageDialog
+          key={`coverage-${pending.owner.userId}`}
+          owner={pending.owner}
+          coverage={pending.coverage}
+          leagues={leagues.filter((league) => league.owner?.userId === pending.owner.userId)}
+          onClose={close}
+          onDone={reload}
+          onReload={reload}
+          onAccessLost={leave}
+          onUpdated={(coverage) => replaceCoverage(pending.owner.userId, coverage)}
+        />
+      )}
+      {target && pending && pending.action !== 'verify' && pending.action !== 'coverage' && (
         <LeagueDialog
           key={`${pending.action}-${target.id}`}
           action={pending.action}
@@ -205,7 +238,7 @@ export function SiteLeagues() {
 function LeagueDialog({
   action,
   ...props
-}: { action: Exclude<Pending['action'], 'verify'> } & Omit<React.ComponentProps<typeof EditLeagueDialog>, 'onReload'>) {
+}: { action: Exclude<LeagueAction, 'verify'> } & Omit<React.ComponentProps<typeof EditLeagueDialog>, 'onReload'>) {
   const dialogProps = { ...props, onReload: props.onDone };
   if (action === 'edit') return <EditLeagueDialog {...dialogProps} />;
   if (action === 'admins') return <LeagueAdminsDialog {...dialogProps} />;
@@ -213,7 +246,16 @@ function LeagueDialog({
   return <DeleteLeagueDialog {...dialogProps} />;
 }
 
-function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (action: Pending['action']) => void }) {
+function LeagueRow({
+  league,
+  onAction,
+  onCoverage,
+}: {
+  league: SiteLeagueRow;
+  onAction: (action: LeagueAction) => void;
+  onCoverage: (owner: SiteLeagueAdmin) => void;
+}) {
+  const { owner } = league;
   const admins = league.admins.filter((admin) => admin.role === 'admin');
   const live = league.liveEventId !== null;
 
@@ -261,8 +303,13 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
 
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-4 pb-3.5 text-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto_auto] sm:px-[22px]">
         <Fact label="Owner" className="col-span-2 sm:col-span-1">
-          {league.owner ? (
-            <span className="break-all">{league.owner.email ?? 'Account without email'}</span>
+          {owner ? (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="break-all">{owner.email ?? 'Account without email'}</span>
+              <StatusBadge tone={league.coverage ? 'neutral' : 'outline'} className="whitespace-normal">
+                {coverageLabel(league.coverage)}
+              </StatusBadge>
+            </span>
           ) : (
             <span className="text-destructive">No owner</span>
           )}
@@ -284,18 +331,18 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
         <Fact label="Last">{league.lastEventDate ? formatShortDate(league.lastEventDate) : '—'}</Fact>
       </dl>
 
-      {/* Five equal cells on a phone so Delete never wraps onto its own line. */}
-      <div data-testid="league-actions" className="grid grid-cols-5 gap-2 border-t border-muted px-1.5 py-1.5 sm:flex sm:items-center sm:px-3.5">
+      {/* Two rows of three on a phone so Delete never wraps onto its own line. */}
+      <div data-testid="league-actions" className="grid grid-cols-3 gap-2 border-t border-muted px-1.5 py-1.5 sm:flex sm:items-center sm:px-3.5">
         <Button variant="ghost" size="sm" className="max-sm:px-0.5! max-sm:text-[13px]" onClick={() => onAction('edit')} aria-label={`Edit ${league.name}`}>
-          <Pencil className="max-sm:hidden" aria-hidden="true" />
+          <Pencil className="max-md:hidden" aria-hidden="true" />
           Edit
         </Button>
         <Button variant="ghost" size="sm" className="max-sm:px-0.5! max-sm:text-[13px]" onClick={() => onAction('admins')} aria-label={`Manage admins of ${league.name}`}>
-          <Users className="max-sm:hidden" aria-hidden="true" />
+          <Users className="max-md:hidden" aria-hidden="true" />
           Admins
         </Button>
         <Button variant="ghost" size="sm" className="max-sm:px-0.5! max-sm:text-[13px]" onClick={() => onAction('owner')} aria-label={`Transfer ownership of ${league.name}`}>
-          <UserCog className="max-sm:hidden" aria-hidden="true" />
+          <UserCog className="max-md:hidden" aria-hidden="true" />
           Transfer
         </Button>
         <Button
@@ -305,8 +352,19 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
           onClick={() => onAction('verify')}
           aria-label={league.historyVerified ? `Remove verification from ${league.name}` : `Verify history of ${league.name}`}
         >
-          <BadgeCheck className="max-sm:hidden" aria-hidden="true" />
+          <BadgeCheck className="max-md:hidden" aria-hidden="true" />
           {league.historyVerified ? 'Unverify' : 'Verify'}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-sm:px-0.5! max-sm:text-[13px]"
+          disabled={!owner}
+          onClick={() => owner && onCoverage(owner)}
+          aria-label={`Change coverage for the owner of ${league.name}`}
+        >
+          <Gift className="max-md:hidden" aria-hidden="true" />
+          Coverage
         </Button>
         <Button
           variant="ghost"
@@ -315,7 +373,7 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
           onClick={() => onAction('delete')}
           aria-label={`Delete ${league.name}`}
         >
-          <Trash2 className="max-sm:hidden" aria-hidden="true" />
+          <Trash2 className="max-md:hidden" aria-hidden="true" />
           Delete
         </Button>
       </div>

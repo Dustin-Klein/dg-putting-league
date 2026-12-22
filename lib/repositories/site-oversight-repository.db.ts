@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { user_emails } from '@/lib/db/auth-schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
-import { deletion_copies, event_players, events, league_admins, leagues } from '@/lib/db/schema';
+import { deletion_copies, event_players, events, league_admins, owner_comps, leagues } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import type { DeletedItem, SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow } from '@/lib/types/site-admin';
 
@@ -31,12 +31,17 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     userId: league_admins.user_id,
     role: league_admins.role,
     email: user_emails.email,
+    compOwnerId: owner_comps.owner_id,
+    through: owner_comps.covered_through,
   }).from(league_admins)
+    .leftJoin(owner_comps, and(eq(league_admins.role, 'owner'), eq(owner_comps.owner_id, league_admins.user_id)))
     .leftJoin(user_emails, eq(user_emails.id, league_admins.user_id))
     .where(leagueId ? eq(league_admins.league_id, leagueId) : undefined)
     .orderBy(asc(league_admins.role), asc(user_emails.email), asc(league_admins.user_id));
   const byLeague = new Map<string, SiteLeagueAdmin[]>();
-  for (const { leagueId, ...admin } of members) {
+  const coverage = new Map<string, SiteLeagueRow['coverage']>();
+  for (const { leagueId, compOwnerId, through, ...admin } of members) {
+    if (compOwnerId) coverage.set(leagueId, { through });
     const admins = byLeague.get(leagueId) ?? [];
     admins.push(admin);
     byLeague.set(leagueId, admins);
@@ -46,6 +51,7 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     return {
       ...row, createdAt: toIsoTimestamp(row.createdAt),
       admins, owner: admins.find(member => member.role === 'owner') ?? null,
+      coverage: coverage.get(row.id) ?? null,
     };
   });
 }
@@ -56,7 +62,7 @@ export async function updateSiteLeague(
   await ex.update(leagues).set({ ...patch, updated_at: sql`now()` }).where(eq(leagues.id, leagueId));
 }
 
-/** Caller holds the league row. Demote all former owners, including any legacy duplicates. */
+/** Caller holds the league row. Demotes first, because the unique index allows one owner. */
 export async function setLeagueOwner(ex: Executor, leagueId: string, userId: string) {
   await ex.update(league_admins).set({ role: 'admin' })
     .where(and(eq(league_admins.league_id, leagueId), eq(league_admins.role, 'owner')));

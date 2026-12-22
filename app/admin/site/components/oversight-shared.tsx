@@ -190,6 +190,7 @@ export function ActionDialog<R extends string = SiteAdminReason>({
   confirmation,
   reasons,
   valid = true,
+  blocked,
   children,
   onSubmit,
   onDone,
@@ -210,6 +211,8 @@ export function ActionDialog<R extends string = SiteAdminReason>({
   reasons?: ReasonOption<R>[];
   /** False while the dialog's own fields are incomplete or invalid. */
   valid?: boolean;
+  /** Why saving is off until the dialog is reopened. Ignored mid-save, when the page may already show the result. */
+  blocked?: string | null;
   children?: React.ReactNode | ((submitting: boolean) => React.ReactNode);
   onSubmit: (input: { reason: R; confirmation: string | undefined }) => Promise<WriteNotice | void>;
   /** After a successful write, with the dialog already closing. */
@@ -232,7 +235,8 @@ export function ActionDialog<R extends string = SiteAdminReason>({
 
   // Exact match, no trimming: the server compares the typed value as sent.
   const confirmed = !confirmation || (typed !== '' && typed === confirmation.expected);
-  const canSubmit = valid && reason !== '' && confirmed;
+  const stopped = submitting ? null : blocked;
+  const canSubmit = valid && !stopped && reason !== '' && confirmed;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -275,8 +279,8 @@ export function ActionDialog<R extends string = SiteAdminReason>({
       >
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
+            <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+            <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
           </DialogHeader>
           {typeof children === 'function' ? children(submitting) : children}
           <ReasonSelect id={`${idPrefix}-reason`} value={reason} onChange={setReason} reasons={reasons} disabled={submitting} />
@@ -310,6 +314,11 @@ export function ActionDialog<R extends string = SiteAdminReason>({
               onReload();
             }}
           />
+          {stopped && (
+            <p role="alert" className="text-sm text-destructive">
+              {stopped}
+            </p>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
               Cancel

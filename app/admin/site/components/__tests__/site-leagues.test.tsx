@@ -28,6 +28,7 @@ const tuesday: SiteLeagueRow = {
   nextEventDate: '2026-12-22',
   lastEventDate: '2026-12-15',
   historyVerified: false,
+  coverage: { through: null },
 };
 const chains: SiteLeagueRow = {
   ...tuesday,
@@ -182,6 +183,7 @@ it('transfers ownership only after the league name is typed', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership of Tuesday Putts' }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText(/owner@example\.com becomes an admin and keeps access/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/New nights will use the new owner's plan\./)).toBeInTheDocument();
   const submit = within(dialog).getByRole('button', { name: 'Transfer ownership' });
 
   fireEvent.change(within(dialog).getByLabelText("New owner's email"), { target: { value: 'new@example.com' } });
@@ -460,11 +462,11 @@ it('publishes nothing when a write finishes after the page was unmounted', async
   expect(calls('GET /api/site-admin/leagues')).toHaveLength(1);
 });
 
-it('lays the card actions out as one row of five on a phone', async () => {
+it('lays the card actions out as two rows of three on a phone', async () => {
   await renderList();
   const actions = within(row('Tuesday Putts')).getByTestId('league-actions');
-  expect(actions).toHaveClass('grid', 'grid-cols-5');
-  expect(within(actions).getAllByRole('button')).toHaveLength(5);
+  expect(actions).toHaveClass('grid', 'grid-cols-3');
+  expect(within(actions).getAllByRole('button')).toHaveLength(6);
   expect(within(actions).getByRole('button', { name: 'Delete Tuesday Putts' })).not.toHaveClass('ml-auto');
 });
 

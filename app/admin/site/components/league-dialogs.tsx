@@ -31,7 +31,7 @@ import {
   type WriteNotice,
 } from './oversight-shared';
 
-interface LeagueDialogProps {
+export interface LeagueDialogProps {
   league: SiteLeagueRow;
   onClose: () => void;
   /** Refetches the list from the server. */
@@ -40,12 +40,12 @@ interface LeagueDialogProps {
   onAccessLost: () => void;
 }
 
-const leagueUrl = (league: SiteLeagueRow) => `/api/site-admin/leagues/${encodeURIComponent(league.id)}`;
+export const leagueUrl = (league: SiteLeagueRow) => `/api/site-admin/leagues/${encodeURIComponent(league.id)}`;
 const NAME_MAX = 255;
 const CITY_MAX = 100;
 
 /** Titles only: the typed confirmation still shows and requires the exact spacing. */
-function titleName(league: SiteLeagueRow) {
+export function titleName(league: SiteLeagueRow) {
   return league.name.replace(/\s+/g, ' ').trim();
 }
 
@@ -144,8 +144,8 @@ export function TransferOwnerDialog({ league, onClose, onDone, onReload, onAcces
       title={`Transfer ownership of ${titleName(league)}?`}
       description={
         league.owner
-          ? `${accountLabel(league.owner)} becomes an admin and keeps access. The new owner must already have an account. You can't make yourself the owner.`
-          : "The new owner must already have an account. You can't make yourself the owner."
+          ? `${accountLabel(league.owner)} becomes an admin and keeps access. The new owner must already have an account. You can't make yourself the owner. New nights will use the new owner's plan.`
+          : "The new owner must already have an account. You can't make yourself the owner. New nights will use the new owner's plan."
       }
       submitLabel="Transfer ownership"
       confirmation={{ expected: league.name, label: 'League name' }}
