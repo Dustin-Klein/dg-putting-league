@@ -363,7 +363,7 @@ function FillByeDialog({
             {players.map((player, i) => (
               <div key={i} className="flex flex-col gap-2 rounded-[10px] border p-3">
                 <PlayerPicker
-                  eventId={event.id}
+                  event={event}
                   id={`fill-player-${i}`}
                   label={size === 1 ? 'Player' : `Player ${i + 1}`}
                   value={player}

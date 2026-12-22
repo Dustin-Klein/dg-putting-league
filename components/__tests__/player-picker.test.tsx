@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PlayerPicker } from '../player-picker';
 
+const poolEvent = { id: 'event-1', team_size: 2, team_assignment: 'random_pairing', handicap_enabled: false } as const;
+
 describe('PlayerPicker', () => {
   it('lists substituted-out players as disabled, whether or not search returns them', async () => {
     const pat = { id: 'pat', full_name: 'Pat Out', player_number: 4 };
@@ -8,7 +10,7 @@ describe('PlayerPicker', () => {
     const patrick = { id: 'patrick', full_name: 'Patrick Out', player_number: null };
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [pat, patty] }) }) as unknown as typeof fetch;
     const onChange = jest.fn();
-    render(<PlayerPicker eventId="event-1" id="pick" label="Player" value={null} substitutedOut={[pat, patrick]} onChange={onChange} />);
+    render(<PlayerPicker event={poolEvent} id="pick" label="Player" value={null} substitutedOut={[pat, patrick]} onChange={onChange} />);
 
     expect(screen.queryByText('Pat Out')).toBeNull();
     fireEvent.change(screen.getByLabelText('Player'), { target: { value: 'pat' } });
@@ -27,11 +29,12 @@ describe('PlayerPicker', () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ playerId: 'new-player' }) });
     global.fetch = fetchMock as unknown as typeof fetch;
     const onChange = jest.fn();
-    render(<PlayerPicker eventId="event-1" id="pick" label="Player" value={null} onChange={onChange} />);
+    render(<PlayerPicker event={poolEvent} id="pick" label="Player" value={null} onChange={onChange} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'New player' }));
     fireEvent.change(screen.getByLabelText("New player's full name"), { target: { value: 'Sam Chains' } });
     fireEvent.change(screen.getByLabelText("New player's email"), { target: { value: 'sam@example.com' } });
+    expect(screen.getByRole('radio', { name: 'Pool B' })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: 'Pool A' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create player' }));
 
@@ -41,6 +44,30 @@ describe('PlayerPicker', () => {
       name: 'Sam Chains',
       email: 'sam@example.com',
       default_pool: 'A',
+      event_id: 'event-1',
+    });
+  });
+
+  it.each([
+    ['a handicap event', { handicap_enabled: true }],
+    ['a flat random draw', { team_assignment: 'random_flat' as const }],
+    ['singles', { team_size: 1 }],
+  ])('hides and omits the default pool for %s', async (_case, overrides) => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ playerId: 'new-player' }) });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const onChange = jest.fn();
+    render(<PlayerPicker event={{ ...poolEvent, ...overrides }} id="pick" label="Player" value={null} onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'New player' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Default pool' })).toBeNull();
+    fireEvent.change(screen.getByLabelText("New player's full name"), { target: { value: 'Sam Chains' } });
+    fireEvent.change(screen.getByLabelText("New player's email"), { target: { value: 'sam@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create player' }));
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      name: 'Sam Chains',
+      email: 'sam@example.com',
       event_id: 'event-1',
     });
   });

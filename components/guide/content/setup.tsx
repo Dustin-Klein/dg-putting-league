@@ -252,7 +252,8 @@ export const setupPage: GuidePage = {
           </Steps>
           <p>
             You choose a new player’s Default Pool when you add them with{' '}
-            <Ui>Add New Player</Ui> at check-in. The form starts on Pool B each time you open it.
+            <Ui>Add New Player</Ui> at check-in. The choice appears only for a Pool A/B draw without
+            handicaps, and starts on Pool B each time you open the form.
             A player who never had one set counts as Pool B.
           </p>
           <p>

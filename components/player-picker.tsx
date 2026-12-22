@@ -5,6 +5,8 @@ import { Loader2, Search, UserPlus, X } from 'lucide-react';
 import { useDebouncedCallback } from 'use-debounce';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { EventWithDetails } from '@/lib/types/event';
+import { offersDefaultPool, type DefaultPoolEvent } from '@/lib/utils/default-pool';
 import { cn } from '@/lib/utils/utils';
 
 export interface PickedPlayer {
@@ -18,7 +20,7 @@ export interface PickedPlayer {
  * new one, and pick one.
  */
 export function PlayerPicker({
-  eventId,
+  event,
   value,
   onChange,
   exclude = [],
@@ -26,7 +28,7 @@ export function PlayerPicker({
   label,
   id,
 }: {
-  eventId: string;
+  event: Pick<EventWithDetails, 'id'> & DefaultPoolEvent;
   value: PickedPlayer | null;
   onChange: (player: PickedPlayer | null) => void;
   /** Players picked elsewhere in the same form. */
@@ -36,6 +38,7 @@ export function PlayerPicker({
   label: string;
   id: string;
 }) {
+  const showDefaultPool = offersDefaultPool(event);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PickedPlayer[]>([]);
   const [searching, setSearching] = useState(false);
@@ -57,7 +60,7 @@ export function PlayerPicker({
     controllerRef.current = controller;
     try {
       setSearching(true);
-      const params = new URLSearchParams({ query: text, excludeEventId: eventId });
+      const params = new URLSearchParams({ query: text, excludeEventId: event.id });
       const response = await fetch(`/api/players/search?${params}`, { signal: controller.signal });
       if (!response.ok) throw new Error('Search failed');
       const data = await response.json();
@@ -88,8 +91,8 @@ export function PlayerPicker({
         body: JSON.stringify({
           name: newPlayer.name.trim(),
           email: newPlayer.email.trim(),
-          default_pool: newPlayer.pool,
-          event_id: eventId,
+          ...(showDefaultPool && { default_pool: newPlayer.pool }),
+          event_id: event.id,
         }),
       });
       const data = await response.json();
@@ -151,22 +154,24 @@ export function PlayerPicker({
             onChange={(e) => setNewPlayer({ ...newPlayer, email: e.target.value })}
             aria-label="New player's email"
           />
-          <div className="flex items-center gap-2 text-sm" role="radiogroup" aria-label="Default pool">
-            <span className="text-muted-foreground">Default pool</span>
-            {(['A', 'B'] as const).map((pool) => (
-              <Button
-                key={pool}
-                type="button"
-                size="sm"
-                variant={newPlayer.pool === pool ? 'default' : 'outline'}
-                role="radio"
-                aria-checked={newPlayer.pool === pool}
-                onClick={() => setNewPlayer({ ...newPlayer, pool })}
-              >
-                Pool {pool}
-              </Button>
-            ))}
-          </div>
+          {showDefaultPool && (
+            <div className="flex items-center gap-2 text-sm" role="radiogroup" aria-label="Default pool">
+              <span className="text-muted-foreground">Default pool</span>
+              {(['A', 'B'] as const).map((pool) => (
+                <Button
+                  key={pool}
+                  type="button"
+                  size="sm"
+                  variant={newPlayer.pool === pool ? 'default' : 'outline'}
+                  role="radio"
+                  aria-checked={newPlayer.pool === pool}
+                  onClick={() => setNewPlayer({ ...newPlayer, pool })}
+                >
+                  Pool {pool}
+                </Button>
+              ))}
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)} disabled={saving}>
               Back to search

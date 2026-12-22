@@ -278,7 +278,7 @@ export function SubstituteDialog({
           )}
 
           <PlayerPicker
-            eventId={event.id}
+            event={event}
             id="sub-in"
             label="Who goes in"
             value={incoming}

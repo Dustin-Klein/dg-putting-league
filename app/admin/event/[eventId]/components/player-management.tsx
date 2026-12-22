@@ -21,6 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { offersDefaultPool } from '@/lib/utils/default-pool';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 import { createClient } from '@/lib/supabase/client';
 import { useDebouncedCallback } from 'use-debounce';
@@ -129,6 +130,7 @@ export function PlayerManagement({
   const formSessionRef = useRef(0);
 
   const showQualificationColumn = event.qualification_round_enabled && event.status === 'pre-bracket';
+  const showDefaultPool = offersDefaultPool(event);
   const showZoneColumn = event.handicap_enabled;
   const substitutedOut = useMemo(() => new Set(event.substituted_out_ids), [event.substituted_out_ids]);
 
@@ -312,7 +314,7 @@ export function PlayerManagement({
       const playerData = {
         name: formData.get('name')?.toString().trim(),
         email: formData.get('email')?.toString().trim(),
-        default_pool: selectedPool,
+        ...(showDefaultPool && { default_pool: selectedPool }),
       };
 
       const response = await fetch(`/api/event/${event.id}/players`, {
@@ -592,20 +594,22 @@ export function PlayerManagement({
                           required
                         />
                       </div>
-                      <div>
-                        <label htmlFor="pool" className="text-sm font-medium mb-1 block">
-                          Default Pool <span className="text-destructive">*</span>
-                        </label>
-                        <Select value={selectedPool} onValueChange={(value: 'A' | 'B') => setSelectedPool(value)}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select pool" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="A">Pool A</SelectItem>
-                            <SelectItem value="B">Pool B</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
+                      {showDefaultPool && (
+                        <div>
+                          <label htmlFor="pool" className="text-sm font-medium mb-1 block">
+                            Default Pool <span className="text-destructive">*</span>
+                          </label>
+                          <Select value={selectedPool} onValueChange={(value: 'A' | 'B') => setSelectedPool(value)}>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select pool" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="A">Pool A</SelectItem>
+                              <SelectItem value="B">Pool B</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
                     </div>
                     <div className="flex justify-end space-x-2 pt-2">
                       <Button

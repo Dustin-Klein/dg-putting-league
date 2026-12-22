@@ -100,7 +100,8 @@ export const leagueNightPage: GuidePage = {
             <li>Tap their name in the results. The dialog closes and they’re on the list.</li>
             <li>
               Not there? Tap <Ui>Add New Player</Ui>, fill in <Ui>Full Name</Ui> and <Ui>Email</Ui>,
-              pick a <Ui>Default Pool</Ui> and tap <Ui>Add Player</Ui>.
+              and tap <Ui>Add Player</Ui>. A Pool A/B draw without handicaps also asks for a{' '}
+              <Ui>Default Pool</Ui>.
             </li>
             <li>
               In the <Ui>Paid</Ui> column, change <Ui>Not paid</Ui> to <Ui>Cash</Ui>,{' '}

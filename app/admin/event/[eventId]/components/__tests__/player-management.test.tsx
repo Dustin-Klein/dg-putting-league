@@ -22,6 +22,7 @@ const event = {
   qualification_round_enabled: false,
   handicap_enabled: false,
   team_size: 2,
+  team_assignment: 'random_pairing',
   players: [],
 } as unknown as EventWithDetails;
 
@@ -50,7 +51,7 @@ describe('PlayerManagement', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add New Player' }));
   }
 
-  async function submitNewPlayer(createResponse: { ok: boolean; body: unknown }, pickPool?: 'A' | 'B') {
+  async function submitNewPlayer(createResponse: { ok: boolean; body: unknown }, pickPool?: 'A' | 'B', overrides: Partial<EventWithDetails> = {}) {
     const fetchMock = jest.fn<Promise<{ ok: boolean; json: () => Promise<unknown> }>, [string, RequestInit?]>((url) =>
       Promise.resolve(
         url.startsWith('/api/players/search')
@@ -59,9 +60,10 @@ describe('PlayerManagement', () => {
       )
     );
     global.fetch = fetchMock as unknown as typeof fetch;
-    render(<PlayerManagement event={event} isAdmin />);
+    render(<PlayerManagement event={{ ...event, ...overrides }} isAdmin />);
 
     const dialog = await openNewPlayerForm();
+    expect(within(dialog).queryAllByText(/Default Pool/)).toHaveLength(pickPool ? 1 : 0);
     fireEvent.change(within(dialog).getByLabelText(/Full Name/), { target: { value: 'Sam Chains' } });
     fireEvent.change(within(dialog).getByLabelText(/Email/), { target: { value: 'sam@example.com' } });
     if (pickPool) fireEvent.change(poolSelect(dialog), { target: { value: pickPool } });
@@ -99,6 +101,26 @@ describe('PlayerManagement', () => {
     });
 
     expect(poolSelect(await openNewPlayerForm()).value).toBe('B');
+  });
+
+  it.each<[string, Partial<EventWithDetails>]>([
+    ['a handicap event', { handicap_enabled: true }],
+    ['a flat random draw', { team_assignment: 'random_flat' }],
+    ['singles', { team_size: 1 }],
+  ])('hides and omits the default pool for %s', async (_case, overrides) => {
+    const posts = await submitNewPlayer({
+      ok: true,
+      body: {
+        data: {
+          id: 'entry-1', event_id: 'event-1', player_id: 'new-player', created_at: '2026-10-08T00:00:00Z', payment_type: null,
+          player: { id: 'new-player', full_name: 'Sam Chains', player_number: 42, default_pool: 'B' },
+        },
+      },
+    }, undefined, overrides);
+
+    expect(await screen.findByText('Sam Chains')).toBeTruthy();
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ name: 'Sam Chains', email: 'sam@example.com' });
   });
 
   it('goes back to Pool B after the dialog is dismissed', async () => {
