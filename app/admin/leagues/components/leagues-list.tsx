@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { LeagueCurrentNight, LeagueNightEvent, LeagueWithRole } from '@/lib/types/league';
+import type { OwnerCoverage } from '@/lib/types/billing';
 import { CreateLeagueDialog } from './create-league-dialog';
+import { OwnerPlanCard } from './owner-plan';
 import { StatusBadge } from '@/components/status-badge';
 import { StatusTrack } from '@/components/event-status-track';
 import { LeagueBoard } from '@/components/league/league-board';
@@ -20,6 +22,8 @@ import { cn } from '@/lib/utils/utils';
 
 interface LeaguesListProps {
   leagues: LeagueWithRole[];
+  /** Null while limits are off or when the viewer owns no league. */
+  plan?: OwnerCoverage | null;
 }
 
 function plural(count: number, word: string) {
@@ -207,7 +211,7 @@ function liveSummary(night: LeagueCurrentNight) {
   return [...progress, unpaid > 0 && `${unpaid} unpaid`].filter(Boolean).join(' · ');
 }
 
-export default function LeaguesList({ leagues }: LeaguesListProps) {
+export default function LeaguesList({ leagues, plan }: LeaguesListProps) {
   const { toast } = useToast();
   const [deletingLeagueId, setDeletingLeagueId] = useState<string | null>(null);
 
@@ -282,6 +286,8 @@ export default function LeaguesList({ leagues }: LeaguesListProps) {
           </Link>
         )}
       />
+
+      {plan && <OwnerPlanCard coverage={plan} />}
 
       {leagues.length > 0 && (
         <section aria-labelledby="your-leagues-heading" className="flex flex-col gap-3 pt-3">

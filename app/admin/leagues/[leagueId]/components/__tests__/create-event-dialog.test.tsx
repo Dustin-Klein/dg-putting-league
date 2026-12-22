@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CreateEventDialog } from '../create-event-dialog';
+import { EventsContent } from '../events-content';
 import type { TemplateEvent } from '../create-event-wizard/repeat-event';
 import { DEFAULT_EVENT_SETUP, type EventSetupContext } from '@/lib/utils/event-setup';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const refresh = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 
 jest.mock('@/components/ui/calendar', () => ({
   Calendar: ({ onSelect }: { onSelect: (date: Date) => void }) => (
@@ -47,6 +49,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   push.mockReset();
+  refresh.mockReset();
   fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'new-event' }) });
   global.fetch = fetchMock;
 });
@@ -98,6 +101,7 @@ describe('CreateEventDialog: guided steps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/event/new-event'));
+    expect(refresh).toHaveBeenCalledTimes(1);
     const body = postedBody();
     expect(body).toMatchObject({
       event_date: '2030-01-01',
@@ -248,4 +252,65 @@ describe('CreateEventDialog: repeat last event', () => {
     expect(await screen.findByRole('heading', { name: 'When and where?' })).toBeInTheDocument();
     expect(screen.getByLabelText('Location (optional)')).toHaveValue('Brewhouse');
   });
+
+  it.each([
+    [true, 'plan_needed', null, /no free nights left\. You need coverage to create another night in any league you own\./],
+    [true, 'date_out_of_range', '2999-12-31', /^Your plan only covers nights through Dec 31, 2999\./],
+    [true, 'date_out_of_range', '2020-12-31', /no free nights left/],
+    [false, 'no_owner', null, /Ask a site admin to assign an owner/],
+    [false, 'plan_needed', null, /^New nights here need the league owner’s plan, and it doesn’t cover this one\.$/],
+    [false, 'date_out_of_range', '2999-12-31', /^New nights here are covered through Dec 31, 2999\. Choose an earlier date\.$/],
+    [false, 'date_out_of_range', '2020-12-31', /^New nights here need the league owner’s plan/],
+  ])('keeps the form (owner %s) after a %s refusal (%s) and updates the page once it closes', async (ownsPlan, reason, latestDate, message) => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: 'Needs coverage', details: { code: 'coverage_required', reason, latestDate } }),
+    });
+    render(<CreateEventDialog leagueId="league-1" templateEvent={TEMPLATE} ownsPlan={ownsPlan} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    await screen.findByText(/tap anything underlined/);
+    fireEvent.change(screen.getByLabelText('Scoring code'), { target: { value: 'KEEP42' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    if (ownsPlan) {
+      const link = screen.getByRole('link', { name: /See your plan/ });
+      expect(link).toHaveAttribute('href', '/admin/leagues#plan');
+      expect(link).toHaveAttribute('target', '_blank');
+    } else {
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('Scoring code')).toHaveValue('KEEP42');
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+it.each([[true], [false]])('links a refusal in a league with no events to the plan only for its owner (%s)', async isOwner => {
+  fetchMock.mockResolvedValue({
+    ok: false,
+    json: async () => ({ details: { code: 'coverage_required', reason: 'plan_needed', latestDate: null } }),
+  });
+  const own = isOwner ? { comp: null, used: 2, utcToday: '2027-01-01' } : null;
+  render(
+    <EventsContent
+      league={{ name: 'Tuesday Putts' }}
+      events={[]}
+      leagueId="league-1"
+      isAdmin
+      canManageAdmins={isOwner}
+      plan={{ blocked: 'plan', own }}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+  await pickDate();
+  for (const heading of ['How is the night played?', 'How long and how far?', 'Any fees?', 'Ready to create']) {
+    next();
+    await screen.findByRole('heading', { name: heading });
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(isOwner ? /no free nights left/ : /league owner’s plan/);
+  expect(screen.queryAllByRole('link', { name: /See your plan/ })).toHaveLength(isOwner ? 1 : 0);
 });
