@@ -11,6 +11,7 @@ const two: SiteOwnerRow = {
   userId: '11111111-1111-4111-8111-111111111111',
   email: 'owner@example.com',
   coverage: null,
+  subscribed: false,
   nightsUsed: 1,
   leagues: [
     { id: 'league-1', name: 'Chains Club', city: 'Denver' },
@@ -21,6 +22,7 @@ const noEmail: SiteOwnerRow = {
   userId: '22222222-2222-4222-8222-222222222222',
   email: null,
   coverage: { through: null },
+  subscribed: false,
   nightsUsed: 5,
   leagues: [{ id: 'league-3', name: 'Lakeside', city: null }],
 };
@@ -61,7 +63,7 @@ it('shows one row per owner with every league, the account ID, coverage and free
   expect(first.getByText('Show ID')).toBeInTheDocument();
   expect(first.getByRole('link', { name: 'Chains Club' })).toHaveAttribute('href', '/admin/leagues/league-1');
   expect(first.getByRole('link', { name: 'Tuesday Putts' })).toHaveAttribute('href', '/admin/leagues/league-2');
-  expect(first.getByText('No coverage')).toBeInTheDocument();
+  expect(first.getByText('No complimentary coverage')).toBeInTheDocument();
   expect(first.getByText('1 of 2 used')).toBeInTheDocument();
   expect(first.queryByText(/count too/)).not.toBeInTheDocument();
 
@@ -76,7 +78,7 @@ it('shows one row per owner with every league, the account ID, coverage and free
 
 it.each([
   ['2999-06-30', 'Complimentary through Jun 30, 2999', true],
-  ['2020-06-30', 'Coverage ended Jun 30, 2020', false],
+  ['2020-06-30', 'Complimentary coverage ended Jun 30, 2020', false],
 ])('shows coverage through %s as "%s"', async (through, label, current) => {
   serve([{ ...two, coverage: { through }, nightsUsed: 0 }]);
   await renderList();
@@ -85,6 +87,14 @@ it.each([
   else expect(badge).toHaveClass('border-input');
   expect(screen.getByText('0 of 2 used')).toBeInTheDocument();
   expect(screen.queryAllByText('Nights created while covered count too.')).toHaveLength(current ? 1 : 0);
+});
+
+it('says that nights count for a subscriber without complimentary coverage', async () => {
+  serve([{ ...two, subscribed: true }]);
+  await renderList();
+  expect(screen.getByText('Subscribed')).toBeInTheDocument();
+  expect(screen.getByText('No complimentary coverage')).toBeInTheDocument();
+  expect(screen.getByText('Nights created while covered count too.')).toBeInTheDocument();
 });
 
 it('keeps the counts and explains them once when limits are off', async () => {

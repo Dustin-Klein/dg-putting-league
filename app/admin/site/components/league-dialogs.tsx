@@ -144,7 +144,7 @@ export function TransferOwnerDialog({ league, onClose, onDone, onReload, onAcces
       title={`Transfer ownership of ${titleName(league)}?`}
       description={
         league.owner
-          ? `${accountLabel(league.owner)} becomes an admin and keeps access. The new owner must already have an account. You can't make yourself the owner. After the transfer, the new owner's plan decides whether nights can be added.`
+          ? `${accountLabel(league.owner)} becomes an admin and keeps access. ${league.subscribed ? "The current owner's subscription stays with them. The league stops using it. " : ''}The new owner must already have an account. You can't make yourself the owner. After the transfer, the new owner's plan decides whether nights can be added.`
           : "The new owner must already have an account. You can't make yourself the owner. After the transfer, the new owner's plan decides whether nights can be added."
       }
       submitLabel="Transfer ownership"

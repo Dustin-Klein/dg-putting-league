@@ -70,6 +70,8 @@ export interface SiteLeagueRow {
   liveEventId: string | null;
   nextEventDate: string | null;
   lastEventDate: string | null;
+  /** The owner has a live subscription, even one set to cancel. Warns before a transfer. */
+  subscribed: boolean;
 }
 
 /** One account that owns at least one league. */
@@ -77,6 +79,8 @@ export interface SiteOwnerRow {
   userId: string;
   email: string | null;
   coverage: SiteLeagueCoverage | null;
+  /** Has a live subscription, even one set to cancel. Says nothing about which nights it covers. */
+  subscribed: boolean;
   /** Unreleased nights across all coverage types, not capped at the free limit. */
   nightsUsed: number;
   leagues: Pick<SiteLeagueRow, 'id' | 'name' | 'city'>[];
