@@ -255,7 +255,7 @@ describe('CreateEventDialog: repeat last event', () => {
 
   it.each([
     [true, 'plan_needed', null, /no free nights left\. You need coverage to create another night in any league you own\./],
-    [true, 'date_out_of_range', '2999-12-31', /^Your plan only covers nights through Dec 31, 2999\./],
+    [true, 'date_out_of_range', '2999-12-31', /^Your plan covers nights through Dec 31, 2999 for now\. Choose an earlier date\./],
     [true, 'date_out_of_range', '2020-12-31', /no free nights left/],
     [false, 'no_owner', null, /Ask a site admin to assign an owner/],
     [false, 'plan_needed', null, /^You can’t add this night\. The league owner’s plan doesn’t cover it\. Ask them to update it\.$/],
@@ -293,7 +293,7 @@ it.each([[true], [false]])('links a refusal in a league with no events to the pl
     ok: false,
     json: async () => ({ details: { code: 'coverage_required', reason: 'plan_needed', latestDate: null } }),
   });
-  const own = isOwner ? { comp: null, used: 2, utcToday: '2027-01-01' } : null;
+  const own = isOwner ? { comp: null, paid: null, used: 2, utcToday: '2027-01-01' } : null;
   render(
     <EventsContent
       league={{ name: 'Tuesday Putts' }}

@@ -21,18 +21,26 @@ export function usePlan(coverage: OwnerCoverage) {
 
 export const laterNights = (left: number) =>
   left > 0
-    ? `Later nights use your free nights (${left} left). Every night you create now counts toward them too.`
+    ? `Later nights use your free nights (${left} left). Every new night in your leagues counts toward them too.`
     : 'Later nights can’t be created, because you have no free nights left.';
 
-function planTitle({ kind, coveredThrough, freeNightsLeft }: LeaguePlan) {
+const countingText = (left: number) =>
+  left > 0
+    ? `New nights count toward your 2 free ones (${left} left). Once your paid or complimentary time runs out, you can only use those left.`
+    : 'You have no free nights left. Once your paid or complimentary time runs out, you can’t create more.';
+
+function planTitle({ kind, paidState, coveredThrough, freeNightsLeft }: LeaguePlan) {
+  if (paidState === 'renewing') return 'Paid plan';
+  if (paidState === 'overdue') return 'Payment overdue';
   if (kind === 'none') return 'No free nights left';
   if (kind === 'free') return `${freeNightsLeft} free night${freeNightsLeft === 1 ? '' : 's'} left`;
-  return coveredThrough ? `Complimentary through ${formatShortDate(coveredThrough)}` : 'Complimentary';
+  if (!coveredThrough) return 'Complimentary';
+  return `${kind === 'paid' ? 'Paid' : 'Complimentary'} through ${formatShortDate(coveredThrough)}`;
 }
 
 export function OwnerPlanCard({ coverage }: { coverage: OwnerCoverage }) {
   const plan = usePlan(coverage);
-  const { kind, coveredThrough, freeNightsLeft } = plan;
+  const { kind, paidState, coveredThrough, freeNightsLeft } = plan;
   const openEnded = kind === 'complimentary' && !coveredThrough;
   const card = useRef<HTMLDivElement>(null);
 
@@ -52,15 +60,17 @@ export function OwnerPlanCard({ coverage }: { coverage: OwnerCoverage }) {
       </CardHeader>
       <CardContent className="flex max-w-[640px] flex-col gap-3 text-sm leading-relaxed">
         <p className="text-base font-semibold">{planTitle(plan)}</p>
-        {openEnded && <p>You can create as many nights as you need in every league you own. Your coverage has no end date. If it’s ever removed, nights you create now will count toward your 2 free nights.</p>}
+        {openEnded && <p>You can create as many nights as you need in every league you own. Your coverage has no end date. If it’s ever removed, nights created now in your leagues will count toward your 2 free nights.</p>}
         {coveredThrough && (
           <p>
-            Nights dated {formatShortDate(coveredThrough)} or earlier are covered in every league you own.{' '}
-            {laterNights(freeNightsLeft)}
+            Nights dated {formatShortDate(coveredThrough)} or earlier are {paidState === 'overdue' && 'still '}covered in every league you own.{' '}
+            {paidState === 'renewing'
+              ? `While your subscription renews, you can create nights up to 31 days past each paid period. ${countingText(freeNightsLeft)}`
+              : laterNights(freeNightsLeft)}
           </p>
         )}
         {kind === 'free' && <p>Each new night uses one. Free nights are shared across all leagues you own. A second chance on the same date is included.</p>}
-        {kind === 'none' && <p>Your first 2 nights are free. Every night counts toward them, even on coverage. You need coverage to create another night in any league you own. A second chance on the same date is still included.</p>}
+        {kind === 'none' && <p>Your first 2 nights are free. Every night counts toward them, even on coverage or a paid plan. You need coverage to create another night in any league you own. A second chance on the same date is still included.</p>}
         {!openEnded && (
           <>
             <p className="text-muted-foreground">

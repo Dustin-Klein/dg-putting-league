@@ -4,6 +4,8 @@ export type NightCoverage = 'free' | 'complimentary' | 'paid';
 
 export interface CoverageState {
   comp: SiteLeagueCoverage | null;
+  /** Resolved from the owner's subscriptions. `through` is the latest event date they cover. */
+  paid: { through: string; state: 'renewing' | 'overdue' | 'ending' } | null;
   /** Unreleased nights across all coverage types. */
   used: number;
 }
@@ -24,8 +26,10 @@ export interface LeaguePlanAccess {
 
 export interface LeaguePlan {
   /** What covers a night dated today. With `none`, no night can be created. */
-  kind: 'complimentary' | 'free' | 'none';
-  /** Last event date complimentary coverage includes, null for no end date or no coverage. */
+  kind: 'complimentary' | 'paid' | 'free' | 'none';
+  /** Set only for `paid`. */
+  paidState: NonNullable<CoverageState['paid']>['state'] | null;
+  /** Latest covered event date from either source, null for no end date or no coverage. */
   coveredThrough: string | null;
   endsSoon: boolean;
   freeNightsLeft: number;
