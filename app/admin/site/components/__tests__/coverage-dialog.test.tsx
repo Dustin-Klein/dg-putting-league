@@ -76,6 +76,7 @@ it('sets coverage with no end date and updates the row', async () => {
   const dialog = await open(null);
   expect(card().getByText('No coverage')).toBeInTheDocument();
   expect(dialog.getByRole('radio', { name: 'No coverage' })).toBeChecked();
+  expect(dialog.getByText(/Nights created while covered count toward the 2 free ones\./)).toBeInTheDocument();
   pickReason(dialog, 'organizer_request');
   expect(dialog.getByRole('button', { name: 'Remove coverage' })).toBeDisabled();
 

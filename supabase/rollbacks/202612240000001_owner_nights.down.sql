@@ -1,0 +1,12 @@
+-- Revert application first. Preserve night records and releases.
+BEGIN;
+REVOKE ALL ON putting_league.owner_nights FROM PUBLIC, anon, authenticated, app_server;
+DO $$
+DECLARE
+  archive text := 'owner_nights_archive_' || txid_current();
+BEGIN
+  EXECUTE format('CREATE SCHEMA %I', archive);
+  EXECUTE format('REVOKE ALL ON SCHEMA %I FROM PUBLIC, anon, authenticated, app_server', archive);
+  EXECUTE format('ALTER TABLE putting_league.owner_nights SET SCHEMA %I', archive);
+END $$;
+COMMIT;

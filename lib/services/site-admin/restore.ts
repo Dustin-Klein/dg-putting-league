@@ -1,7 +1,7 @@
 import 'server-only';
 import { lockEvents, lockLeagueHandicap, type Tx } from '@/lib/db/tx';
 import { BadRequestError, ConflictError, InternalError, NotFoundError } from '@/lib/errors';
-import { setFreeNightsReleased } from '@/lib/repositories/billing-repository.db';
+import { setNightsReleased } from '@/lib/repositories/billing-repository.db';
 import * as repo from '@/lib/repositories/deletion-copy-repository.db';
 import { lockEventRows } from '@/lib/repositories/event-repository.db';
 import type { RestoreConflict, Restored, RestoreOptions } from '@/lib/types/deletion-copy';
@@ -134,7 +134,7 @@ async function recover(tx: Tx, id: number, options: RestoreOptions): Promise<Res
     const insert = inserts.get(table);
     report.push(`${table}: ${insert ? await insert() : 0}`);
   }
-  await setFreeNightsReleased(tx, ids, false);
+  await setNightsReleased(tx, ids, false);
   if (!league) {
     const refs = rows.zone_period_references;
     const updated = await repo.restoreZoneReferences(tx, leagueId, refs);

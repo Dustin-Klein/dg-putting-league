@@ -51,7 +51,7 @@ it.each([[coverage(1)], [coverage(1, '2027-07-01')], [coverage(2, null)]])('show
 });
 
 it.each([
-  [coverage(2), /can’t create new nights/],
+  [coverage(2), /can’t create new nights right now.*You’ve already created your first 2 nights\. Nights already created aren’t affected\./],
   [coverage(1, '2027-06-15'), /runs through Jun 15, 2027.*1 left/],
   [coverage(2, '2027-07-01'), /runs through Jul 1, 2027.*Later nights can’t be created/],
 ])('warns the owner above the tabs and links to their plan for %j', (plan, message) => {

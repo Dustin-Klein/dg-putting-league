@@ -6,9 +6,9 @@ import { eq, sql } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import { POST as postSecondChance } from '@/app/api/event/[eventId]/second-chance/route';
 import { POST as postNight } from '@/app/api/league/[leagueId]/route';
-import { deletion_copies, events, lane_loans, league_admins, owner_comps, owner_free_nights } from '@/lib/db/schema';
+import { deletion_copies, events, lane_loans, league_admins, owner_comps, owner_nights } from '@/lib/db/schema';
 import { lockLeagueHandicap, lockLeagueOwner, type Executor, type Tx } from '@/lib/db/tx';
-import { countUsedFreeNights } from '@/lib/repositories/billing-repository.db';
+import { countOwnerNights } from '@/lib/repositories/billing-repository.db';
 import { insertSiteAdmin, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
 import { getLeagueById, insertLeagueAdmin, lockLeagueForWrite } from '@/lib/repositories/league-repository.db';
 import { getLanesForEvent } from '@/lib/repositories/lane-repository.db';
@@ -85,27 +85,52 @@ async function restore(tx: Tx, id: string) {
   await restoreCopyTx(tx, copy.id);
 }
 
-it('counts only enforced, uncovered nights and reclaims restored usage even above two', () =>
+it('records nothing with enforcement off', () =>
   withRollback(db, async tx => {
     mockPg = tx;
     const { leagueId } = await owned(tx, seedLeague(tx));
-    delete process.env.BILLING_ENFORCED;
-    await main(leagueId);
-    process.env.BILLING_ENFORCED = 'true';
+    process.env.BILLING_ENFORCED = 'false';
+    const event = await main(leagueId);
+    expect(await tx.select().from(owner_nights).where(eq(owner_nights.event_id, event.id))).toEqual([]);
+  }));
+
+it.each([1, 2])('counts %i complimentary nights after coverage expires', count =>
+  withRollback(db, async tx => {
+    mockPg = tx;
+    const { leagueId } = await owned(tx, seedLeague(tx));
+    await tx.insert(owner_comps).values({ owner_id: owner, covered_through: '2999-01-01' });
+    for (let i = 0; i < count; i++) await main(leagueId);
+    const records = () => tx.select().from(owner_nights).where(eq(owner_nights.owner_id, owner));
+    expect((await records()).map(row => row.covered_by)).toEqual(Array(count).fill('complimentary'));
+    expect(await countOwnerNights(tx, owner)).toBe(count);
+    await tx.update(owner_comps).set({ covered_through: '2020-01-01' }).where(eq(owner_comps.owner_id, owner));
+    if (count === 1) {
+      const extra = await main(leagueId);
+      expect(await records()).toContainEqual(expect.objectContaining({ event_id: extra.id, covered_by: 'free' }));
+    }
+    await expect(main(leagueId)).rejects.toMatchObject(denied);
+    expect(await records()).toHaveLength(2);
+  }));
+
+it('reclaims a restored complimentary night even above two', () =>
+  withRollback(db, async tx => {
+    mockPg = tx;
+    const { leagueId } = await owned(tx, seedLeague(tx));
     await tx.insert(owner_comps).values({ owner_id: owner });
-    await main(leagueId);
-    await tx.delete(owner_comps).where(eq(owner_comps.owner_id, owner));
-    expect(await countUsedFreeNights(tx, owner)).toBe(0);
     const first = await main(leagueId);
+    await tx.delete(owner_comps).where(eq(owner_comps.owner_id, owner));
     const second = await main(leagueId);
     await expect(main(leagueId)).rejects.toMatchObject(denied);
-    expect(await tx.select().from(events).where(eq(events.league_id, leagueId))).toHaveLength(4);
+    expect(await tx.select().from(events).where(eq(events.league_id, leagueId))).toHaveLength(2);
     await deleteEvent(first.id);
+    expect(await countOwnerNights(tx, owner)).toBe(1);
     await main(leagueId);
     await restore(tx, first.id);
+    expect(await tx.select().from(owner_nights).where(eq(owner_nights.event_id, first.id)))
+      .toMatchObject([{ covered_by: 'complimentary', released_at: null }]);
     await updateEventSettingsTx(tx, second.id, { status: 'pre-bracket' });
     await deleteEvent(second.id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(3);
+    expect(await countOwnerNights(tx, owner)).toBe(3);
   }));
 
 it('covers existing and later leagues only while the covered owner owns them', () =>
@@ -119,8 +144,8 @@ it('covers existing and later leagues only while the covered owner owns them', (
     await transferOwner(tx, first.leagueId, coAdmin);
     await main(first.leagueId);
     await main(second.leagueId);
-    expect(await countUsedFreeNights(tx, owner)).toBe(0);
-    expect(await countUsedFreeNights(tx, coAdmin)).toBe(1);
+    expect(await countOwnerNights(tx, owner)).toBe(4);
+    expect(await countOwnerNights(tx, coAdmin)).toBe(1);
   }));
 
 it('sends plan details only to the owner, and nothing while limits are off', () =>
@@ -219,12 +244,13 @@ it.each([
     }
   }));
 
-it.each(['owner', 'site admin'])('returns only unstarted free nights on league deletion by the %s and reclaims them on restore', actor =>
+it.each(['owner', 'site admin'])('returns only unstarted nights on league deletion by the %s and reclaims them on restore', actor =>
   withRollback(db, async tx => {
     mockPg = tx;
     const { leagueId } = await owned(tx, seedLeague(tx));
     const played = await main(leagueId);
     await tx.update(events).set({ status: 'completed' }).where(eq(events.id, played.id));
+    await tx.insert(owner_comps).values({ owner_id: owner });
     const unstarted = await main(leagueId);
     await transferOwner(tx, leagueId, coAdmin);
     const started = await main(leagueId);
@@ -242,15 +268,15 @@ it.each(['owner', 'site admin'])('returns only unstarted free nights on league d
       await deleteSiteLeague(leagueId, { confirmName: league!.name, reason: 'organizer_request' });
     }
 
-    const usage = await tx.select().from(owner_free_nights).where(eq(owner_free_nights.owner_id, owner));
+    const usage = await tx.select().from(owner_nights).where(eq(owner_nights.owner_id, owner));
     expect(usage).toEqual(expect.arrayContaining([
       expect.objectContaining({ event_id: played.id, released_at: null }),
       expect.objectContaining({ event_id: unstarted.id, released_at: expect.anything() }),
     ]));
-    for (const id of [owner, coAdmin]) expect(await countUsedFreeNights(tx, id)).toBe(1);
+    for (const id of [owner, coAdmin]) expect(await countOwnerNights(tx, id)).toBe(1);
     await restore(tx, leagueId);
-    expect(await countUsedFreeNights(tx, coAdmin)).toBe(2);
-    expect(await countUsedFreeNights(tx, owner)).toBe(2);
+    expect(await countOwnerNights(tx, coAdmin)).toBe(2);
+    expect(await countOwnerNights(tx, owner)).toBe(2);
   }));
 
 it('reclaims a released night when restoring an older league copy', () =>
@@ -263,10 +289,10 @@ it('reclaims a released night when restoring an older league copy', () =>
     const [older] = await tx.select().from(deletion_copies).where(eq(deletion_copies.target_id, leagueId));
     await restoreCopyTx(tx, older.id);
     await deleteEvent(night.id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(0);
+    expect(await countOwnerNights(tx, owner)).toBe(0);
     await deleteLeagueTx(tx, await lockLeagueForDelete(tx, leagueId), actor);
     await restoreCopyTx(tx, older.id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(1);
+    expect(await countOwnerNights(tx, owner)).toBe(1);
   }));
 
 it('rolls back a different-date child and its lane loan but includes the same date', () =>
@@ -280,7 +306,7 @@ it('rolls back a different-date child and its lane loan but includes the same da
     await expect(createSecondChanceEvent(eventId, { ...input, ...later })).rejects.toMatchObject(denied);
     expect(await tx.select().from(lane_loans).where(eq(lane_loans.from_event_id, eventId))).toHaveLength(0);
     await createSecondChanceEvent(eventId, input);
-    expect(await countUsedFreeNights(tx, owner)).toBe(2);
+    expect(await countOwnerNights(tx, owner)).toBe(2);
   }));
 
 it.each(['child', 'parent'])('returns and reclaims a different-date night via the %s', target =>
@@ -289,12 +315,12 @@ it.each(['child', 'parent'])('returns and reclaims a different-date night via th
     const { leagueId, eventId } = await owned(tx, seedBracket(tx, { teams: 4 }));
     await main(leagueId);
     const child = await createSecondChanceEvent(eventId, { ...later, access_code: code() });
-    expect(await countUsedFreeNights(tx, owner)).toBe(2);
+    expect(await countOwnerNights(tx, owner)).toBe(2);
     const id = target === 'child' ? child.id : eventId;
     await deleteEvent(id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(1);
+    expect(await countOwnerNights(tx, owner)).toBe(1);
     await restore(tx, id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(2);
+    expect(await countOwnerNights(tx, owner)).toBe(2);
   }));
 
 it('checks bracket status and eligibility before coverage', () =>
@@ -305,7 +331,7 @@ it('checks bracket status and eligibility before coverage', () =>
     await expect(child()).rejects.toThrow('once bracket play has started');
     await tx.update(events).set({ status: 'completed' }).where(eq(events.id, eventId));
     await expect(child()).rejects.toThrow('No players are eligible');
-    expect(await countUsedFreeNights(tx, owner)).toBe(0);
+    expect(await countOwnerNights(tx, owner)).toBe(0);
   }));
 
 it('allows registration, play, reopening and completion without coverage', () =>
@@ -322,7 +348,7 @@ it('allows registration, play, reopening and completion without coverage', () =>
     await start();
     await playOutBracket(tx, event.eventId, () => 'opponent1');
     await updateEventSettingsTx(tx, event.eventId, { status: 'completed' });
-    expect(await countUsedFreeNights(tx, owner)).toBe(2);
+    expect(await countOwnerNights(tx, owner)).toBe(2);
   }));
 
 it('refuses new nights without an owner but includes a same-date second chance', () =>
@@ -344,10 +370,10 @@ it('returns and reclaims a transferred night only for the original owner', () =>
     const event = await main(leagueId);
     await transferOwner(tx, leagueId, coAdmin);
     await deleteEvent(event.id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(0);
+    expect(await countOwnerNights(tx, owner)).toBe(0);
     await restore(tx, event.id);
-    expect(await countUsedFreeNights(tx, owner)).toBe(1);
-    expect(await countUsedFreeNights(tx, coAdmin)).toBe(0);
+    expect(await countOwnerNights(tx, owner)).toBe(1);
+    expect(await countOwnerNights(tx, coAdmin)).toBe(0);
   }));
 
 describe('concurrent ownership and deletion', () => {
@@ -366,7 +392,7 @@ describe('concurrent ownership and deletion', () => {
   afterEach(async () => {
     await admin`delete from putting_league.deletion_copies where deleted_by in (${owner}, ${coAdmin})`;
     await admin`delete from putting_league.owner_comps where owner_id = ${owner}`;
-    await admin`delete from putting_league.owner_free_nights where owner_id in (${owner}, ${coAdmin}, ${third})`;
+    await admin`delete from putting_league.owner_nights where owner_id in (${owner}, ${coAdmin}, ${third})`;
     for (const id of [leagueId, other]) await cleanupLeague(db, { leagueId: id });
   });
   afterAll(() => admin.end());
@@ -380,12 +406,20 @@ describe('concurrent ownership and deletion', () => {
     throw new Error('Expected a blocked connection');
   }
 
+  it('records concurrent nights across leagues under open-ended coverage beyond the limit', async () => {
+    await db.insert(owner_comps).values({ owner_id: owner });
+    await main(leagueId);
+    await main(other);
+    await Promise.all([main(leagueId), main(other.toUpperCase())]);
+    expect(await countOwnerNights(db, owner)).toBe(4);
+  });
+
   it.each([false, true])('serializes the last free night (different leagues %s)', async different => {
     await main(leagueId);
     const results = await Promise.allSettled([main(leagueId), main((different ? other : leagueId).toUpperCase())]);
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
     expect(results.find(r => r.status === 'rejected')?.reason).toMatchObject(denied);
-    expect(await countUsedFreeNights(db, owner)).toBe(2);
+    expect(await countOwnerNights(db, owner)).toBe(2);
   });
 
   it('lets a different owner create while the first holds the plan lock', async () => {
@@ -423,7 +457,7 @@ describe('concurrent ownership and deletion', () => {
       await waitForBlock(tx);
     });
     await create;
-    expect(await countUsedFreeNights(db, coAdmin)).toBe(1);
+    expect(await countOwnerNights(db, coAdmin)).toBe(1);
   });
 
   it('charges the latest owner after two successive transfers during a create', async () => {
@@ -436,7 +470,7 @@ describe('concurrent ownership and deletion', () => {
       await mockOtherDb.transaction(tx => transferOwner(tx, leagueId, third));
     });
     await create;
-    expect(await countUsedFreeNights(db, third)).toBe(1);
+    expect(await countOwnerNights(db, third)).toBe(1);
   });
 
   it('does not deadlock when a second transfer returns ownership to the first owner', async () => {
@@ -454,8 +488,8 @@ describe('concurrent ownership and deletion', () => {
       await waitForBlock(creator);
     });
     await back;
-    expect(await countUsedFreeNights(db, coAdmin)).toBe(1);
-    expect(await countUsedFreeNights(db, owner)).toBe(0);
+    expect(await countOwnerNights(db, coAdmin)).toBe(1);
+    expect(await countOwnerNights(db, owner)).toBe(0);
   });
 
   it('keeps the charge with the original owner when the transfer waits', async () => {
@@ -467,7 +501,7 @@ describe('concurrent ownership and deletion', () => {
       await waitForBlock(tx);
     });
     await transfer;
-    expect(await countUsedFreeNights(db, owner)).toBe(1);
+    expect(await countOwnerNights(db, owner)).toBe(1);
   });
 
   it.each(['create', 'restore'])('rejects a league deletion waiting behind %s', async action => {
@@ -485,7 +519,7 @@ describe('concurrent ownership and deletion', () => {
     });
     await expect(deletion).rejects.toMatchObject({ name: 'ConflictError', message: expect.stringMatching(/League events changed/) });
     expect(await db.select().from(events).where(eq(events.id, id))).toHaveLength(1);
-    expect(await countUsedFreeNights(db, owner)).toBe(1);
+    expect(await countOwnerNights(db, owner)).toBe(1);
   });
 
   it.each(['create', 'restore'])('leaves no charge when %s waits behind deletion', async action => {
@@ -502,6 +536,6 @@ describe('concurrent ownership and deletion', () => {
     if (deleted) await expect(pending).rejects.toMatchObject({ name: 'ConflictError' });
     else await expect(pending).rejects.toMatchObject({ cause: { code: '23503' } });
     expect(await db.select().from(events).where(eq(events.league_id, leagueId))).toHaveLength(0);
-    expect(await countUsedFreeNights(db, owner)).toBe(0);
+    expect(await countOwnerNights(db, owner)).toBe(0);
   });
 });

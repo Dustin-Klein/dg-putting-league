@@ -545,13 +545,15 @@ export const owner_comps = putting_league.table("owner_comps", {
 	granted_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
 });
 
-export const owner_free_nights = putting_league.table("owner_free_nights", {
+export const owner_nights = putting_league.table("owner_nights", {
 	event_id: uuid().primaryKey().notNull(),
 	owner_id: uuid().notNull(),
-	used_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+	covered_by: text().notNull(),
+	created_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
 	released_at: timestamp({ withTimezone: true, mode: 'string' }),
 }, (table) => [
-	index("owner_free_nights_used").using("btree", table.owner_id.asc().nullsLast().op("uuid_ops")).where(sql`(released_at IS NULL)`),
+	check("owner_nights_covered_by_check", sql`covered_by = ANY (ARRAY['free'::text, 'complimentary'::text, 'paid'::text])`),
+	index("owner_nights_used").using("btree", table.owner_id.asc().nullsLast().op("uuid_ops")).where(sql`(released_at IS NULL)`),
 ]);
 
 export const player_claim_reports = putting_league.table("player_claim_reports", {

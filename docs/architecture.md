@@ -190,7 +190,7 @@ If no other operator can sign in, a trusted project custodian independent of the
   4. Lane rows (ordered by ascending id)
   5. League handicap lock (`lockLeagueHandicap(tx, leagueId)`). Every writer of `player_zone_periods`, `player_zone_evaluations`, `league_handicap_settings` or `league_handicap_zones` takes it before reading the open periods. Never take an event, match or lane lock after it (`setPlayerZone` and the completion runner take their event locks first).
   6. Take `lockLeagueOwner(tx, leagueId)` before reading the owner for a new night. Transfers take the same advisory lock after locking the league row and before changing ownership.
-  7. Take `lockOwnerPlan(tx, ownerId)` last to serialize free-night usage across leagues. Releases and restores update by event ID under the event lock.
+  7. Take `lockOwnerPlan(tx, ownerId)` last to serialize night creation across leagues. With billing enforced, `owner_nights` records the owner at creation and what covered each night, excluding same-date second chances. Complimentary coverage takes priority. All unreleased nights count toward the two-night free limit. Releases and restores update by event ID under the event lock.
   - Several events at once (a parent and its linked events): take the event locks with `lockEvents`, ascending by event id, never "parent first" — a child's id can sort below its parent's.
   - Any operation mutating bracket structure/progression or lanes takes the event lock first.
   - Score submission locks only the match row.

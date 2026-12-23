@@ -44,7 +44,7 @@ export function PlanNotice({ coverage }: { coverage: OwnerCoverage }) {
         : 'This league can’t create new nights right now'}
       detail={plan.coveredThrough
         ? laterNights(plan.freeNightsLeft)
-        : 'Your free nights are used. Nights already created aren’t affected.'}
+        : 'You’ve already created your first 2 nights. Nights already created aren’t affected.'}
       action={<Button variant="outline" className="max-sm:ml-9" asChild><Link href={PLAN_URL}>View your plan</Link></Button>}
     />
   );

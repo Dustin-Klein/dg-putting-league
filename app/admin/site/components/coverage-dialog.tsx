@@ -15,7 +15,7 @@ type Choice = 'open' | 'dated' | 'none';
 const CHOICES: { value: Choice; label: string; detail: string }[] = [
   { value: 'open', label: 'No end date', detail: 'Covers every night until you change it.' },
   { value: 'dated', label: 'Through a date', detail: 'Covers nights on or before that date.' },
-  { value: 'none', label: 'No coverage', detail: 'All their leagues need a paid plan or free nights.' },
+  { value: 'none', label: 'No coverage', detail: 'All their leagues need a paid plan or free nights. Nights created while covered count toward the 2 free ones.' },
 ];
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
