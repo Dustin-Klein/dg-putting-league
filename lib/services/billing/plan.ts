@@ -12,7 +12,8 @@ export async function getOwnerPlan(): Promise<OwnerCoverage | null> {
   if (!billingEnforced()) return null;
   const { pg, user } = await authorizeAuthenticated();
   if (!await ownsAnyLeague(pg, user.id)) return null;
-  return { ...await readCoverage(pg, user.id), utcToday: utcDate(new Date()) };
+  const now = new Date();
+  return { ...await readCoverage(pg, user.id, now), utcToday: utcDate(now) };
 }
 
 /** Null while limits are off. The browser describes `own` with `describePlan`, since only it knows the local date. */
@@ -21,8 +22,8 @@ export async function getLeaguePlan(leagueId: string): Promise<LeaguePlanAccess 
   if (!billingEnforced()) return null;
   const ownerId = await getLeagueOwnerId(pg, leagueId);
   if (!ownerId) return { blocked: 'no_owner', own: null };
-  const coverage = await readCoverage(pg, ownerId);
   const now = new Date();
+  const coverage = await readCoverage(pg, ownerId, now);
   return {
     blocked: isPlanNeeded(coverage, now) ? 'plan' : null,
     own: ownerId === user.id ? { ...coverage, utcToday: utcDate(now) } : null,

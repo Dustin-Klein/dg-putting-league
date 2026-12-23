@@ -1,15 +1,19 @@
 import 'server-only';
 import { lockLeagueOwner, lockOwnerPlan, type Executor, type Tx } from '@/lib/db/tx';
 import { ConflictError } from '@/lib/errors';
-import { countOwnerNights, getOwnerComp, recordNight } from '@/lib/repositories/billing-repository.db';
+import { countOwnerNights, getOwnerComp, listOwnerSubscriptions, recordNight } from '@/lib/repositories/billing-repository.db';
 import { getLeagueOwnerId } from '@/lib/repositories/league-repository.db';
 import type { CoverageRefusal, CoverageState } from '@/lib/types/billing';
-import { decideCoverage, describeRefusal } from '@/lib/utils/coverage';
+import { decideCoverage, describeRefusal, paidCoverage } from '@/lib/utils/coverage';
 
 export const billingEnforced = () => process.env.BILLING_ENFORCED === 'true';
 
-export async function readCoverage(ex: Executor, ownerId: string): Promise<CoverageState> {
-  return { comp: await getOwnerComp(ex, ownerId), used: await countOwnerNights(ex, ownerId) };
+export async function readCoverage(ex: Executor, ownerId: string, now: Date): Promise<CoverageState> {
+  return {
+    comp: await getOwnerComp(ex, ownerId),
+    paid: paidCoverage(await listOwnerSubscriptions(ex, ownerId), now),
+    used: await countOwnerNights(ex, ownerId),
+  };
 }
 
 export async function coverNewNightTx(tx: Tx, event: { id: string; league_id: string; event_date: string }) {
@@ -22,7 +26,8 @@ export async function coverNewNightTx(tx: Tx, event: { id: string; league_id: st
     } satisfies CoverageRefusal);
   }
   await lockOwnerPlan(tx, ownerId);
-  const decision = decideCoverage(await readCoverage(tx, ownerId), event.event_date, new Date());
+  const now = new Date();
+  const decision = decideCoverage(await readCoverage(tx, ownerId, now), event.event_date, now);
   if (decision.kind === 'denied') {
     throw new ConflictError(describeRefusal(decision.latestDate), {
       code: 'coverage_required', reason: decision.reason, latestDate: decision.latestDate,

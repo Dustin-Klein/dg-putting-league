@@ -35,16 +35,26 @@ export function OwnerPlanNeededNotice({ missingOwner }: { missingOwner: boolean 
 
 export function PlanNotice({ coverage }: { coverage: OwnerCoverage }) {
   const plan = usePlan(coverage);
-  const limited = plan.coveredThrough !== null && (plan.endsSoon || plan.freeNightsLeft === 0);
-  if (plan.kind !== 'none' && !limited) return null;
+  const { kind, paidState, coveredThrough, freeNightsLeft } = plan;
+  if (paidState === 'renewing') return null;
+  const limited = coveredThrough !== null && (paidState === 'overdue' || plan.endsSoon || freeNightsLeft === 0);
+  if (kind !== 'none' && !limited) return null;
+
+  let title = 'This league can’t create new nights right now';
+  let detail = 'Your 2 free nights are used. Nights already created aren’t affected.';
+  if (coveredThrough) {
+    const date = formatShortDate(coveredThrough);
+    title = kind === 'paid' ? `Your paid plan covers nights through ${date}` : `Complimentary coverage runs through ${date}`;
+    detail = laterNights(freeNightsLeft);
+    if (paidState === 'overdue') {
+      title = 'Your payment is overdue';
+      detail = `Your plan still covers nights through ${date}. ${detail}`;
+    }
+  }
   return (
     <Notice
-      title={plan.coveredThrough
-        ? `Complimentary coverage runs through ${formatShortDate(plan.coveredThrough)}`
-        : 'This league can’t create new nights right now'}
-      detail={plan.coveredThrough
-        ? laterNights(plan.freeNightsLeft)
-        : 'You’ve already created your first 2 nights. Nights already created aren’t affected.'}
+      title={title}
+      detail={detail}
       action={<Button variant="outline" className="max-sm:ml-9" asChild><Link href={PLAN_URL}>View your plan</Link></Button>}
     />
   );
@@ -61,7 +71,7 @@ export function CoverageRefusalMessage({ refusal, ownsPlan }: {
   return (
     <>
       {latest
-        ? `Your plan only covers nights through ${formatShortDate(latest)}. Choose an earlier date or ask for more coverage.`
+        ? `Your plan covers nights through ${formatShortDate(latest)} for now. Choose an earlier date.`
         : 'You have no free nights left. You need coverage to create another night in any league you own.'}{' '}
       <Link
         href={PLAN_URL}

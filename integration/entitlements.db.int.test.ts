@@ -6,7 +6,7 @@ import { eq, sql } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import { POST as postSecondChance } from '@/app/api/event/[eventId]/second-chance/route';
 import { POST as postNight } from '@/app/api/league/[leagueId]/route';
-import { deletion_copies, events, lane_loans, league_admins, owner_comps, owner_nights } from '@/lib/db/schema';
+import { deletion_copies, events, lane_loans, league_admins, owner_comps, owner_nights, owner_subscriptions } from '@/lib/db/schema';
 import { lockLeagueHandicap, lockLeagueOwner, type Executor, type Tx } from '@/lib/db/tx';
 import { countOwnerNights } from '@/lib/repositories/billing-repository.db';
 import { insertSiteAdmin, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
@@ -72,6 +72,21 @@ const night = (event_date = '2027-01-01') => ({
 const main = (league_id: string) => createEvent({ league_id, ...night() });
 const denied = { name: 'ConflictError', details: { code: 'coverage_required', reason: 'plan_needed', latestDate: null } };
 const later = { event_date: '2027-02-01' };
+
+const utcDay = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+const subscribe = (tx: Tx, owner_id: string, state: Partial<typeof owner_subscriptions.$inferInsert> = {}) =>
+  tx.insert(owner_subscriptions).values({
+    owner_id, stripe_session_id: randomUUID(), stripe_price_id: 'price', stripe_customer_id: 'cus',
+    stripe_subscription_id: randomUUID(), status: 'active', paid_through: utcDay(20), ...state,
+  });
+
+const post = (body: object) =>
+  new NextRequest('http://localhost/api', { method: 'POST', body: JSON.stringify(body) });
+const requestNight = (leagueId: string, event_date: string) =>
+  postNight(post(night(event_date)), { params: { leagueId } });
+const requestSecondChance = (eventId: string, event_date: string) =>
+  postSecondChance(post({ event_date, access_code: code() }), { params: Promise.resolve({ eventId }) });
 
 async function transferOwner(tx: Tx, leagueId: string, userId: string) {
   await lockSiteAdministration(tx);
@@ -165,16 +180,19 @@ it('sends plan details only to the owner, and nothing while limits are off', () 
       for (const viewer of [coAdmin, siteAdmin]) expect(await planFor(viewer)).toEqual({ blocked, own: null });
     };
     for (const used of [0, 1]) {
-      await expectPlan(null, { comp: null, used });
+      await expectPlan(null, { comp: null, paid: null, used });
       mockViewer = coAdmin;
       mockSiteAdmin = false;
       await main(leagueId);
     }
-    await expectPlan('plan', { comp: null, used: 2 });
+    await expectPlan('plan', { comp: null, paid: null, used: 2 });
     await expect(main(leagueId)).rejects.toMatchObject(denied);
     await tx.insert(owner_comps).values({ owner_id: owner, covered_through: '2999-01-01' });
-    await expectPlan(null, { comp: { through: '2999-01-01' }, used: 2 });
+    await expectPlan(null, { comp: { through: '2999-01-01' }, paid: null, used: 2 });
     await main(leagueId);
+    await tx.delete(owner_comps).where(eq(owner_comps.owner_id, owner));
+    await subscribe(tx, owner, { paid_through: utcDay(5), cancels: true });
+    await expectPlan(null, { comp: null, paid: { state: 'ending', through: utcDay(5) }, used: 3 });
     await tx.update(league_admins).set({ role: 'admin' }).where(eq(league_admins.league_id, leagueId));
     expect(await planFor(owner)).toEqual({ blocked: 'no_owner', own: null });
     delete process.env.BILLING_ENFORCED;
@@ -196,11 +214,11 @@ it('gives My Leagues only the caller’s own plan, and only if they own a league
       return getOwnerPlan();
     };
     for (const siteAdmin of [false, true]) {
-      expect(await planAs(owner, siteAdmin)).toEqual({ comp: null, used: 1, utcToday });
+      expect(await planAs(owner, siteAdmin)).toEqual({ comp: null, paid: null, used: 1, utcToday });
       expect(await planAs(coAdmin, siteAdmin)).toBeNull();
     }
     await transferOwner(tx, leagueId, coAdmin);
-    expect(await planAs(coAdmin)).toEqual({ comp: { through: null }, used: 0, utcToday });
+    expect(await planAs(coAdmin)).toEqual({ comp: { through: null }, paid: null, used: 0, utcToday });
     delete process.env.BILLING_ENFORCED;
     expect(await planAs(owner)).toBeNull();
   }));
@@ -232,16 +250,69 @@ it.each([
     await tx.insert(owner_comps).values({ owner_id: owner, covered_through });
     mockSiteAdmin = viewer === 'site admin';
     mockViewer = mockSiteAdmin ? randomUUID() : coAdmin;
-    const request = (body: object) =>
-      new NextRequest('http://localhost/api', { method: 'POST', body: JSON.stringify(body) });
     const event_date = '2999-01-02';
     for (const response of [
-      await postNight(request(night(event_date)), { params: { leagueId } }),
-      await postSecondChance(request({ event_date, access_code: code() }), { params: Promise.resolve({ eventId }) }),
+      await requestNight(leagueId, event_date),
+      await requestSecondChance(eventId, event_date),
     ]) {
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual(refusal);
     }
+  }));
+
+it.each([1, 2])('covers %i paid nights across two leagues and counts them once paid time ends', count =>
+  withRollback(db, async tx => {
+    mockPg = tx;
+    const first = await owned(tx, seedBracket(tx, { teams: 4 }));
+    const second = await owned(tx, seedBracket(tx, { teams: 4 }));
+    await subscribe(tx, owner);
+    const lastDate = utcDay(51);
+    const coveredBy = async () =>
+      (await tx.select().from(owner_nights).where(eq(owner_nights.owner_id, owner))).map(row => row.covered_by).sort();
+    const expectRefused = async (event_date: string, reason: string, latestDate: string | null) => {
+      for (const response of [
+        await requestNight(first.leagueId, event_date), await requestSecondChance(first.eventId, event_date),
+      ]) {
+        expect(response.status).toBe(409);
+        expect((await response.json()).details).toEqual({ code: 'coverage_required', reason, latestDate });
+      }
+    };
+
+    expect((await requestSecondChance(second.eventId, lastDate)).ok).toBe(true);
+    if (count === 2) {
+      expect((await requestNight(first.leagueId, lastDate)).ok).toBe(true);
+      await expectRefused(utcDay(52), 'date_out_of_range', lastDate);
+    }
+    expect(await coveredBy()).toEqual(Array(count).fill('paid'));
+
+    await tx.update(owner_subscriptions)
+      .set({ status: 'canceled', closed_at: new Date().toISOString(), paid_through: utcDay(-2) })
+      .where(eq(owner_subscriptions.owner_id, owner));
+    if (count === 1) {
+      expect((await requestNight(second.leagueId, lastDate)).ok).toBe(true);
+      expect(await coveredBy()).toEqual(['free', 'paid']);
+    }
+    await expectRefused(lastDate, 'plan_needed', null);
+    await expectRefused(utcDay(-3), 'plan_needed', null);
+    expect(await countOwnerNights(tx, owner)).toBe(2);
+  }));
+
+it('uses only the new owner’s plan after a transfer', () =>
+  withRollback(db, async tx => {
+    mockPg = tx;
+    const { leagueId } = await owned(tx, seedLeague(tx));
+    const { leagueId: kept } = await owned(tx, seedLeague(tx));
+    await subscribe(tx, owner);
+    const create = (league_id: string) => createEvent({ league_id, ...night(utcDay(1)) });
+    const coveredBy = async (eventId: string) =>
+      (await tx.select().from(owner_nights).where(eq(owner_nights.event_id, eventId)))[0];
+    await transferOwner(tx, leagueId, coAdmin);
+    expect(await coveredBy((await create(leagueId)).id)).toMatchObject({ owner_id: coAdmin, covered_by: 'free' });
+    expect(await coveredBy((await create(kept)).id)).toMatchObject({ owner_id: owner, covered_by: 'paid' });
+    await create(leagueId);
+    await expect(create(leagueId)).rejects.toMatchObject(denied);
+    await subscribe(tx, coAdmin);
+    expect(await coveredBy((await create(leagueId)).id)).toMatchObject({ owner_id: coAdmin, covered_by: 'paid' });
   }));
 
 it.each(['owner', 'site admin'])('returns only unstarted nights on league deletion by the %s and reclaims them on restore', actor =>
