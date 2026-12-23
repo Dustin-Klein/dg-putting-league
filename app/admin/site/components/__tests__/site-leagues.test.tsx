@@ -183,7 +183,7 @@ it('transfers ownership only after the league name is typed', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership of Tuesday Putts' }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText(/owner@example\.com becomes an admin and keeps access/)).toBeInTheDocument();
-  expect(within(dialog).getByText(/New nights will use the new owner's plan\./)).toBeInTheDocument();
+  expect(within(dialog).getByText(/After the transfer, the new owner's plan decides whether nights can be added\./)).toBeInTheDocument();
   const submit = within(dialog).getByRole('button', { name: 'Transfer ownership' });
 
   fireEvent.change(within(dialog).getByLabelText("New owner's email"), { target: { value: 'new@example.com' } });

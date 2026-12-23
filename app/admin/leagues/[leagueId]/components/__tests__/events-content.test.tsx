@@ -79,7 +79,7 @@ it('ends coverage at local midnight, not at the UTC date, without a hydration mi
 it.each([[false], [true]])('tells an admin who is not the owner only that new nights are blocked (site admin %s)', isSiteAdmin => {
   const props = { ...base, canManageAdmins: isSiteAdmin, isSiteAdmin };
   const { rerender } = render(<EventsContent {...props} plan={{ blocked: 'plan', own: null }} />);
-  expect(screen.getByRole('status')).toHaveTextContent('New nights here need the league owner’s plan.Ask the league owner.');
+  expect(screen.getByRole('status')).toHaveTextContent('You can’t add new nights to this league right now.The league owner’s plan doesn’t cover any more. Ask them to update it.');
   expect(screen.queryByRole('link', { name: 'View your plan' })).not.toBeInTheDocument();
   rerender(<EventsContent {...props} plan={{ blocked: 'no_owner', own: null }} />);
   expect(screen.getByRole('status')).toHaveTextContent('Ask a site admin to assign an owner');
