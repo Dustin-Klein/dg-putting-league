@@ -5,9 +5,10 @@ import { useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { LeagueCurrentNight, LeagueNightEvent, LeagueWithRole } from '@/lib/types/league';
-import type { OwnerCoverage } from '@/lib/types/billing';
+import type { OwnerPlan } from '@/lib/types/billing';
 import { CreateLeagueDialog } from './create-league-dialog';
 import { OwnerPlanCard } from './owner-plan';
+import { hasOpenSubscription } from './owner-subscription';
 import { StatusBadge } from '@/components/status-badge';
 import { StatusTrack } from '@/components/event-status-track';
 import { LeagueBoard } from '@/components/league/league-board';
@@ -22,8 +23,8 @@ import { cn } from '@/lib/utils/utils';
 
 interface LeaguesListProps {
   leagues: LeagueWithRole[];
-  /** Null while limits are off or when the viewer owns no league. */
-  plan?: OwnerCoverage | null;
+  /** Null without an open subscription, unless limits are on and the viewer owns a league. */
+  plan?: OwnerPlan | null;
 }
 
 function plural(count: number, word: string) {
@@ -216,7 +217,9 @@ export default function LeaguesList({ leagues, plan }: LeaguesListProps) {
   const [deletingLeagueId, setDeletingLeagueId] = useState<string | null>(null);
 
   const handleDeleteLeague = async (leagueId: string) => {
-    if (!confirm('Are you sure you want to delete this league? Only a site admin can recover it, and only in an emergency.')) {
+    const warning = 'Are you sure you want to delete this league? Only a site admin can recover it, and only in an emergency.'
+      + (plan && hasOpenSubscription(plan) ? ' This doesn’t cancel your subscription.' : '');
+    if (!confirm(warning)) {
       return;
     }
 
@@ -287,7 +290,7 @@ export default function LeaguesList({ leagues, plan }: LeaguesListProps) {
         )}
       />
 
-      {plan && <OwnerPlanCard coverage={plan} />}
+      {plan && <OwnerPlanCard owner={plan} />}
 
       {leagues.length > 0 && (
         <section aria-labelledby="your-leagues-heading" className="flex flex-col gap-3 pt-3">
