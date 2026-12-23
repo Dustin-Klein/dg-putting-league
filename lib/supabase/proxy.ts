@@ -15,6 +15,11 @@ export async function updateSession(request: NextRequest) {
 }
 
 async function handleSession(request: NextRequest) {
+  // Stripe sends no Origin or session. The route verifies its signature.
+  if (request.method === "POST" && request.nextUrl.pathname === "/api/billing/webhook") {
+    return NextResponse.next({ request });
+  }
+
   // CSRF: every state-changing API request must come from our own origin.
   if (
     requiresCsrfCheck(request.method, request.nextUrl.pathname) &&

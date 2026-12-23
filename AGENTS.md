@@ -80,7 +80,7 @@ assignment, live scoring, and double-elimination brackets (`brackets-manager`).
   event lock first; score submission locks only the match row. Every writer of zone periods,
   zone evaluations or a league's handicap settings/ladder takes the league handicap lock.
 - CSRF protection is enforced centrally in `lib/supabase/proxy.ts` (rejects non-GET/HEAD/OPTIONS
-  `/api/**` requests where Origin does not match Host). `validateCsrfOrigin` (`lib/utils/csrf.ts`)
+  `/api/**` requests where Origin does not match Host, except for the signed Stripe webhook POST). `validateCsrfOrigin` (`lib/utils/csrf.ts`)
   remains available for explicit checks. Many routes use `lib/middleware/rate-limit.ts`.
 - Authorization is enforced in two places: service-layer checks and Postgres RLS
   policies / `SECURITY DEFINER` functions in `supabase/migrations/`.

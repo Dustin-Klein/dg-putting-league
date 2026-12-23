@@ -48,6 +48,7 @@
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.94.0",
     "react-zoom-pan-pinch": "^4.4.0",
+    "stripe": "23.4.0",
     "tailwind-merge": "^3.7.3",
     "use-debounce": "^10.1.0",
     "zod": "^4.6.7"
