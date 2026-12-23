@@ -1,7 +1,7 @@
 import type { CoverageState, LeaguePlan } from '@/lib/types/billing';
 import { formatShortDate } from '@/lib/utils/date-utils';
 
-const FREE_NIGHTS = 2;
+const FREE_NIGHT_LIMIT = 2;
 
 const utcDate = (now: Date, days: number) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -12,7 +12,7 @@ export function decideCoverage({ comp, used }: CoverageState, eventDate: string,
   if (active && (comp.through === null || eventDate <= comp.through)) {
     return { kind: 'complimentary' } as const;
   }
-  if (used < FREE_NIGHTS) return { kind: 'free' } as const;
+  if (used < FREE_NIGHT_LIMIT) return { kind: 'free' } as const;
   return {
     kind: 'denied',
     reason: active ? 'date_out_of_range' : 'plan_needed',
@@ -41,6 +41,6 @@ export function describePlan(state: CoverageState, today: string): LeaguePlan {
     kind: kind === 'denied' ? 'none' : kind,
     coveredThrough,
     endsSoon: coveredThrough !== null && coveredThrough <= utcDate(now, 14),
-    freeNightsLeft: Math.max(0, FREE_NIGHTS - state.used),
+    freeNightsLeft: Math.max(0, FREE_NIGHT_LIMIT - state.used),
   };
 }

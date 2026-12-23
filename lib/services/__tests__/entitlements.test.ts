@@ -4,6 +4,7 @@ const now = new Date('2027-01-01T03:00:00Z');
 
 it.each([
   [null, '2030-01-01', 0, 'complimentary'],
+  [null, '2030-01-01', 100, 'complimentary'],
   ['2026-12-31', '2026-12-31', 2, 'complimentary'],
   ['2026-12-30', '2026-12-30', 1, 'free'],
   ['2026-12-30', '2026-12-30', 2, 'denied'],

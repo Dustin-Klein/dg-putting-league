@@ -38,7 +38,7 @@ import {
   restoreGrandFinalResetMatchTx,
 } from '@/lib/services/bracket';
 import { autoAssignLanesTx, lendLanesTx, returnAllLanesTx } from '@/lib/services/lane';
-import { setFreeNightsReleased } from '@/lib/repositories/billing-repository.db';
+import { setNightsReleased } from '@/lib/repositories/billing-repository.db';
 import { coverNewNightTx } from '@/lib/services/billing/entitlements';
 import { lockEvent, lockEvents, lockLeagueHandicap, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
@@ -479,7 +479,7 @@ export async function deleteEventTx(tx: Tx, eventId: string, actorId: string, co
   const label = await eventLabel(tx, event);
   const eventIds = [...children.map(child => child.id), eventId];
   const unstarted = locked.filter(row => row.status === 'created' && eventIds.includes(row.id)).map(row => row.id);
-  await setFreeNightsReleased(tx, unstarted, true);
+  await setNightsReleased(tx, unstarted, true);
   await saveDeletionCopy(tx, { kind: 'event', actorId, targetId: eventId, label, eventIds });
   for (const id of eventIds) {
     const unlinkedFrameIds = await frameDb.getUnlinkedMatchFrameIdsForEvent(tx, id);

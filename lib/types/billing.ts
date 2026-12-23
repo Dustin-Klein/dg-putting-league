@@ -1,8 +1,10 @@
 import type { SiteLeagueCoverage } from './site-admin';
 
+export type NightCoverage = 'free' | 'complimentary' | 'paid';
+
 export interface CoverageState {
   comp: SiteLeagueCoverage | null;
-  /** Free nights used. */
+  /** Unreleased nights across all coverage types. */
   used: number;
 }
 

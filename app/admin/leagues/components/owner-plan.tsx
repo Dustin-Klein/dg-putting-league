@@ -21,7 +21,7 @@ export function usePlan(coverage: OwnerCoverage) {
 
 export const laterNights = (left: number) =>
   left > 0
-    ? `Later nights use your free nights (${left} left).`
+    ? `Later nights use your free nights (${left} left). Every night you create now counts toward them too.`
     : 'Later nights can’t be created, because you have no free nights left.';
 
 function planTitle({ kind, coveredThrough, freeNightsLeft }: LeaguePlan) {
@@ -52,7 +52,7 @@ export function OwnerPlanCard({ coverage }: { coverage: OwnerCoverage }) {
       </CardHeader>
       <CardContent className="flex max-w-[640px] flex-col gap-3 text-sm leading-relaxed">
         <p className="text-base font-semibold">{planTitle(plan)}</p>
-        {openEnded && <p>You can create as many nights as you need in every league you own. Your coverage has no end date.</p>}
+        {openEnded && <p>You can create as many nights as you need in every league you own. Your coverage has no end date. If it’s ever removed, nights you create now will count toward your 2 free nights.</p>}
         {coveredThrough && (
           <p>
             Nights dated {formatShortDate(coveredThrough)} or earlier are covered in every league you own.{' '}
@@ -60,7 +60,7 @@ export function OwnerPlanCard({ coverage }: { coverage: OwnerCoverage }) {
           </p>
         )}
         {kind === 'free' && <p>Each new night uses one. Free nights are shared across all leagues you own. A second chance on the same date is included.</p>}
-        {kind === 'none' && <p>You need coverage to create another night in any league you own. A second chance on the same date is still included.</p>}
+        {kind === 'none' && <p>Your first 2 nights are free. Every night counts toward them, even on coverage. You need coverage to create another night in any league you own. A second chance on the same date is still included.</p>}
         {!openEnded && (
           <>
             <p className="text-muted-foreground">

@@ -10,7 +10,7 @@ import {
   getViewer,
   type Db,
 } from '@/lib/services/auth';
-import { setFreeNightsReleased } from '@/lib/repositories/billing-repository.db';
+import { setNightsReleased } from '@/lib/repositories/billing-repository.db';
 import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
 import { lockEvents, lockLeagueHandicap, withTransaction, type Tx } from '@/lib/db/tx';
 import { isSiteAdmin as hasSiteGrant, lockSiteAdministration } from '@/lib/repositories/site-admin-repository.db';
@@ -324,7 +324,7 @@ export async function deleteLeagueTx(
 ): Promise<void> {
   const frameIds = await frameRepo.getUnlinkedMatchFrameIdsForLeague(tx, leagueId);
   await saveDeletionCopy(tx, { kind: 'league', targetId: leagueId, actorId, label: name, eventIds });
-  await setFreeNightsReleased(tx, unstarted, true);
+  await setNightsReleased(tx, unstarted, true);
   await leagueRepo.deleteLeague(tx, leagueId);
   await frameRepo.deleteEmptyUnlinkedMatchFrames(tx, frameIds);
 }
