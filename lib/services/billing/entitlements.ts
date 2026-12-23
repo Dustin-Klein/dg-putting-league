@@ -1,17 +1,21 @@
 import 'server-only';
 import { lockLeagueOwner, lockOwnerPlan, type Executor, type Tx } from '@/lib/db/tx';
 import { ConflictError } from '@/lib/errors';
-import { countOwnerNights, getOwnerComp, listOwnerSubscriptions, recordNight } from '@/lib/repositories/billing-repository.db';
+import {
+  countOwnerNights, getOwnerComp, listOwnerSubscriptions, recordNight, type OwnerSubscription,
+} from '@/lib/repositories/billing-repository.db';
 import { getLeagueOwnerId } from '@/lib/repositories/league-repository.db';
 import type { CoverageRefusal, CoverageState } from '@/lib/types/billing';
 import { decideCoverage, describeRefusal, paidCoverage } from '@/lib/utils/coverage';
 
 export const billingEnforced = () => process.env.BILLING_ENFORCED === 'true';
 
-export async function readCoverage(ex: Executor, ownerId: string, now: Date): Promise<CoverageState> {
+export async function readCoverage(
+  ex: Executor, ownerId: string, now: Date, subscriptions?: OwnerSubscription[]
+): Promise<CoverageState> {
   return {
     comp: await getOwnerComp(ex, ownerId),
-    paid: paidCoverage(await listOwnerSubscriptions(ex, ownerId), now),
+    paid: paidCoverage(subscriptions ?? await listOwnerSubscriptions(ex, ownerId), now),
     used: await countOwnerNights(ex, ownerId),
   };
 }

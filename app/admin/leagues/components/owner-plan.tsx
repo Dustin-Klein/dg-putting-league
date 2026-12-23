@@ -3,9 +3,10 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ContactEmail } from '@/components/legal-page';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { LeaguePlan, OwnerCoverage } from '@/lib/types/billing';
+import type { LeaguePlan, OwnerCoverage, OwnerPlan } from '@/lib/types/billing';
 import { describePlan } from '@/lib/utils/coverage';
 import { formatForDatabase, formatShortDate } from '@/lib/utils/date-utils';
+import { hasOpenSubscription, OwnerSubscription } from './owner-subscription';
 
 export const localToday = () => formatForDatabase(new Date());
 
@@ -38,10 +39,12 @@ function planTitle({ kind, paidState, coveredThrough, freeNightsLeft }: LeaguePl
   return `${kind === 'paid' ? 'Paid' : 'Complimentary'} through ${formatShortDate(coveredThrough)}`;
 }
 
-export function OwnerPlanCard({ coverage }: { coverage: OwnerCoverage }) {
-  const plan = usePlan(coverage);
+export function OwnerPlanCard({ owner }: { owner: OwnerPlan }) {
+  const { enforced, ownsLeague } = owner;
+  const plan = usePlan(owner);
   const { kind, paidState, coveredThrough, freeNightsLeft } = plan;
   const openEnded = kind === 'complimentary' && !coveredThrough;
+  const canAsk = !openEnded && !owner.canSubscribe && !hasOpenSubscription(owner);
   const card = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,27 +62,35 @@ export function OwnerPlanCard({ coverage }: { coverage: OwnerCoverage }) {
         <CardTitle id="your-plan-heading" role="heading" aria-level={2}>Your plan</CardTitle>
       </CardHeader>
       <CardContent className="flex max-w-[640px] flex-col gap-3 text-sm leading-relaxed">
-        <p className="text-base font-semibold">{planTitle(plan)}</p>
-        {openEnded && <p>You can create as many nights as you need in every league you own. Your coverage has no end date. If it’s ever removed, nights created now in your leagues will count toward your 2 free nights.</p>}
-        {coveredThrough && (
-          <p>
-            Nights dated {formatShortDate(coveredThrough)} or earlier are {paidState === 'overdue' && 'still '}covered in every league you own.{' '}
-            {paidState === 'renewing'
-              ? `While your subscription renews, you can create nights up to 31 days past each paid period. ${countingText(freeNightsLeft)}`
-              : laterNights(freeNightsLeft)}
-          </p>
-        )}
-        {kind === 'free' && <p>Each new night uses one. Free nights are shared across all leagues you own. A second chance on the same date is included.</p>}
-        {kind === 'none' && <p>Your first 2 nights are free. Every night counts toward them, even on coverage or a paid plan. You need coverage to create another night in any league you own. A second chance on the same date is still included.</p>}
-        {!openEnded && (
+        {enforced
+          ? <p className="text-base font-semibold">{planTitle(plan)}</p>
+          : <p>Nights aren’t limited right now, so you don’t need a subscription.</p>}
+        {enforced && !ownsLeague && <p>You don’t own a league right now, so your plan isn’t covering any.</p>}
+        {enforced && ownsLeague && (
           <>
-            <p className="text-muted-foreground">
-              Nights already created aren’t affected. You can still run, score and finish them.
-            </p>
-            <p>
-              To ask about coverage for more nights, email <ContactEmail />.
-            </p>
+            {openEnded && <p>You can create as many nights as you need in every league you own. Your coverage has no end date. If it’s ever removed, nights created now in your leagues will count toward your 2 free nights.</p>}
+            {coveredThrough && (
+              <p>
+                Nights dated {formatShortDate(coveredThrough)} or earlier are {paidState === 'overdue' && 'still '}covered in every league you own.{' '}
+                {paidState === 'renewing'
+                  ? `While your subscription renews, you can create nights up to 31 days past each paid period. ${countingText(freeNightsLeft)}`
+                  : laterNights(freeNightsLeft)}
+              </p>
+            )}
+            {kind === 'free' && <p>Each new night uses one. Free nights are shared across all leagues you own. A second chance on the same date is included.</p>}
+            {kind === 'none' && <p>Your first 2 nights are free. Every night counts toward them, even on coverage or a paid plan. You need coverage to create another night in any league you own. A second chance on the same date is still included.</p>}
+            {!openEnded && (
+              <p className="text-muted-foreground">
+                Nights already created aren’t affected. You can still run, score and finish them.
+              </p>
+            )}
           </>
+        )}
+        <OwnerSubscription owner={owner} plan={plan} />
+        {canAsk && (
+          <p>
+            To ask about coverage for more nights, email <ContactEmail />.
+          </p>
         )}
       </CardContent>
     </Card>

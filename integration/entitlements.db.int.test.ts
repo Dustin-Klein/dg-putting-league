@@ -45,6 +45,7 @@ jest.mock('@/lib/services/auth', () => {
     authorizeSiteAdmin: authorize,
   };
 });
+jest.mock('@/lib/services/billing/stripe', () => ({ getStripe: () => null }));
 jest.mock('@/lib/middleware/rate-limit', () => ({ withStrictRateLimit: async () => null }));
 
 beforeAll(async () => {
@@ -213,14 +214,21 @@ it('gives My Leagues only the caller’s own plan, and only if they own a league
       mockSiteAdmin = siteAdmin;
       return getOwnerPlan();
     };
+    const rest = { utcToday, enforced: true, ownsLeague: true, billing: null, canSubscribe: false, price: null };
     for (const siteAdmin of [false, true]) {
-      expect(await planAs(owner, siteAdmin)).toEqual({ comp: null, paid: null, used: 1, utcToday });
+      expect(await planAs(owner, siteAdmin)).toEqual({ comp: null, paid: null, used: 1, ...rest });
       expect(await planAs(coAdmin, siteAdmin)).toBeNull();
     }
     await transferOwner(tx, leagueId, coAdmin);
-    expect(await planAs(coAdmin)).toEqual({ comp: { through: null }, paid: null, used: 0, utcToday });
+    expect(await planAs(coAdmin)).toEqual({ comp: { through: null }, paid: null, used: 0, ...rest });
+    expect(await planAs(owner)).toMatchObject({ ownsLeague: true });
+    await subscribe(tx, owner, { paid_through: utcDay(5) });
+    await transferOwner(tx, second, coAdmin);
+    const former = { ownsLeague: false, billing: 'renewing', canSubscribe: false };
+    expect(await planAs(owner)).toMatchObject({ enforced: true, ...former });
     delete process.env.BILLING_ENFORCED;
-    expect(await planAs(owner)).toBeNull();
+    expect(await planAs(owner)).toMatchObject({ enforced: false, ...former });
+    expect(await planAs(coAdmin)).toBeNull();
   }));
 
 it.each([

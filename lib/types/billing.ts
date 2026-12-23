@@ -16,6 +16,25 @@ export interface OwnerCoverage extends CoverageState {
   utcToday: string;
 }
 
+/** Where the owner's latest subscription stands. Only `ended` means that none is open. */
+export type BillingState = 'problem' | 'checkout' | 'processing' | 'overdue' | 'ending' | 'renewing' | 'ended';
+
+/** Formatted for display, for example "$5.00" and "month". */
+export interface PlanPrice {
+  amount: string;
+  interval: string;
+}
+
+/** The viewer's own plan on Manage leagues. */
+export interface OwnerPlan extends OwnerCoverage {
+  enforced: boolean;
+  ownsLeague: boolean;
+  billing: BillingState | null;
+  canSubscribe: boolean;
+  /** Set only when Subscribe would start a new Checkout and Stripe could be read. */
+  price: PlanPrice | null;
+}
+
 /** What a league admin may know about the plan behind the league's new nights. */
 export interface LeaguePlanAccess {
   /** Set when no night can be created on any date. */

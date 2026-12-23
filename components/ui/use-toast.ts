@@ -5,9 +5,11 @@ import * as React from 'react'
 type ToasterToast = {
   id: string
   title: string
-  description?: string
+  description?: React.ReactNode
   action?: React.ReactNode
   variant?: 'default' | 'destructive'
+  /** Milliseconds on screen. */
+  duration?: number
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
