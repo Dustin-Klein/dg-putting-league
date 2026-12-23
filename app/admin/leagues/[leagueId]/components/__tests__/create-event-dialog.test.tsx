@@ -258,9 +258,9 @@ describe('CreateEventDialog: repeat last event', () => {
     [true, 'date_out_of_range', '2999-12-31', /^Your plan only covers nights through Dec 31, 2999\./],
     [true, 'date_out_of_range', '2020-12-31', /no free nights left/],
     [false, 'no_owner', null, /Ask a site admin to assign an owner/],
-    [false, 'plan_needed', null, /^New nights here need the league owner’s plan, and it doesn’t cover this one\.$/],
+    [false, 'plan_needed', null, /^You can’t add this night\. The league owner’s plan doesn’t cover it\. Ask them to update it\.$/],
     [false, 'date_out_of_range', '2999-12-31', /^New nights here are covered through Dec 31, 2999\. Choose an earlier date\.$/],
-    [false, 'date_out_of_range', '2020-12-31', /^New nights here need the league owner’s plan/],
+    [false, 'date_out_of_range', '2020-12-31', /^You can’t add this night\. The league owner’s plan doesn’t cover it\. Ask them to update it\.$/],
   ])('keeps the form (owner %s) after a %s refusal (%s) and updates the page once it closes', async (ownsPlan, reason, latestDate, message) => {
     fetchMock.mockResolvedValue({
       ok: false,
