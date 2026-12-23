@@ -11,7 +11,7 @@ const config = {
   STRIPE_PRICE_ID: 'price_fake',
 };
 const stripe = new Stripe(config.STRIPE_SECRET_KEY);
-const payload = '{ "id": "evt_test", "object": "event" }\n';
+const payload = '{ "id": "evt_test", "object": "event", "type": "customer.created" }\n';
 
 function sign(secret = config.STRIPE_WEBHOOK_SECRET, age = 0) {
   return stripe.webhooks.generateTestHeaderString({
@@ -44,8 +44,8 @@ it('returns the verified event and database handle', () => {
   expect(authorizeStripeWebhook(payload, sign())).toEqual({ event: JSON.parse(payload), pg });
 });
 
-it('verifies the raw body with enforcement off and asks Stripe to retry', async () => {
-  expect((await post(sign())).status).toBe(503);
+it('verifies the raw body with enforcement off and accepts an event it does not use', async () => {
+  expect((await post(sign())).status).toBe(200);
   expect(_getDb).toHaveBeenCalledTimes(1);
 });
 
