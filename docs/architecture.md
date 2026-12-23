@@ -39,6 +39,7 @@ Dependencies flow **downward only**. No upward or sideways dependencies.
 - `NEXT_PUBLIC_*` → browser-safe only
 - `DATABASE_URL` → server-only direct Postgres connection used for all server data access (never `NEXT_PUBLIC_`); required in production (startup fails via `instrumentation.ts` if missing). In production, connects via Supabase Supavisor transaction pooler (port 6543, user `app_server.<project-ref>`, `?sslmode=require`). Local: `postgresql://app_server:app_server@127.0.0.1:54322/postgres`.
 - `DATABASE_POOL_MAX` → optional maximum pool size for Drizzle connection (default: 3)
+- `BILLING_ENFORCED`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` → optional and server-only; see [Owner plans and billing](#owner-plans-and-billing)
 - Routes touching the DB must use the Node.js runtime (never Edge) due to TCP sockets
 - No Supabase secret/service-role key is used; never add one to client code or a `NEXT_PUBLIC_*` var
 - Fail fast if required env vars are missing
@@ -194,7 +195,7 @@ If no other operator can sign in, a trusted project custodian independent of the
   4. Lane rows (ordered by ascending id)
   5. League handicap lock (`lockLeagueHandicap(tx, leagueId)`). Every writer of `player_zone_periods`, `player_zone_evaluations`, `league_handicap_settings` or `league_handicap_zones` takes it before reading the open periods. Never take an event, match or lane lock after it (`setPlayerZone` and the completion runner take their event locks first).
   6. Take `lockLeagueOwner(tx, leagueId)` before reading the owner for a new night. Transfers take the same advisory lock after locking the league row and before changing ownership.
-  7. Take `lockOwnerPlan(tx, ownerId)` last to serialize night creation across leagues. With billing enforced, `owner_nights` records the owner at creation and what covered each night, excluding same-date second chances. Complimentary coverage takes priority. All unreleased nights count toward the two-night free limit. Releases and restores update by event ID under the event lock.
+  7. Take `lockOwnerPlan(tx, ownerId)` last to serialize night creation across leagues. With billing enforced, `owner_nights` records the owner at creation and what covered each night, excluding same-date second chances. Complimentary coverage takes priority, then paid time. All unreleased nights count toward the two-night free limit. Releases and restores update by event ID under the event lock.
   - Several events at once (a parent and its linked events): take the event locks with `lockEvents`, ascending by event id, never "parent first" — a child's id can sort below its parent's.
   - Any operation mutating bracket structure/progression or lanes takes the event lock first.
   - Score submission locks only the match row.
@@ -260,6 +261,7 @@ If no other operator can sign in, a trusted project custodian independent of the
 ### CSRF Protection
 
 - The proxy (`lib/supabase/proxy.ts`) automatically rejects every non-GET/HEAD/OPTIONS `/api/**` request whose `Origin` header does not match `Host` with a 403 Forbidden.
+- One exception: `POST /api/billing/webhook`, matched exactly, skips this check and the sign-in redirect. Stripe sends no `Origin` or session, so the route verifies its signature instead.
 - `validateCsrfOrigin` (`lib/utils/csrf.ts`) remains available for explicit route-level checks.
 
 ### Rate Limiting
@@ -380,6 +382,141 @@ Set this up for the production and the preview Supabase project. Until the provi
 4. In that Supabase project, open Authentication → Providers → Google, enter the client ID and secret, and enable it.
 5. Under Authentication → URL Configuration, check that the redirect URLs match `<app origin>/auth/callback` for every origin in use. Supabase sends users to the Site URL when they don't match, and sign-in never finishes.
 6. Once production is enabled, change **Providers** in the table above to "Email, Google" and update its recorded date.
+
+---
+
+## Owner plans and billing
+
+A plan belongs to a league owner's account and covers every league they own. Limits apply only while
+`BILLING_ENFORCED=true`. Otherwise nights are neither limited nor recorded.
+
+### Coverage
+
+`coverNewNightTx` (`lib/services/billing/entitlements.ts`) checks every new main event, and every second
+chance on another date than its main event. `decideCoverage` (`lib/utils/coverage.ts`) uses the first match:
+complimentary coverage, paid time, a free night (2 per owner in total), otherwise a 409 with
+`code: 'coverage_required'`. Every allowed night is recorded in `owner_nights` and counts toward the 2,
+whatever covered it. Deleting a night still in `created` releases it, and restoring it counts it again.
+
+Paid time comes from paid invoices, never from Stripe's status alone. `paid_through` is the UTC date on which
+the last paid period ends, and it never moves back.
+
+| Subscription | State | Latest event date covered |
+|---|---|---|
+| `active`, not set to cancel, yesterday no later than `paid_through` + 7 days | `renewing` | `paid_through` + 31 days |
+| `past_due`, yesterday no later than `paid_through` + 7 days | `overdue` | `paid_through` + 7 days |
+| Anything else with a `paid_through`, open or closed | `ending` | `paid_through` |
+
+The latest date across an owner's rows wins. Complimentary coverage or paid time that ended before yesterday (UTC)
+covers nothing, not even a back-dated night. Yesterday counts because a local evening can already be tomorrow in UTC.
+
+League admins can't change an event's date. If that is ever added, it must check coverage, or a night could be
+created on a covered date and then moved. Site admins can move a date without a check, on purpose.
+
+### Stored records
+
+`owner_comps`, `owner_nights` and `owner_subscriptions` have RLS enabled, no policies, no browser grants and no
+Realtime. Their `owner_id` has no foreign key, so the history outlives the account.
+
+`owner_subscriptions` holds one row per Checkout given to an owner. A row is open until Stripe reports that the
+subscription is `canceled` or `incomplete_expired`, or that the Checkout expired without one. `open_owner_id` is
+generated from `owner_id` while the row is open. It is unique, so an account has at most one open row, and its
+foreign key blocks hard deletion of that account.
+
+- **Checkout** (`POST /api/billing/checkout`) is for accounts that own a league, while limits are on. The Checkout URL
+  is returned only after its row commits, so every payable Checkout has a record.
+- **Portal** (`POST /api/billing/portal`) works for any account with an open subscription, even with limits off or no
+  league left, so whoever pays can always cancel. It syncs with Stripe first, which also recovers missed webhooks.
+- `syncBilling` reads the current state from Stripe and saves it only if the row's `version` is unchanged, so events can
+  arrive late, twice or out of order. Never call Stripe inside a transaction.
+- A subscription that no longer matches its Checkout, for example after its price was changed in the Dashboard, is saved
+  as `mismatch` and logged as an error. It adds no paid time.
+- Refunds and disputes don't change coverage.
+
+### Webhook
+
+`POST /api/billing/webhook` verifies the Stripe signature before any database access. Events only prompt a sync, so
+the webhook's API version doesn't matter.
+
+| Answer | Meaning |
+|---|---|
+| 200 | Saved, or nothing to do: another event type, or a Checkout with no row |
+| 400 | Bad or old signature |
+| 404 | Stripe variables missing |
+| 500 | Stripe or the database failed. Stripe sends the event again |
+
+### Variables
+
+| Variable | Use |
+|---|---|
+| `BILLING_ENFORCED` | `true` limits new nights and allows new Checkouts. Anything else turns both off |
+| `STRIPE_SECRET_KEY` | Stripe API calls |
+| `STRIPE_WEBHOOK_SECRET` | Verifies webhook signatures |
+| `STRIPE_PRICE_ID` | The recurring price for new Checkouts. No amount is in the code |
+
+Stripe features need all three `STRIPE_*` values. The app builds and runs without them. Changes take effect on the next
+deployment. Never use live keys in Preview, or sandbox keys with the production database.
+
+### Deploy and switch on
+
+1. **Apply the migrations before the app that uses them goes live.** `migrate-production` does this, and Vercel's
+   Deployment Checks make the release wait for it. Never promote a build around that check.
+2. In Stripe, create the product and its recurring price. In the customer portal, allow card updates, invoices and
+   cancelling at the end of the period. Turn off plan changes, quantity changes and pausing. Retry failed payments for
+   1 week, then cancel the subscription. Cancel it on a dispute too, since the app doesn't react to disputes. Turn on
+   Stripe's receipt and failed-payment emails, because the app sends none. Leave "limit customers to one subscription"
+   off: it matches by email, and the app already allows one per account.
+3. Create a webhook for `https://<production host>/api/billing/webhook` with snapshot events `checkout.session.completed`,
+   `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed` and `invoice.paid`.
+   **The address must have no trailing slash.** Next.js answers one with a redirect, and Stripe counts any redirect as a
+   failed delivery. For the same reason, use the host that serves the app directly.
+4. Set the three `STRIPE_*` variables for Production and redeploy.
+5. Check that the published terms and privacy policy match the plan. On the site admin **Owners** tab, check each
+   owner's coverage. On the **Leagues** tab, assign an owner to any league without one. Tell owners before the limit starts.
+6. Set `BILLING_ENFORCED=true` and redeploy.
+
+### Pause, retire and roll back
+
+- **Pause limits:** unset `BILLING_ENFORCED` and redeploy. Subscriptions keep renewing, so keep the `STRIPE_*` variables
+  and the webhook. Owners can still cancel.
+- **Retire billing:** pause limits first. In Stripe, expire open Checkouts, cancel every subscription and refund as
+  decided. Remove the variables and the webhook only when this returns 0:
+
+  ```sql
+  SELECT count(*) FROM putting_league.owner_subscriptions WHERE closed_at IS NULL;
+  ```
+
+- **Roll back the app:** while any row is open, never deploy a build without the billing portal, because owners could not
+  cancel in the app. Retire billing first.
+- **Roll back the database:** revert the app first. The table can stay. To archive it, run
+  `supabase/rollbacks/202612240000003_owner_subscriptions.down.sql`, which refuses while a row is open.
+
+### Close an account
+
+Follow this order, so that no one is charged for an account that is gone. An open row blocks hard deletion, but not a ban.
+
+1. Ban the account in Supabase Auth, with no end date in the near future.
+2. In a privileged database session, look up its open row under the owner plan lock. A Checkout that started before the ban
+   has either saved its row by then or will be refused.
+
+   ```sql
+   BEGIN;
+   SELECT pg_advisory_xact_lock(hashtextextended('owner-plan:' || '<auth-uuid>'::uuid::text, 0));
+   SELECT stripe_session_id, stripe_subscription_id, stripe_customer_id, status
+   FROM putting_league.owner_subscriptions
+   WHERE open_owner_id = '<auth-uuid>'::uuid;
+   COMMIT;
+   ```
+
+   Keep the two `SELECT`s separate, so the second one sees rows committed while the first waited. If there is no row, go to
+   step 6. If the Checkout is still open in Stripe, expire it.
+3. Check in Stripe whether that Checkout was paid, even if the row shows no subscription. A webhook may be late.
+4. If it has a subscription, cancel it immediately, not at the end of the period.
+5. Run the look-up again. If the row is still open, resend `checkout.session.expired` or `customer.subscription.deleted`
+   from Stripe until it closes.
+6. Transfer the account's leagues to a new owner.
+7. Delete the account, unless this is only a ban. Plan records stay.
 
 ---
 

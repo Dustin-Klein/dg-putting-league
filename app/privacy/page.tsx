@@ -52,7 +52,26 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Event entries.</strong> League admins record who entered an event and how each entry was paid
-            (for example cash, electronic or waived). Payments happen offline; we never handle card or bank details.
+            (for example cash, electronic or waived). Entry payments happen outside this site, and we never handle card
+            or bank details for them.
+          </li>
+          <li>
+            <strong>Plan coverage.</strong> If you own a league, any complimentary coverage we give your account, its end
+            date, and who gave it and when. While new nights are limited, we also record which nights count toward your
+            free ones and what covered each night.
+          </li>
+          <li>
+            <strong>Paid plans.</strong> When you start a checkout for a paid plan, we store your account&apos;s internal
+            ID, Stripe&apos;s reference numbers for the checkout and price, and when the checkout started. We keep this
+            even if you don&apos;t finish paying, and add when we recorded that the checkout expired. If you have paid
+            through Stripe before, we also store its reference number for you as a customer. If you subscribe, we add Stripe&apos;s
+            reference numbers for you and your subscription, the subscription&apos;s status, any planned cancellation
+            date, the date you have paid through, and when we recorded that it ended.
+          </li>
+          <li>
+            <strong>Payment details.</strong> You enter your email address, card and billing details on Stripe&apos;s
+            site, and Stripe takes the payment. In our Stripe account we can see your billing details, your payments and
+            limited card details, such as the last four digits. We never see or store your full card number.
           </li>
           <li>
             <strong>Technical data.</strong> Your IP address is used to limit repeated requests and prevent abuse,
@@ -84,13 +103,18 @@ export default function PrivacyPage() {
           leagues it helps run and to the site operator, and how an entry was paid is visible only to that
           league&apos;s admins and the site operator.
         </p>
+        <p>
+          Details of a league owner&apos;s plan are visible only to that owner and the site operator. Other admins of the
+          league can see only whether the plan allows a new night and, if a date is too late, the latest date it allows.
+        </p>
       </LegalSection>
 
       <LegalSection title="How we use it">
         <p>
           We use this information only to run the service: signing you in, running events, scoring, building
-          brackets and teams, showing stats, preventing abuse and answering your requests. Our sign-in provider may
-          send you account emails, such as password resets.
+          brackets and teams, showing stats, managing plans, preventing abuse and answering your requests. Our sign-in
+          provider may send you account emails, such as password resets. If you subscribe to a paid plan, Stripe may
+          email you about your payments.
         </p>
       </LegalSection>
 
@@ -98,7 +122,8 @@ export default function PrivacyPage() {
         <p>
           We use only cookies that are essential for the site to work: the session cookies that keep you signed in, a
           temporary verification cookie used while you sign in, and a short-lived cookie that returns you to the page
-          you were on after signing in with Google.
+          you were on after signing in with Google. If you pay for a plan, you do that on Stripe&apos;s own site, which
+          uses its own cookies.
         </p>
         <p>The site also keeps some data in your browser, on your device only:</p>
         <ul>
@@ -120,7 +145,10 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="Service providers">
-        <p>We rely on these providers to run the site, and they process data only on our behalf:</p>
+        <p>
+          We rely on these providers to run the site. Except where noted for Stripe, they process data only on our
+          behalf:
+        </p>
         <ul>
           <li>
             <strong>Supabase</strong> for the database and account sign-in.
@@ -133,6 +161,14 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Google</strong> for &quot;Continue with Google&quot; sign-in, if you choose it.
+          </li>
+          <li>
+            <strong>Stripe</strong> for paid plans, if you start a checkout for one. Stripe also uses payment data for its
+            own purposes, such as preventing fraud, meeting its legal duties and improving its services. See{' '}
+            <a href="https://stripe.com/privacy" className={linkClass}>
+              Stripe&apos;s privacy policy
+            </a>
+            .
           </li>
         </ul>
       </LegalSection>
@@ -154,6 +190,12 @@ export default function PrivacyPage() {
           Your account and your player record are separate. Deleting your account removes your sign-in and the link
           to your player record, but the player record and its results stay in league history. If you want the player
           record removed or anonymized too, say so in your request.
+        </p>
+        <p>
+          We keep plan records after an account is deleted, so that we have a history of payments and of the nights that
+          were counted. These are the plan coverage and paid plan records described above, including checkouts that were
+          never paid. They identify the account by an
+          internal ID, not by name or email address. Stripe keeps its own payment records.
         </p>
         <p>
           To see, correct or delete your account, player record or a saved copy, email us at <ContactEmail />.

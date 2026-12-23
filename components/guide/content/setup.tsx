@@ -91,6 +91,53 @@ export const setupPage: GuidePage = {
       ),
     },
     {
+      id: 'plans',
+      title: 'Plans and free nights',
+      body: (
+        <>
+          <p>
+            New nights can be limited by the league owner’s plan. If you own a league and don’t see{' '}
+            <Ui>Your plan</Ui> on <Ui>Manage leagues</Ui>, nights aren’t limited right now, and you don’t
+            need a plan.
+          </p>
+          <p>While nights are limited:</p>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              <strong>One plan per owner:</strong> a paid plan or complimentary coverage belongs to
+              the owner’s account and covers every league they own. Helpers don’t need a plan.
+            </li>
+            <li>
+              <strong>2 free nights:</strong> each owner gets 2 in total, not 2 per league. Every new
+              night in their leagues counts toward them, whoever creates it, even on a paid plan or
+              complimentary coverage. So there may be none left when a plan ends.
+            </li>
+            <li>
+              <strong>What doesn’t count:</strong> a second chance on the same date as its main
+              event. A night you delete before opening it no longer counts.
+            </li>
+            <li>
+              <strong>Nights you already have:</strong> you can always run, score and finish them,
+              even after a plan ends.
+            </li>
+            <li>
+              <strong>Paid plans:</strong> these renew until you cancel. You can cancel any time and
+              keep the time you’ve paid for. Partial periods aren’t refunded automatically.
+            </li>
+            <li>
+              <strong>Transferred or deleted leagues:</strong> a transferred league uses its new
+              owner’s plan from then on. Deleting or transferring a league doesn’t cancel your
+              subscription.
+            </li>
+          </ul>
+          <p>
+            <Ui>Your plan</Ui> shows what you have now, with the latest covered date and the free nights
+            left when those apply. If you can’t create a night, see{' '}
+            <GuideLink to="create-night#night-limit">When you can’t add a night</GuideLink>.
+          </p>
+        </>
+      ),
+    },
+    {
       id: 'choose-format',
       title: 'Two choices: how teams form and how far people putt',
       body: (
