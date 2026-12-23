@@ -556,6 +556,35 @@ export const owner_nights = putting_league.table("owner_nights", {
 	index("owner_nights_used").using("btree", table.owner_id.asc().nullsLast().op("uuid_ops")).where(sql`(released_at IS NULL)`),
 ]);
 
+export const owner_subscriptions = putting_league.table("owner_subscriptions", {
+	stripe_session_id: text().primaryKey().notNull(),
+	owner_id: uuid().notNull(),
+	stripe_price_id: text().notNull(),
+	stripe_customer_id: text(),
+	stripe_subscription_id: text(),
+	status: text().default('pending').notNull(),
+	cancels: boolean().default(false).notNull(),
+	cancel_at: timestamp({ withTimezone: true, mode: 'string' }),
+	paid_through: date(),
+	version: integer().default(0).notNull(),
+	created_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+	closed_at: timestamp({ withTimezone: true, mode: 'string' }),
+	open_owner_id: uuid().generatedAlwaysAs(sql`
+CASE
+    WHEN (closed_at IS NULL) THEN owner_id
+    ELSE NULL::uuid
+END`),
+}, (table) => [
+	foreignKey({
+			columns: [table.open_owner_id],
+			foreignColumns: [users.id],
+			name: "owner_subscriptions_open_owner_id_fkey"
+		}).onDelete("restrict"),
+	index("owner_subscriptions_history").using("btree", table.owner_id.asc().nullsLast().op("timestamptz_ops"), table.created_at.desc().nullsFirst().op("uuid_ops")),
+	unique("owner_subscriptions_open_owner_id_key").on(table.open_owner_id),
+	unique("owner_subscriptions_stripe_subscription_id_key").on(table.stripe_subscription_id),
+]);
+
 export const player_claim_reports = putting_league.table("player_claim_reports", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	reporter_id: uuid().notNull(),
