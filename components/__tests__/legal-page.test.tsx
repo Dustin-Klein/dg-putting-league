@@ -8,12 +8,13 @@ describe.each([
   ['Terms of Service', TermsPage],
 ])('%s page', (title, Page) => {
   it('shows the title, effective date and contact email', () => {
-    render(<Page />);
+    const { container } = render(<Page />);
 
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByText('Effective December 21, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Effective December 22, 2026')).toBeInTheDocument();
     for (const link of screen.getAllByRole('link', { name: LEGAL_CONTACT_EMAIL })) {
       expect(link).toHaveAttribute('href', `mailto:${LEGAL_CONTACT_EMAIL}`);
     }
+    expect(container).not.toHaveTextContent(/[$€£]\s?\d|\d\s?(dollars|USD)/i);
   });
 });
