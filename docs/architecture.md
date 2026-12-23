@@ -84,7 +84,7 @@ The oversight API under `/api/site-admin` lists all leagues with owner, administ
 
 `GET /api/site-admin/deleted` lists the newest copy per event or league with deletion metadata and whether the target exists now. `POST /api/site-admin/deleted/[copyId]/restore` accepts a reason and optional league name and access codes keyed by event ID. It restores only the newest copy and audits the original label and changed field names in the same transaction. A 409 can include conflicts to resolve. Neither endpoint returns saved rows or codes.
 
-`GET /api/site-admin/owners` feeds the **Owners** tab: one row per account that owns a league, with its email, coverage, leagues and `nightsUsed`, plus whether limits are on (`limitsOn`). `nightsUsed` counts unreleased `owner_nights` of every coverage type and isn't capped, so it can exceed the two free nights. Nights created while limits are off are never recorded, so they aren't in the count.
+`GET /api/site-admin/owners` feeds the **Owners** tab: one row per account that owns a league, with its email, coverage, leagues, `subscribed` (a live subscription, even one set to cancel) and `nightsUsed`, plus whether limits are on (`limitsOn`). `nightsUsed` counts unreleased `owner_nights` of every coverage type and isn't capped, so it can exceed the two free nights. Nights created while limits are off are never recorded, so they aren't in the count.
 
 `PUT /api/site-admin/owners/[ownerId]/coverage` takes a reason and sets complimentary coverage for every league the account owns, with an optional end date, or removes it when `coverage` is null. It returns 404 when the account owns no league, and writes no audit row when nothing changes.
 

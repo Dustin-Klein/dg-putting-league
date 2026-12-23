@@ -22,10 +22,10 @@ const CHOICES: { value: Choice; label: string; detail: string }[] = [
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function coverageLabel(coverage: SiteLeagueCoverage | null, now: Date) {
-  if (!coverage) return 'No coverage';
+  if (!coverage) return 'No complimentary coverage';
   if (!coverage.through) return 'Complimentary';
   const date = formatShortDate(coverage.through);
-  return isCoverageCurrent(coverage, now) ? `Complimentary through ${date}` : `Coverage ended ${date}`;
+  return isCoverageCurrent(coverage, now) ? `Complimentary through ${date}` : `Complimentary coverage ended ${date}`;
 }
 
 function choiceOf(coverage: SiteLeagueCoverage | null): Choice {
@@ -108,6 +108,9 @@ export function CoverageDialog({
               <li key={league.id}>{[titleName(league), league.city].filter(Boolean).join(' · ')}</li>
             ))}
           </ul>
+          {latest?.subscribed && (
+            <p className="text-sm">They also have a subscription. This doesn&apos;t change or cancel it.</p>
+          )}
           <fieldset className="flex min-w-0 flex-col gap-1.5" disabled={submitting}>
             <legend className="mb-1.5 text-[13px] font-semibold">Complimentary coverage</legend>
             {CHOICES.map(({ value, label, detail }) => (

@@ -14,6 +14,7 @@ const base: SiteOwnerRow = {
   userId: '11111111-1111-4111-8111-111111111111',
   email: 'owner@example.com',
   coverage: null,
+  subscribed: false,
   nightsUsed: 0,
   leagues: [tuesday],
 };
@@ -64,18 +65,18 @@ const card = (name = 'Tuesday Putts') =>
   within(screen.getByRole('link', { name, hidden: true }).closest('ol > li') as HTMLElement);
 
 it.each([
-  [null, 'No coverage'],
+  [null, 'No complimentary coverage'],
   [{ through: null }, 'Complimentary'],
   [{ through: '2027-06-30' }, 'Complimentary through Jun 30, 2027'],
   [{ through: '2026-12-31' }, 'Complimentary through Dec 31, 2026'],
-  [{ through: '2026-12-30' }, 'Coverage ended Dec 30, 2026'],
+  [{ through: '2026-12-30' }, 'Complimentary coverage ended Dec 30, 2026'],
 ])('labels coverage %j', (coverage, label) => {
   expect(coverageLabel(coverage, new Date('2027-01-01T00:30:00Z'))).toBe(label);
 });
 
 it('sets coverage with no end date and updates the row', async () => {
   const dialog = await open(null);
-  expect(card().getByText('No coverage')).toBeInTheDocument();
+  expect(card().getByText('No complimentary coverage')).toBeInTheDocument();
   expect(dialog.getByRole('radio', { name: 'No coverage' })).toBeChecked();
   expect(dialog.getByText(/Nights created while covered count toward the 2 free ones\./)).toBeInTheDocument();
   pickReason(dialog, 'organizer_request');
@@ -148,7 +149,7 @@ it('removes coverage', async () => {
   fireEvent.click(dialog.getByRole('button', { name: 'Remove coverage' }));
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(card().getByText('No coverage')).toBeInTheDocument();
+  expect(card().getByText('No complimentary coverage')).toBeInTheDocument();
   expect(writes).toEqual([{ coverage: null, reason: 'cleanup' }]);
   expect(mockToast).toHaveBeenCalledWith({ title: 'Owner coverage removed' });
 });
@@ -195,7 +196,7 @@ it('keeps the dialog and the choice when the save fails', async () => {
   fireEvent.click(dialog.getByRole('button', { name: 'Save coverage' }));
   expect(await dialog.findByRole('alert')).toHaveTextContent('Internal server error');
   expect(dialog.getByRole('radio', { name: 'No end date' })).toBeChecked();
-  expect(card().getByText('No coverage')).toBeInTheDocument();
+  expect(card().getByText('No complimentary coverage')).toBeInTheDocument();
 });
 
 it('names the owner and says one league is covered with any later ones', async () => {
@@ -229,7 +230,7 @@ it('lists every league of the owner while filtered and updates only their row be
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   fireEvent.change(screen.getByLabelText('Find an owner'), { target: { value: '' } });
   expect(card().getByText('Complimentary')).toBeInTheDocument();
-  expect(card('Friday Putts').getByText('No coverage')).toBeInTheDocument();
+  expect(card('Friday Putts').getByText('No complimentary coverage')).toBeInTheDocument();
   await act(async () => release());
   expect(card().getByText('Complimentary')).toBeInTheDocument();
 });
@@ -320,4 +321,22 @@ it('lets the keyboard reach the league list without taking the opening focus', a
   const dialog = await open({ through: null });
   expect(dialog.getByRole('list', { name: 'Leagues they own' })).toHaveAttribute('tabindex', '0');
   expect(dialog.getByRole('radio', { name: 'No end date' })).toHaveFocus();
+});
+
+it.each([true, false])('mentions the subscription only for a subscriber: %s', async (subscribed) => {
+  stored = [{ ...base, subscribed }];
+  render(<SiteOwners />);
+  fireEvent.click(await screen.findByRole('button', { name: CHANGE }));
+  const dialog = within(await screen.findByRole('dialog'));
+  const count = subscribed ? 1 : 0;
+  expect(card().queryAllByText('Subscribed')).toHaveLength(count);
+  expect(card().getByText('No complimentary coverage')).toBeInTheDocument();
+  expect(dialog.queryAllByText("They also have a subscription. This doesn't change or cancel it.")).toHaveLength(count);
+
+  choose(dialog, 'No end date');
+  pickReason(dialog);
+  list = () => new Promise(() => {});
+  fireEvent.click(dialog.getByRole('button', { name: 'Save coverage' }));
+  expect(await screen.findByText('Complimentary')).toBeInTheDocument();
+  expect(card().queryAllByText('Subscribed')).toHaveLength(count);
 });

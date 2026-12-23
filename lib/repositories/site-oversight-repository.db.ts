@@ -1,10 +1,18 @@
 import 'server-only';
-import { and, asc, count, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { user_emails } from '@/lib/db/auth-schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
-import { deletion_copies, event_players, events, league_admins, leagues, owner_comps, owner_nights } from '@/lib/db/schema';
+import { deletion_copies, event_players, events, league_admins, leagues, owner_comps, owner_nights, owner_subscriptions } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import type { DeletedItem, SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow, SiteOwnerRow } from '@/lib/types/site-admin';
+
+/** Whether the account on a `league_admins` row has a live subscription. */
+function hasLiveSubscription(ex: Executor) {
+  return exists(ex.select({ one: sql`1` }).from(owner_subscriptions).where(and(
+    eq(owner_subscriptions.open_owner_id, league_admins.user_id),
+    inArray(owner_subscriptions.status, ['active', 'past_due']),
+  )));
+}
 
 /** Keep event aggregates independent of the number of admins. Both reads share a transaction. */
 export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<SiteLeagueRow[]> {
@@ -31,12 +39,15 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     userId: league_admins.user_id,
     role: league_admins.role,
     email: user_emails.email,
+    subscribed: sql<boolean>`${and(eq(league_admins.role, 'owner'), hasLiveSubscription(ex))}`,
   }).from(league_admins)
     .leftJoin(user_emails, eq(user_emails.id, league_admins.user_id))
     .where(leagueId ? eq(league_admins.league_id, leagueId) : undefined)
     .orderBy(asc(league_admins.role), asc(user_emails.email), asc(league_admins.user_id));
   const byLeague = new Map<string, SiteLeagueAdmin[]>();
-  for (const { leagueId, ...admin } of members) {
+  const subscribedLeagues = new Set<string>();
+  for (const { leagueId, subscribed, ...admin } of members) {
+    if (subscribed) subscribedLeagues.add(leagueId);
     const admins = byLeague.get(leagueId) ?? [];
     admins.push(admin);
     byLeague.set(leagueId, admins);
@@ -46,6 +57,7 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     return {
       ...row, createdAt: toIsoTimestamp(row.createdAt),
       admins, owner: admins.find(member => member.role === 'owner') ?? null,
+      subscribed: subscribedLeagues.has(row.id),
     };
   });
 }
@@ -62,6 +74,7 @@ export async function listSiteOwners(ex: Executor): Promise<SiteOwnerRow[]> {
     email: user_emails.email,
     compOwnerId: owner_comps.owner_id,
     through: owner_comps.covered_through,
+    subscribed: sql<boolean>`${hasLiveSubscription(ex)}`,
     nightsUsed: nights.used,
     league: { id: leagues.id, name: leagues.name, city: leagues.city },
   }).from(league_admins)
@@ -72,11 +85,11 @@ export async function listSiteOwners(ex: Executor): Promise<SiteOwnerRow[]> {
     .where(eq(league_admins.role, 'owner'))
     .orderBy(asc(user_emails.email), asc(league_admins.user_id), asc(leagues.name), asc(leagues.id));
   const owners = new Map<string, SiteOwnerRow>();
-  for (const { userId, email, compOwnerId, through, nightsUsed, league } of rows) {
+  for (const { userId, email, compOwnerId, through, subscribed, nightsUsed, league } of rows) {
     const owner = owners.get(userId);
     if (owner) owner.leagues.push(league);
     else owners.set(userId, {
-      userId, email, coverage: compOwnerId ? { through } : null, nightsUsed: nightsUsed ?? 0, leagues: [league],
+      userId, email, coverage: compOwnerId ? { through } : null, subscribed, nightsUsed: nightsUsed ?? 0, leagues: [league],
     });
   }
   return [...owners.values()];

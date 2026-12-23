@@ -203,7 +203,7 @@ export function SiteOwners({ ownerId }: { ownerId?: string }) {
 }
 
 function OwnerRow({ owner, onChangeCoverage }: { owner: SiteOwnerRow; onChangeCoverage: () => void }) {
-  const { coverage, leagues, nightsUsed, userId } = owner;
+  const { coverage, leagues, nightsUsed, subscribed, userId } = owner;
   const email = accountEmail(owner);
   const now = new Date();
   const current = coverage !== null && isCoverageCurrent(coverage, now);
@@ -216,6 +216,7 @@ function OwnerRow({ owner, onChangeCoverage }: { owner: SiteOwnerRow; onChangeCo
           <TargetValue label={email} id={userId} idLabel="account ID" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {subscribed && <StatusBadge tone="neutral">Subscribed</StatusBadge>}
           <StatusBadge tone={current ? 'neutral' : 'outline'}>{coverageLabel(coverage, now)}</StatusBadge>
           <Button
             variant="outline"
@@ -248,7 +249,7 @@ function OwnerRow({ owner, onChangeCoverage }: { owner: SiteOwnerRow; onChangeCo
           <dt className="text-xs text-muted-foreground">Free nights</dt>
           <dd className="font-medium">
             {Math.min(nightsUsed, FREE_NIGHT_LIMIT)} of {FREE_NIGHT_LIMIT} used
-            {current && (
+            {(current || subscribed) && (
               <span className="block font-normal text-muted-foreground">Nights created while covered count too.</span>
             )}
           </dd>
