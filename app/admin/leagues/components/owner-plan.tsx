@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { ContactEmail } from '@/components/legal-page';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { LeaguePlan, OwnerCoverage, OwnerPlan } from '@/lib/types/billing';
@@ -46,15 +47,22 @@ export function OwnerPlanCard({ owner }: { owner: OwnerPlan }) {
   const openEnded = kind === 'complimentary' && !coveredThrough;
   const canAsk = !openEnded && !owner.canSubscribe && !hasOpenSubscription(owner);
   const card = useRef<HTMLDivElement>(null);
+  const params = useSearchParams();
+  // Kept in state, because the effect below removes it from the URL.
+  const [returned] = useState(() => (['checkout', 'portal'] as const).find(from => params.get(from) === 'done'));
 
   useEffect(() => {
-    if (window.location.hash !== '#plan') return;
-    // Next.js gives up on the hash when loading.tsx renders before this card.
-    card.current?.scrollIntoView();
-    card.current?.focus({ preventScroll: true });
+    const url = new URL(window.location.href);
+    if (returned) url.searchParams.delete(returned);
+    if (url.hash === '#plan') {
+      // Next.js gives up on the hash when loading.tsx renders before this card.
+      card.current?.scrollIntoView();
+      card.current?.focus({ preventScroll: true });
+      url.hash = '';
+    } else if (!returned) return;
     // Left in the URL, the hash would override the restored position on Back. Next.js adds its own state to null.
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  }, []);
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }, [returned]);
 
   return (
     <Card ref={card} id="plan" role="region" tabIndex={-1} aria-labelledby="your-plan-heading" className="scroll-mt-4">
@@ -86,7 +94,7 @@ export function OwnerPlanCard({ owner }: { owner: OwnerPlan }) {
             )}
           </>
         )}
-        <OwnerSubscription owner={owner} plan={plan} />
+        <OwnerSubscription owner={owner} plan={plan} returned={returned} />
         {canAsk && (
           <p>
             To ask about coverage for more nights, email <ContactEmail />.

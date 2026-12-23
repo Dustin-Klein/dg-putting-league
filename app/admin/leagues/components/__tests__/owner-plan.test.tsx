@@ -7,7 +7,9 @@ jest.mock('../create-league-dialog', () => ({ CreateLeagueDialog: () => null }))
 const mockToast = jest.fn();
 const mockRouter = { refresh: jest.fn() };
 jest.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
-jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
+jest.mock('next/navigation', () => ({
+  useRouter: () => mockRouter, useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 const coverage = (used: number, through?: string | null, paid: OwnerCoverage['paid'] = null): OwnerPlan => ({
   comp: through === undefined ? null : { through }, paid, used, utcToday: '2027-06-01',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ContactEmail } from '@/components/legal-page';
@@ -9,6 +9,10 @@ import { useToast } from '@/components/ui/use-toast';
 import { LEGAL_CONTACT_EMAIL } from '@/lib/legal';
 import type { LeaguePlan, OwnerPlan } from '@/lib/types/billing';
 import { formatShortDate } from '@/lib/utils/date-utils';
+
+const REFRESH_EVERY_MS = 3_000;
+
+const REFRESH_FOR_MS = { checkout: 60_000, portal: 10_000 };
 
 export const hasOpenSubscription = ({ billing }: OwnerPlan) => billing !== null && billing !== 'ended';
 
@@ -63,12 +67,22 @@ function openText({ billing, canSubscribe }: OwnerPlan, needed: boolean): ReactN
   }
 }
 
-export function OwnerSubscription({ owner, plan }: { owner: OwnerPlan; plan: LeaguePlan }) {
+export function OwnerSubscription({ owner, plan, returned }: {
+  owner: OwnerPlan;
+  plan: LeaguePlan;
+  /** Says only that the owner came back from Stripe, not that anything was paid or changed. */
+  returned?: keyof typeof REFRESH_FOR_MS;
+}) {
   const { billing, canSubscribe, enforced, ownsLeague } = owner;
   const { toast } = useToast();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const open = hasOpenSubscription(owner);
+  const fromCheckout = returned === 'checkout';
+  const unconfirmed = fromCheckout && (billing === 'checkout' || billing === 'processing');
+  const [timedOut, setTimedOut] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const refreshAgain = !timedOut && !refreshing && !leaving && (unconfirmed || returned === 'portal');
   const complimentary = enforced && owner.comp?.through === null;
 
   useEffect(() => {
@@ -80,6 +94,21 @@ export function OwnerSubscription({ owner, plan }: { owner: OwnerPlan; plan: Lea
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
   }, [router]);
+
+  useEffect(() => {
+    if (!returned) return;
+    const timer = setTimeout(() => setTimedOut(true), REFRESH_FOR_MS[returned]);
+    return () => clearTimeout(timer);
+  }, [returned]);
+
+  useEffect(() => {
+    if (!refreshAgain) return;
+    const timer = setInterval(() => {
+      // Offline, a failed refresh would reload the page into the browser's error screen.
+      if (navigator.onLine) startRefresh(() => router.refresh());
+    }, REFRESH_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [refreshAgain, router]);
 
   async function go(path: 'checkout' | 'portal') {
     setLeaving(true);
@@ -123,7 +152,13 @@ export function OwnerSubscription({ owner, plan }: { owner: OwnerPlan; plan: Lea
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
       {open
-        ? <p>{openText(owner, enforced && ownsLeague && !complimentary)}</p>
+        ? (
+          <p role={fromCheckout ? 'status' : undefined}>
+            {!unconfirmed ? openText(owner, enforced && ownsLeague && !complimentary)
+              : !timedOut ? 'Confirming payment. This can take a minute.'
+              : 'Your payment isn’t confirmed yet. This can take longer than a minute. Manage billing checks again.'}
+          </p>
+        )
         : <BeforeSubscribe price={owner.price} ended={billing === 'ended'} plan={plan} />}
       {open && complimentary && (
         <p>
@@ -132,7 +167,7 @@ export function OwnerSubscription({ owner, plan }: { owner: OwnerPlan; plan: Lea
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {canSubscribe && (
+        {canSubscribe && !unconfirmed && (
           <Button type="button" disabled={leaving} onClick={() => void go('checkout')}>
             {open ? 'Continue to payment' : 'Subscribe'}
           </Button>
