@@ -1,6 +1,6 @@
 import 'server-only';
-import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { owner_comps, owner_nights } from '@/lib/db/schema';
+import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { owner_comps, owner_nights, owner_subscriptions as subscriptions } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import type { NightCoverage } from '@/lib/types/billing';
 import type { SiteLeagueCoverage } from '@/lib/types/site-admin';
@@ -39,4 +39,52 @@ export async function setNightsReleased(ex: Executor, eventIds: string[], releas
   if (!eventIds.length) return;
   await ex.update(owner_nights).set({ released_at: released ? sql`clock_timestamp()` : null })
     .where(inArray(owner_nights.event_id, eventIds));
+}
+
+export type OwnerSubscription = typeof subscriptions.$inferSelect;
+
+async function findSubscription(ex: Executor, condition: SQL): Promise<OwnerSubscription | null> {
+  const [row] = await ex.select().from(subscriptions).where(condition);
+  return row ?? null;
+}
+
+export function findBySessionId(ex: Executor, id: string) {
+  return findSubscription(ex, eq(subscriptions.stripe_session_id, id));
+}
+
+export function findBySubscriptionId(ex: Executor, id: string) {
+  return findSubscription(ex, eq(subscriptions.stripe_subscription_id, id));
+}
+
+export function getOpenSubscription(ex: Executor, ownerId: string) {
+  return findSubscription(ex, eq(subscriptions.open_owner_id, ownerId));
+}
+
+export function listOwnerSubscriptions(ex: Executor, ownerId: string) {
+  return ex.select().from(subscriptions).where(eq(subscriptions.owner_id, ownerId))
+    .orderBy(desc(subscriptions.created_at));
+}
+
+export async function insertSubscription(ex: Executor, checkout: Pick<typeof subscriptions.$inferInsert,
+  'owner_id' | 'stripe_session_id' | 'stripe_price_id' | 'stripe_customer_id'>) {
+  const [row] = await ex.insert(subscriptions).values(checkout).returning();
+  return row;
+}
+
+export async function saveSubscription(
+  ex: Executor, { stripe_session_id, version }: Pick<OwnerSubscription, 'stripe_session_id' | 'version'>,
+  state: Pick<OwnerSubscription, 'stripe_customer_id' | 'stripe_subscription_id' | 'status' |
+    'cancels' | 'cancel_at' | 'paid_through' | 'closed_at'>
+): Promise<OwnerSubscription | null> {
+  const [row] = await ex.update(subscriptions).set({
+    status: state.status,
+    cancels: state.cancels,
+    cancel_at: state.cancel_at,
+    stripe_customer_id: sql`coalesce(${subscriptions.stripe_customer_id}, ${state.stripe_customer_id})`,
+    stripe_subscription_id: sql`coalesce(${subscriptions.stripe_subscription_id}, ${state.stripe_subscription_id})`,
+    paid_through: sql`greatest(${subscriptions.paid_through}, ${state.paid_through})`,
+    closed_at: sql`coalesce(${subscriptions.closed_at}, ${state.closed_at})`,
+    version: sql`${subscriptions.version} + 1`,
+  }).where(and(eq(subscriptions.stripe_session_id, stripe_session_id), eq(subscriptions.version, version))).returning();
+  return row ?? null;
 }
