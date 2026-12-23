@@ -29,7 +29,7 @@ export function isPlanNeeded(state: CoverageState, now: Date) {
 export function describeRefusal(latestDate: string | null) {
   return latestDate
     ? `New nights here are covered through ${formatShortDate(latestDate)}. Choose an earlier date.`
-    : 'New nights here need the league owner’s plan, and it doesn’t cover this one.';
+    : 'You can’t add this night. The league owner’s plan doesn’t cover it. Ask them to update it.';
 }
 
 /** `today` is the organizer's local date, the earliest one they can pick. No later date is easier to cover. */

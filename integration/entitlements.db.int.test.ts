@@ -182,7 +182,7 @@ it('gives My Leagues only the caller’s own plan, and only if they own a league
 
 it.each([
   ['co-admin', '2020-01-01', {
-    error: 'New nights here need the league owner’s plan, and it doesn’t cover this one.',
+    error: 'You can’t add this night. The league owner’s plan doesn’t cover it. Ask them to update it.',
     details: { code: 'coverage_required', reason: 'plan_needed', latestDate: null },
   }],
   ['co-admin', '2999-01-01', {
@@ -190,7 +190,7 @@ it.each([
     details: { code: 'coverage_required', reason: 'date_out_of_range', latestDate: '2999-01-01' },
   }],
   ['site admin', '2020-01-01', {
-    error: 'New nights here need the league owner’s plan, and it doesn’t cover this one.',
+    error: 'You can’t add this night. The league owner’s plan doesn’t cover it. Ask them to update it.',
     details: { code: 'coverage_required', reason: 'plan_needed', latestDate: null },
   }],
   ['site admin', '2999-01-01', {
