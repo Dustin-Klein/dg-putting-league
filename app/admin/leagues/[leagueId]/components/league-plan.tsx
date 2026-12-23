@@ -30,7 +30,7 @@ function Notice({ title, detail, action }: { title: string; detail: string; acti
 /** For admins who don't own the league. */
 export function OwnerPlanNeededNotice({ missingOwner }: { missingOwner: boolean }) {
   if (missingOwner) return <Notice title="This league has no owner." detail="Ask a site admin to assign an owner before creating new nights." />;
-  return <Notice title="New nights here need the league owner’s plan." detail="Ask the league owner." />;
+  return <Notice title="You can’t add new nights to this league right now." detail="The league owner’s plan doesn’t cover any more. Ask them to update it." />;
 }
 
 export function PlanNotice({ coverage }: { coverage: OwnerCoverage }) {
