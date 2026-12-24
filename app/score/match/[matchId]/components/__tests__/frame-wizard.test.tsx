@@ -289,6 +289,29 @@ describe('FrameWizard', () => {
       expect(screen.getByRole('button', { name: 'Scoring settings, David scoring on' })).toBeInTheDocument();
       expect(localStorage.getItem('scoring_mode')).toBe('david');
     });
+
+    it('selects each mode by clicking its preview card', async () => {
+      const user = userEvent.setup();
+      render(<FrameWizard {...defaultProps} />);
+      await user.click(screen.getByRole('button', { name: 'Scoring settings' }));
+      const toggle = screen.getByRole('switch', { name: 'David scoring' });
+      const davidCard = screen.getByText('David scoring', { selector: 'span' });
+      const tapCard = screen.getByText('One tap');
+
+      await user.click(davidCard);
+      expect(toggle).toBeChecked();
+      expect(localStorage.getItem('scoring_mode')).toBe('david');
+      await user.click(davidCard);
+      expect(toggle).toBeChecked();
+
+      await user.click(tapCard);
+      expect(toggle).not.toBeChecked();
+      await user.click(tapCard);
+      expect(toggle).not.toBeChecked();
+
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      expect(screen.getAllByRole('radiogroup')).toHaveLength(4);
+    });
   });
 
   describe('Frame navigation', () => {
