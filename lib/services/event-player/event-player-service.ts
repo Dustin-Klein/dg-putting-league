@@ -7,10 +7,10 @@ import {
 import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
 import { PaymentType } from '@/lib/types/player';
 import { EventWithDetails } from '@/lib/types/event';
-import { withTransaction, type Executor, type Tx } from '@/lib/db/tx';
+import { lockEvent, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';
-import { getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
+import { getEventBracketConfig, getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
 import { previewEntryZones, refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 
 /** Number of months of historical frame data used for PFA scoring */
@@ -135,6 +135,27 @@ export async function removePlayerFromEvent(
   await eventPlayerRepo.deleteEventPlayer(pg, eventId, eventPlayerId);
 
   return { success: true };
+}
+
+/**
+ * Remove the listed players who are still unpaid and in the draw. Returns the removed
+ * entry ids: listed players marked paid or removed in the meantime are left out.
+ */
+export async function removeUnpaidPlayers(eventId: string, eventPlayerIds: string[]): Promise<string[]> {
+  const { pg } = await requireEventAdmin(eventId);
+
+  return withTransaction(pg, async (tx) => {
+    await lockEvent(tx, eventId);
+    // Qualification scoring holds the event row FOR SHARE without the event lock; FOR UPDATE waits for it.
+    const event = await getEventBracketConfig(tx, eventId, { lock: 'update' });
+    if (!event) throw new NotFoundError('Event not found');
+    if (event.status !== 'pre-bracket') {
+      throw new BadRequestError(event.status === 'created'
+        ? 'Registration isn’t open for this event yet'
+        : 'The bracket has already started, so players can’t be removed anymore');
+    }
+    return eventPlayerRepo.deleteUnpaidEventPlayers(tx, eventId, eventPlayerIds);
+  });
 }
 
 /**

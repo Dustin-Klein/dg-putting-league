@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, count, eq, gte, inArray, notExists, sql, sum } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, isNull, notExists, sql, sum } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
 import { event_players, events, leagues, frame_results, league_player_settings, players, qualification_frames, team_member_substitutions } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
@@ -177,6 +177,27 @@ export async function getEventPlayersBulk(
 export async function deleteEventPlayer(ex: Executor, eventId: string, eventPlayerId: string): Promise<void> {
   await ex.delete(event_players)
     .where(and(eq(event_players.id, eventPlayerId), eq(event_players.event_id, eventId)));
+}
+
+/**
+ * Delete the listed entries of this event that are still unpaid and in the draw; returns
+ * the deleted ids. One statement, so an entry marked paid meanwhile is kept.
+ */
+export async function deleteUnpaidEventPlayers(
+  ex: Executor,
+  eventId: string,
+  eventPlayerIds: string[]
+): Promise<string[]> {
+  if (eventPlayerIds.length === 0) return [];
+  const rows = await ex.delete(event_players)
+    .where(and(
+      eq(event_players.event_id, eventId),
+      inArray(event_players.id, eventPlayerIds),
+      isNull(event_players.payment_type),
+      notSubstitutedOut(ex, eventId)
+    ))
+    .returning({ id: event_players.id });
+  return rows.map((row) => row.id);
 }
 
 export async function updateEventPlayerPayment(

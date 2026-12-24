@@ -13,6 +13,18 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.3',
+    date: '2026-12-23',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'Remove everyone who hasn’t paid in one step before the bracket starts. Tap Remove unpaid above the player list, check the names and confirm.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.2',
     date: '2026-12-21',
     sections: [
