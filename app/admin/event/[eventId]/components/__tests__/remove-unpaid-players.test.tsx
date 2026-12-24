@@ -28,6 +28,8 @@ const makeEvent = (overrides: object = {}) => ({
   ...overrides,
 }) as unknown as EventWithDetails;
 
+const UNCONFIRMED = 'Couldn’t confirm the removal. Try again, or close this to see the current list.';
+
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const listedNames = () => within(screen.getByRole('list', { name: 'Players to remove' })).getAllByRole('listitem').map((li) => li.textContent);
 const inTable = (name: string) => screen.queryAllByText(name).filter((el) => el.closest('tr')).length > 0;
@@ -128,7 +130,8 @@ it('keeps players the server kept, says so and refreshes', async () => {
 
 it.each([
   ['a server error', () => Promise.resolve({ ok: false, status: 500, json: async () => ({ error: 'Event not found' }) }), 'Event not found'],
-  ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch')), 'Failed to remove players. Please try again.'],
+  ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch')), UNCONFIRMED],
+  ['a gateway error page', () => Promise.resolve({ ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token <'); } }), UNCONFIRMED],
 ])('keeps the dialog open and the roster unchanged after %s', async (_case, respond, message) => {
   const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   fetchMock.mockImplementation(respond);
@@ -139,8 +142,9 @@ it.each([
   expect(button('Remove 2 players')).toBeEnabled();
   expect(inTable('Jo Putter')).toBe(true);
   expect(mockToast).not.toHaveBeenCalled();
-  fireEvent.click(button('Cancel'));
   expect(onRefresh).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(button('Cancel')); });
+  expect(onRefresh).toHaveBeenCalledTimes(1);
   consoleError.mockRestore();
 });
 
@@ -229,9 +233,10 @@ describe('focus after closing', () => {
 });
 
 it.each([
-  ['a refusal without a JSON body', 403, 'Failed to remove players. Please try again.'],
-  ['a success without a readable body', 200, 'The players may have been removed. Close this to see the current list.'],
+  ['a refusal without a JSON body', 403, UNCONFIRMED],
+  ['a success without a readable body', 200, UNCONFIRMED],
 ])('reports %s and refreshes on close', async (_case, status, message) => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   const onRefresh = jest.fn();
   fetchMock.mockResolvedValue({ ok: status < 400, status, json: async () => { throw new SyntaxError('Unexpected token <'); } });
   openDialog(makeEvent(), { onRefresh });
@@ -241,6 +246,7 @@ it.each([
   expect(onRefresh).not.toHaveBeenCalled();
   await act(async () => { fireEvent.click(button('Cancel')); });
   expect(onRefresh).toHaveBeenCalledTimes(1);
+  consoleError.mockRestore();
 });
 
 it.each([
@@ -265,5 +271,116 @@ it.each([
   await act(async () => settle());
   controls().forEach((control) => expect(control).toBeEnabled());
   expect(screen.getByRole('heading', { name: 'Players' })).toHaveFocus();
+  consoleError.mockRestore();
+});
+
+describe('while adds and removals are being saved', () => {
+  let pending: Array<{ method: string; url: string; respond: (body: unknown, ok?: boolean) => Promise<void> }>;
+  let consoleError: jest.SpyInstance;
+  let confirmSpy: jest.SpyInstance;
+  const sam = { id: 'p-sam', full_name: 'Sam Chains', player_number: 42 };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    pending = [];
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/players/search')) return Promise.resolve({ ok: true, json: async () => ({ results: [sam] }) });
+      return new Promise((resolve) => pending.push({
+        method: init!.method!, url,
+        respond: (body, ok = true) => act(async () => resolve({ ok, json: async () => body })),
+      }));
+    });
+    render(<PlayerManagement event={makeEvent()} isAdmin />);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    consoleError.mockRestore();
+    confirmSpy.mockRestore();
+  });
+
+  const removeUnpaid = () => screen.getByRole('button', { name: /^Remove unpaid/, hidden: true });
+  const removeRow = (name: string) =>
+    act(async () => { fireEvent.click(within(screen.getByText(name).closest('tr')!).getByRole('button', { name: 'Remove' })); });
+
+  async function search() {
+    fireEvent.click(button('Add Player'));
+    fireEvent.change(screen.getByPlaceholderText('Search players...'), { target: { value: 'Sam' } });
+    await act(async () => { jest.advanceTimersByTime(300); });
+  }
+  async function addExisting() {
+    await search();
+    await act(async () => { fireEvent.click(screen.getByText('Sam Chains')); });
+  }
+  async function createNew() {
+    await search();
+    fireEvent.click(button('Add New Player'));
+    fireEvent.change(screen.getByLabelText(/Full Name/), { target: { value: 'New Person' } });
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'new@example.com' } });
+    await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Player' })); });
+  }
+
+  it('waits for an added player', async () => {
+    await addExisting();
+    expect(pending.map(({ method, url }) => [method, url])).toEqual([['POST', '/api/event/event-1/players/p-sam']]);
+    expect(removeUnpaid()).toBeDisabled();
+    await pending[0].respond({ data: entry('sam', 'Sam Chains', null, 42) });
+    expect(removeUnpaid()).toBeEnabled();
+    expect(removeUnpaid()).toHaveTextContent('Remove unpaid (3)');
+  });
+
+  it.each([['succeeds', true], ['fails', false]])('waits for a new player whose form was closed, until the request %s', async (_case, ok) => {
+    await createNew();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await act(async () => { jest.runOnlyPendingTimers(); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(removeUnpaid()).toBeDisabled();
+    await pending[0].respond(ok ? { data: entry('new', 'New Person', null, 43) } : { error: 'nope' }, ok);
+    expect(removeUnpaid()).toBeEnabled();
+    expect(removeUnpaid()).toHaveTextContent(`Remove unpaid (${ok ? 3 : 2})`);
+  });
+
+  it.each([['succeeds', true], ['fails', false]])('waits for a single removal until it %s', async (_case, ok) => {
+    await removeRow('Jo Putter');
+    expect(removeUnpaid()).toBeDisabled();
+    await pending[0].respond({}, ok);
+    expect(removeUnpaid()).toBeEnabled();
+    expect(removeUnpaid()).toHaveTextContent(`Remove unpaid (${ok ? 1 : 2})`);
+  });
+
+  it('stays available when a removal is not confirmed', async () => {
+    confirmSpy.mockReturnValue(false);
+    await removeRow('Jo Putter');
+    expect(pending).toHaveLength(0);
+    expect(removeUnpaid()).toBeEnabled();
+  });
+
+  it('waits for the last of several overlapping requests', async () => {
+    await removeRow('Cass Cash');
+    await addExisting();
+    expect(pending).toHaveLength(2);
+    await pending[1].respond({ data: entry('sam', 'Sam Chains', null, 42) });
+    expect(removeUnpaid()).toBeDisabled();
+    await pending[0].respond({}, false);
+    expect(removeUnpaid()).toBeEnabled();
+  });
+});
+
+it.each([
+  ['none', [], { title: 'No one left to remove', description: 'They were already removed or marked paid.' }],
+  ['some', ['jo'], { title: '1 of 2 players removed', description: 'The rest were already removed or marked paid.' }],
+  ['all', ['jo', 'blake'], { title: '2 players removed' }],
+])('retries after an unconfirmed attempt and fits the wording when it removes %s', async (_case, removedIds, message) => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const onRefresh = jest.fn();
+  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(removedResponse(removedIds));
+  openDialog(makeEvent(), { onRefresh });
+  await confirm();
+  expect(screen.getByRole('alert')).toHaveTextContent(UNCONFIRMED);
+  await confirm();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mockToast.mock.calls).toEqual([[message]]);
+  expect(onRefresh).toHaveBeenCalledTimes(1);
   consoleError.mockRestore();
 });

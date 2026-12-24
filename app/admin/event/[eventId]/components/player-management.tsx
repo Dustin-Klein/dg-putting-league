@@ -154,6 +154,9 @@ export function PlayerManagement({
     }
   };
 
+  /** Add and remove requests still running; they can overlap and outlive the form that sent them. */
+  const [pendingRosterEdits, setPendingRosterEdits] = useState(0);
+
   const unpaidPlayers = useMemo(
     () => eligibleRoster(players, event.substituted_out_ids).filter((player) => player.payment_type === null),
     [players, event.substituted_out_ids]
@@ -281,6 +284,7 @@ export function PlayerManagement({
 
   // Handle adding a player to the event
   const handleAddPlayer = async (playerId: string) => {
+    setPendingRosterEdits((count) => count + 1);
     try {
       const response = await fetch(`/api/event/${event.id}/players/${playerId}`, {
         method: 'POST',
@@ -303,6 +307,8 @@ export function PlayerManagement({
         description: 'Failed to add player to event. Please try again.'
       });
       throw error;
+    } finally {
+      setPendingRosterEdits((count) => count - 1);
     }
   };
 
@@ -332,6 +338,7 @@ export function PlayerManagement({
   // Handle creating a new player and adding to the event
   const handleCreatePlayer = async (formData: FormData) => {
     const session = formSessionRef.current;
+    setPendingRosterEdits((count) => count + 1);
     try {
       setIsAddingPlayer(true);
 
@@ -367,6 +374,7 @@ export function PlayerManagement({
       });
       throw error; // Re-throw to be caught by the form's onSubmit
     } finally {
+      setPendingRosterEdits((count) => count - 1);
       if (formSessionRef.current === session) setIsAddingPlayer(false);
     }
   };
@@ -383,6 +391,7 @@ export function PlayerManagement({
       return;
     }
 
+    setPendingRosterEdits((count) => count + 1);
     try {
       const response = await fetch(`/api/event/${event.id}/players/${eventPlayerId}`, {
         method: 'DELETE',
@@ -400,6 +409,8 @@ export function PlayerManagement({
         title: 'Error',
         description: 'Failed to remove player from event',
       });
+    } finally {
+      setPendingRosterEdits((count) => count - 1);
     }
   };
 
@@ -462,7 +473,7 @@ export function PlayerManagement({
             eventId={event.id}
             unpaid={unpaidPlayers}
             deletesFrames={event.qualification_round_enabled}
-            disabled={refreshing || updatingPayment.size > 0}
+            disabled={refreshing || pendingRosterEdits > 0 || updatingPayment.size > 0}
             onRemoved={(ids) => {
               const removed = new Set(ids);
               setPlayers((prev) => prev.filter((player) => !removed.has(player.id)));

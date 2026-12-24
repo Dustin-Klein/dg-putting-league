@@ -14,46 +14,34 @@ import {
 import { useToast } from '@/components/ui/use-toast';
 import type { EventPlayer } from '@/lib/types/player';
 
-const FAILED = 'Failed to remove players. Please try again.';
-const UNCONFIRMED = 'The players may have been removed. Close this to see the current list.';
+const UNCONFIRMED = 'Couldn’t confirm the removal. Try again, or close this to see the current list.';
 
 const countPlayers = (count: number) => `${count} ${count === 1 ? 'player' : 'players'}`;
 
-type RemovalResult =
-  | { removedIds: string[] }
-  /** `stale`: the server refused or its answer was unreadable, so this page is probably out of date. */
-  | { error: string; stale: boolean };
-
-function removalToast(removed: number, listed: number) {
+/** `retried`: an earlier attempt failed but may have removed players before its response was lost. */
+function removalToast(removed: number, listed: number, retried: boolean) {
   if (removed === listed) return { title: `${countPlayers(removed)} removed` };
+  const reason = retried ? 'already removed or marked paid' : 'marked paid or removed on another device';
   if (removed === 0) {
-    return { title: 'No players removed', description: 'They were marked paid or removed on another device.' };
+    return { title: retried ? 'No one left to remove' : 'No players removed', description: `They were ${reason}.` };
   }
-  return {
-    title: `${removed} of ${countPlayers(listed)} removed`,
-    description: 'The rest were marked paid or removed on another device.',
-  };
+  return { title: `${removed} of ${countPlayers(listed)} removed`, description: `The rest were ${reason}.` };
 }
 
-async function deleteUnpaid(eventId: string, eventPlayerIds: string[]): Promise<RemovalResult> {
-  let response: Response;
+async function deleteUnpaid(eventId: string, eventPlayerIds: string[]): Promise<{ removedIds: string[] } | { error: string }> {
   try {
-    response = await fetch(`/api/event/${eventId}/players`, {
+    const response = await fetch(`/api/event/${eventId}/players`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ eventPlayerIds }),
     });
+    const body = await response.json();
+    if (response.ok && Array.isArray(body.data?.removedIds)) return { removedIds: body.data.removedIds };
+    return { error: body.error || UNCONFIRMED };
   } catch (error) {
     console.error('Failed to remove unpaid players:', error);
-    return { error: FAILED, stale: false };
+    return { error: UNCONFIRMED };
   }
-
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    return { error: body?.error || FAILED, stale: response.status >= 400 && response.status < 500 };
-  }
-  const removedIds = body?.data?.removedIds;
-  return Array.isArray(removedIds) ? { removedIds } : { error: UNCONFIRMED, stale: true };
 }
 
 /** Button and confirmation that take every unpaid player off the event at once. */
@@ -71,7 +59,7 @@ export function RemoveUnpaidPlayers({
   deletesFrames: boolean;
   disabled: boolean;
   onRemoved: (eventPlayerIds: string[]) => void;
-  /** The server kept some of the listed players or refused, so the caller's event is out of date. */
+  /** The server kept some listed players or an attempt failed, so the caller's event may be out of date. */
   onStale?: () => void;
   /** Takes focus when the dialog closes and the button is gone or about to go. */
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -104,14 +92,14 @@ export function RemoveUnpaidPlayers({
     setRemoving(false);
     if ('error' in result) {
       setError(result.error);
-      if (result.stale) staleRef.current = true;
+      staleRef.current = true;
       return;
     }
 
     const { removedIds } = result;
-    if (removedIds.length < listed.length) staleRef.current = true;
     onRemoved(removedIds);
-    toast(removalToast(removedIds.length, listed.length));
+    toast(removalToast(removedIds.length, listed.length, staleRef.current));
+    if (removedIds.length < listed.length) staleRef.current = true;
     close();
   };
 
