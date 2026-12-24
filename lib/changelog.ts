@@ -14,7 +14,7 @@ export interface ChangelogRelease {
 export const changelog: ChangelogRelease[] = [
   {
     version: '0.11.3',
-    date: '2026-12-23',
+    date: '2026-12-24',
     sections: [
       {
         title: 'New',
