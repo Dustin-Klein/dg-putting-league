@@ -59,10 +59,12 @@ export function ScoringSettingsButton({ className }: { className?: string }) {
             />
           </div>
 
+          {/* Pointer shortcut only: the switch above is the accessible control, so nothing in here may be focusable. */}
           <div aria-hidden="true" className="grid grid-cols-2 gap-2">
             <div
+              onClick={() => setMode('tap')}
               className={cn(
-                'flex flex-col items-center gap-2 rounded-xl border-2 bg-background p-2.5',
+                'flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 bg-background p-2.5',
                 david ? 'border-transparent opacity-60' : 'border-foreground'
               )}
             >
@@ -77,8 +79,9 @@ export function ScoringSettingsButton({ className }: { className?: string }) {
               </span>
             </div>
             <div
+              onClick={() => setMode('david')}
               className={cn(
-                'flex flex-col items-center gap-2 rounded-xl border-2 bg-background p-2.5',
+                'flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 bg-background p-2.5',
                 david ? 'border-foreground' : 'border-transparent opacity-60'
               )}
             >
