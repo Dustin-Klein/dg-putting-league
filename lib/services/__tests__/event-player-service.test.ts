@@ -5,6 +5,7 @@
  * - addPlayerToEvent()
  * - createPlayerInEvent()
  * - removePlayerFromEvent()
+ * - removeUnpaidPlayers()
  * - updatePlayerPayment()
  * - computePoolAssignments()
  */
@@ -38,6 +39,7 @@ jest.mock('@/lib/services/event', () => ({
 
 jest.mock('@/lib/db/tx', () => ({
   withTransaction: jest.fn(async (ex, fn) => fn(ex)),
+  lockEvent: jest.fn(),
 }));
 
 jest.mock('@/lib/services/handicap/snapshot', () => ({
@@ -46,6 +48,7 @@ jest.mock('@/lib/services/handicap/snapshot', () => ({
 
 jest.mock('@/lib/repositories/event-repository.db', () => ({
   getNewEventPlayerIds: jest.fn(),
+  getEventBracketConfig: jest.fn(),
 }));
 
 jest.mock('@/lib/repositories/player-repository.db', () => ({
@@ -57,6 +60,7 @@ jest.mock('@/lib/repositories/event-player-repository.db', () => ({
   insertEventPlayer: jest.fn(),
   getEventPlayer: jest.fn(),
   deleteEventPlayer: jest.fn(),
+  deleteUnpaidEventPlayers: jest.fn(),
   updateEventPlayerPayment: jest.fn(),
   getQualificationScores: jest.fn(),
   getPfaScoresBulk: jest.fn(),
@@ -68,12 +72,13 @@ import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';
-import { withTransaction } from '@/lib/db/tx';
-import { getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
+import { lockEvent, withTransaction } from '@/lib/db/tx';
+import { getEventBracketConfig, getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
 import {
   addPlayerToEvent,
   createPlayerInEvent,
   removePlayerFromEvent,
+  removeUnpaidPlayers,
   updatePlayerPayment,
   computePoolAssignments,
   computePlayerScores,
@@ -245,6 +250,45 @@ describe('Event Player Service', () => {
       await expect(removePlayerFromEvent(eventId, eventPlayerId)).rejects.toThrow(
         'Players can only be removed from events in pre-bracket status'
       );
+    });
+  });
+
+  describe('removeUnpaidPlayers', () => {
+    const calls: string[] = [];
+    beforeEach(() => {
+      calls.length = 0;
+      jest.mocked(lockEvent).mockImplementation(async () => { calls.push('event lock'); });
+      jest.mocked(getEventBracketConfig).mockImplementation(async (_tx, _id, opts) => {
+        calls.push(`event row ${opts?.lock}`);
+        return { status: 'pre-bracket' } as never;
+      });
+      jest.mocked(eventPlayerRepo.deleteUnpaidEventPlayers).mockImplementation(async () => {
+        calls.push('delete');
+        return ['ep-1'];
+      });
+    });
+
+    it('deletes under the event locks and returns the ids that were removed', async () => {
+      expect(await removeUnpaidPlayers('event-123', ['ep-1', 'ep-2'])).toEqual(['ep-1']);
+      expect(withTransaction).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(['event lock', 'event row update', 'delete']);
+      expect(eventPlayerRepo.deleteUnpaidEventPlayers).toHaveBeenCalledWith(mockSupabase, 'event-123', ['ep-1', 'ep-2']);
+    });
+
+    it.each([
+      ['has started its bracket', { status: 'bracket' }, 'The bracket has already started, so players can’t be removed anymore'],
+      ['is not open yet', { status: 'created' }, 'Registration isn’t open for this event yet'],
+      ['is gone', null, 'Event not found'],
+    ])('removes nobody when the locked event %s', async (_case, locked, message) => {
+      jest.mocked(getEventBracketConfig).mockResolvedValue(locked as never);
+      await expect(removeUnpaidPlayers('event-123', ['ep-1'])).rejects.toThrow(message);
+      expect(eventPlayerRepo.deleteUnpaidEventPlayers).not.toHaveBeenCalled();
+    });
+
+    it('requires an event admin', async () => {
+      (requireEventAdmin as jest.Mock).mockRejectedValue(new ForbiddenError('Insufficient permissions'));
+      await expect(removeUnpaidPlayers('event-123', ['ep-1'])).rejects.toThrow(ForbiddenError);
+      expect(withTransaction).not.toHaveBeenCalled();
     });
   });
 

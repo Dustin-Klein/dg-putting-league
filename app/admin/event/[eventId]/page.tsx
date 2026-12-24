@@ -21,7 +21,7 @@ function EventContent({
   event: EventWithDetails;
   isAdmin: boolean;
   onPlayersUpdate: (players: EventWithDetails['players']) => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
 }) {
   const hasEntryFee = event.entry_fee_per_player != null;
 
@@ -91,7 +91,7 @@ function EventContent({
     );
   }
 
-  return <PlayerManagement event={event} isAdmin={isAdmin} onPlayersUpdate={onPlayersUpdate} />;
+  return <PlayerManagement event={event} isAdmin={isAdmin} onPlayersUpdate={onPlayersUpdate} onRefresh={onRefresh} />;
 }
 
 class EventAccessLostError extends Error {}

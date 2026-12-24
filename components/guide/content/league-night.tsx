@@ -137,6 +137,10 @@ export const leagueNightPage: GuidePage = {
             until the bracket starts.
           </p>
           <p>
+            Some people never showed up or paid? Tap <Ui dynamic>Remove unpaid (3)</Ui> above the
+            list, check the names and confirm to take them all off at once.
+          </p>
+          <p>
             On a handicap night, the <Ui>Zone</Ui> column shows where each player putts from. To
             fix one, see <GuideLink to="handicaps-night#zone-on-the-night">Fix someone’s zone on the night</GuideLink>.
           </p>

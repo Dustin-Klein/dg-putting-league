@@ -22,10 +22,12 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { offersDefaultPool } from '@/lib/utils/default-pool';
+import { eligibleRoster } from '@/lib/utils/roster-check';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 import { createClient } from '@/lib/supabase/client';
 import { useDebouncedCallback } from 'use-debounce';
 import { EntryZoneCell, ZoneLadderChip } from './event-handicap';
+import { RemoveUnpaidPlayers } from './remove-unpaid-players';
 
 interface QualificationStatus {
   event_player_id: string;
@@ -38,16 +40,20 @@ interface QualificationStatus {
 export function PlayerManagement({
   event,
   isAdmin,
-  onPlayersUpdate
+  onPlayersUpdate,
+  onRefresh,
 }: {
   event: EventWithDetails;
   isAdmin: boolean;
   onPlayersUpdate?: (players: EventWithDetails['players']) => void;
+  /** Re-fetches the event, for when this roster turns out to be stale. */
+  onRefresh?: () => Promise<void>;
 }) {
   const { toast } = useToast();
   const [players, setPlayers] = useState(event.players ?? []);
   const [qualificationStatus, setQualificationStatus] = useState<Record<string, QualificationStatus>>({});
   const isInitialMount = useRef(true);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Keep local state in sync with incoming event data
   useEffect(() => {
@@ -133,6 +139,25 @@ export function PlayerManagement({
   const showDefaultPool = offersDefaultPool(event);
   const showZoneColumn = event.handicap_enabled;
   const substitutedOut = useMemo(() => new Set(event.substituted_out_ids), [event.substituted_out_ids]);
+
+  // Roster edits wait for this refresh: its response may predate them and would overwrite them.
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshStaleRoster = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } catch (error) {
+      console.error('Failed to refresh roster:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const unpaidPlayers = useMemo(
+    () => eligibleRoster(players, event.substituted_out_ids).filter((player) => player.payment_type === null),
+    [players, event.substituted_out_ids]
+  );
 
   const handleSort = (column: string) => {
     setSortConfig(prev => {
@@ -430,8 +455,22 @@ export function PlayerManagement({
     <div className="space-y-6">
       {isAdmin && <KeptTeamsNotice event={event} />}
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="mr-auto text-2xl font-bold">Players</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="mr-auto text-2xl font-bold outline-hidden">Players</h2>
         {showZoneColumn && <ZoneLadderChip />}
+        {isAdmin && event.status === 'pre-bracket' && (
+          <RemoveUnpaidPlayers
+            eventId={event.id}
+            unpaid={unpaidPlayers}
+            deletesFrames={event.qualification_round_enabled}
+            disabled={refreshing || updatingPayment.size > 0}
+            onRemoved={(ids) => {
+              const removed = new Set(ids);
+              setPlayers((prev) => prev.filter((player) => !removed.has(player.id)));
+            }}
+            onStale={refreshStaleRoster}
+            fallbackFocusRef={headingRef}
+          />
+        )}
         {isAdmin && event.status === 'pre-bracket' && (
           <Button variant="outline" asChild>
             <Link href={`/admin/event/${event.id}/roster`}>
@@ -443,7 +482,7 @@ export function PlayerManagement({
         {isAdmin && event.status === 'pre-bracket' && (
           <Dialog open={isDialogOpen} onOpenChange={handleDialogOpenChange}>
             <DialogTrigger asChild>
-              <Button>
+              <Button disabled={refreshing}>
                 <UserPlus className="mr-2 h-4 w-4" />
                 Add Player
               </Button>
@@ -723,7 +762,7 @@ export function PlayerManagement({
                           const paymentType = value === 'unpaid' ? null : value as PaymentType;
                           handlePaymentChange(eventPlayer.id, eventPlayer.player.id, paymentType);
                         }}
-                        disabled={!isAdmin || event.status !== 'pre-bracket' || updatingPayment.has(eventPlayer.id)}
+                        disabled={!isAdmin || event.status !== 'pre-bracket' || refreshing || updatingPayment.has(eventPlayer.id)}
                       >
                         <SelectTrigger className={`w-[130px] h-8 ${eventPlayer.payment_type ? 'ring-2 ring-success/60' : ''} ${updatingPayment.has(eventPlayer.id) ? 'opacity-50' : ''}`}>
                           <SelectValue />
@@ -782,7 +821,7 @@ export function PlayerManagement({
                         variant="ghost"
                         size="sm"
                         onClick={() => handleRemovePlayer(eventPlayer)}
-                        disabled={isAddingPlayer}
+                        disabled={isAddingPlayer || refreshing}
                       >
                         <X className="h-4 w-4" />
                         <span className="sr-only">Remove</span>
