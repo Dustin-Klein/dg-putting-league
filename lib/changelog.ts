@@ -13,6 +13,18 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.5',
+    date: '2026-12-24',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'While second chance sign-ups are open, tap Present on TV on the admin or public main bracket. Move the mouse to the top of the screen and click Show second chance to see who’s in and who can still sign up.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.4',
     date: '2026-12-24',
     sections: [
