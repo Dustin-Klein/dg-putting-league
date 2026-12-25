@@ -25,6 +25,11 @@ export function isBracketPubliclyVisible(e: EventVisibilityFields): boolean {
   return e.status === 'bracket' || e.status === 'completed';
 }
 
+/** Only the signup summary is public while the linked second chance is still private. */
+export function isSecondChanceSignupPubliclyVisible(parent: EventStatus, child: EventStatus): boolean {
+  return (parent === 'bracket' || parent === 'completed') && (child === 'created' || child === 'pre-bracket');
+}
+
 /** Lanes: only while the bracket is being played. */
 export function isLanesPubliclyVisible(e: EventVisibilityFields): boolean {
   return e.status === 'bracket';

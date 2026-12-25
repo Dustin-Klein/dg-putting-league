@@ -3,6 +3,7 @@ import {
   isEventPubliclyVisible,
   isLanesPubliclyVisible,
   isQualificationPubliclyVisible,
+  isSecondChanceSignupPubliclyVisible,
 } from '../auth/visibility';
 import type { EventStatus } from '@/lib/types/event';
 
@@ -24,6 +25,15 @@ describe('visibility', () => {
     expect(isBracketPubliclyVisible(event('pre-bracket', true))).toBe(false);
     expect(isBracketPubliclyVisible(event('bracket'))).toBe(true);
     expect(isBracketPubliclyVisible(event('completed'))).toBe(true);
+  });
+
+  it('shows only open signups on a public bracket', () => {
+    expect(isSecondChanceSignupPubliclyVisible('created', 'created')).toBe(false);
+    expect(isSecondChanceSignupPubliclyVisible('pre-bracket', 'created')).toBe(false);
+    expect(isSecondChanceSignupPubliclyVisible('bracket', 'created')).toBe(true);
+    expect(isSecondChanceSignupPubliclyVisible('completed', 'pre-bracket')).toBe(true);
+    expect(isSecondChanceSignupPubliclyVisible('bracket', 'bracket')).toBe(false);
+    expect(isSecondChanceSignupPubliclyVisible('completed', 'completed')).toBe(false);
   });
 
   it('shows lanes only during bracket play', () => {

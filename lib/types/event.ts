@@ -120,6 +120,14 @@ export interface SecondChanceSummary {
   zones_available: boolean;
 }
 
+export interface SecondChanceSignup {
+  pending: string[];
+  signed_up: string[];
+  other_signups: number;
+  knocked_out: number;
+  entry_fee: number | null;
+}
+
 export interface SecondChancePlayer {
   player_id: string;
   full_name: string;
