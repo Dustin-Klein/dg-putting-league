@@ -35,7 +35,8 @@ interface SecondChanceRailProps {
 
 /**
  * Who can still sign up for the second chance, beside the TV bracket. Sized in `em` from the
- * screen (16px at 1920x1080), so every TV gets the same proportions.
+ * screen (16px at 1920x1080), so every TV gets the same proportions. The 9px floor keeps the text
+ * and QR code usable in narrow windows, which have height to spare.
  */
 export function SecondChanceRail({ signup, accessCode }: SecondChanceRailProps) {
   const [tick, setTick] = useState(0);
@@ -50,7 +51,7 @@ export function SecondChanceRail({ signup, accessCode }: SecondChanceRailProps) 
   return (
     <aside
       aria-label="Second chance"
-      className={`mt-[1em] mr-[1em] mb-[0.75em] flex shrink-0 flex-col gap-[0.75em] text-[length:min(100vw/120,100vh/67.5)] ${wide ? 'w-[35em]' : 'w-[27.5em]'}`}
+      className={`mt-[1em] mr-[1em] mb-[0.75em] flex shrink-0 flex-col gap-[0.75em] text-[length:min(100vh/67.5,max(100vw/120,9px))] ${wide ? 'w-[35em]' : 'w-[27.5em]'}`}
     >
       {accessCode && <ScorePanel accessCode={accessCode} docked />}
       <section className="flex min-h-0 flex-1 flex-col gap-[1.125em] overflow-hidden rounded-[1.125em] border bg-card px-[1.5em] pt-[1.375em] pb-[1.25em]">

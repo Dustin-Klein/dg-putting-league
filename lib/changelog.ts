@@ -19,7 +19,7 @@ export const changelog: ChangelogRelease[] = [
       {
         title: 'New',
         items: [
-          'While second chance sign-ups are open, tap Present on TV on the admin or public main bracket. Move the mouse to the top of the screen and click Show second chance to see who’s in and who can still sign up.',
+          'While second chance sign-ups are open, open the main bracket on the screen connected to the TV. Tap Show second chance on TV, then Present on TV, to list who’s in and who can still sign up. The screen must be at least as wide as it is tall.',
         ],
       },
     ],

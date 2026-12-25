@@ -38,21 +38,22 @@ export const bracketPlayPage: GuidePage = {
       body: (
         <Steps>
           <li>
+            Do these steps in one browser tab on the screen connected to the TV.
             To let players scan in for scoring, open the admin <Ui>Full View</Ui>. Its presentation
             shows the QR code and <Ui>Access Code</Ui>. To keep both off the TV, open{' '}
             <Ui>Public bracket</Ui> from the event header instead.
           </li>
-          <li>Tap <Ui>Present on TV</Ui> on the screen connected to the TV.</li>
           <li>
-            Move the mouse to the top edge of the screen to show the buttons. They hide again
-            when the mouse moves away.
-          </li>
-          <li>
-            On a wide screen, tap <Ui>Show second chance</Ui> while sign-ups are open. Beside
-            the main bracket, you’ll see who’s been knocked out and hasn’t signed up yet.
+            While second chance sign-ups are open, tap <Ui>Show second chance on TV</Ui> above the
+            main bracket to list who’s been knocked out and hasn’t signed up yet.
             Check <Ui>Already signed up</Ui> to see who’s in. Players who weren’t in the main
             event are shown only as a separate count, not by name. The lists refresh every 15
-            seconds. Tap <Ui>Hide second chance</Ui> to give the bracket the full screen again.
+            seconds. They need a screen at least as wide as it is tall.
+          </li>
+          <li>Tap <Ui>Present on TV</Ui>.</li>
+          <li>
+            Move the mouse to the top edge of the screen to show the buttons, including{' '}
+            <Ui>Hide second chance</Ui>. They hide again when the mouse moves away.
           </li>
           <li>
             Use <Ui>Hide finished</Ui> to focus on remaining matches. Choose <Ui>Auto-fit</Ui> to

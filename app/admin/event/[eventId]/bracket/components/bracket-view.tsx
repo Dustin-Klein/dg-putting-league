@@ -8,7 +8,8 @@ import type { Team } from '@/lib/types/team';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import type { EventStatus } from '@/lib/types/event';
 import { Status } from 'brackets-model';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, RotateCcw } from 'lucide-react';
+import type { SecondChanceChoice } from '@/lib/hooks/use-second-chance-signup';
 import { MatchCard } from './match-card';
 import { groupDisplayName } from '@/lib/types/bracket';
 import { groupRole, stageFormat, type GroupRole } from '@/lib/brackets/format';
@@ -337,6 +338,9 @@ export function useHideFinished() {
   return [hideFinished, setHideFinished] as const;
 }
 
+const TOGGLE_CLASSES =
+  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border-[1.5px] border-input px-3 text-sm font-semibold transition-colors hover:bg-muted';
+
 export function HideFinishedToggle({
   hideFinished,
   onToggle,
@@ -351,10 +355,21 @@ export function HideFinishedToggle({
       type="button"
       onClick={onToggle}
       aria-pressed={hideFinished}
-      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border-[1.5px] border-input px-3 text-sm font-semibold transition-colors hover:bg-muted ${className ?? ''}`}
+      className={`${TOGGLE_CLASSES} ${className ?? ''}`}
     >
       {hideFinished ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
       {hideFinished ? 'Show finished' : 'Hide finished'}
+    </button>
+  );
+}
+
+/** Sets whether the TV view opens with the second chance rail. */
+export function SecondChanceToggle({ secondChance: { signup, show, toggle } }: { secondChance: SecondChanceChoice }) {
+  if (!signup) return null;
+  return (
+    <button type="button" onClick={toggle} aria-pressed={show} className={TOGGLE_CLASSES}>
+      <RotateCcw className="h-4 w-4" />
+      {show ? 'Hide second chance on TV' : 'Show second chance on TV'}
     </button>
   );
 }

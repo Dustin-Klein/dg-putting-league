@@ -56,7 +56,7 @@ export function PresentationOverlay({
             ${isVisible ? 'translate-y-0' : '-translate-y-full'}
           `}
         >
-          <div className="flex items-center justify-between px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-2">
             {/* Stage name and scale */}
             <div className="flex items-center gap-4">
               <span className="font-semibold text-lg">{stageName}</span>

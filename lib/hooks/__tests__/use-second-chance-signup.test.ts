@@ -12,12 +12,23 @@ const ok = (name: string) => ({ ok: true, json: async () => ({ signup: signupOf(
 const fetchMock = jest.fn();
 const advance = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 
+let visibility: DocumentVisibilityState;
+const setVisibility = (next: DocumentVisibilityState) => act(async () => {
+  visibility = next;
+  document.dispatchEvent(new Event('visibilitychange'));
+});
+
 beforeEach(() => {
+  visibility = 'visible';
+  jest.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   jest.useFakeTimers();
   fetchMock.mockReset();
   global.fetch = fetchMock;
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 describe('useSecondChanceSignup', () => {
   it('keeps the last list through failed reads and recovers', async () => {
@@ -83,5 +94,39 @@ describe('useSecondChanceSignup', () => {
     unmount();
     await advance(SECOND_CHANCE_POLL_MS * 2);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses while the tab is hidden and reads at once when shown again', async () => {
+    fetchMock.mockImplementation(async () => ok('Blake'));
+    const { result } = renderHook(() => useSecondChanceSignup('event-1', true));
+    await advance(0);
+
+    await setVisibility('hidden');
+    await advance(SECOND_CHANCE_POLL_MS * 3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current.signup?.pending).toEqual(['Blake']);
+
+    await setVisibility('visible');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(SECOND_CHANCE_POLL_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not read when shown again while disabled or after unmount', async () => {
+    fetchMock.mockImplementation(async () => ok('Blake'));
+    const { rerender, unmount } = renderHook(({ on }) => useSecondChanceSignup('event-1', on), {
+      initialProps: { on: false },
+    });
+    await setVisibility('hidden');
+    await setVisibility('visible');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender({ on: true });
+    await advance(0);
+    rerender({ on: false });
+    await setVisibility('visible');
+    unmount();
+    await setVisibility('visible');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

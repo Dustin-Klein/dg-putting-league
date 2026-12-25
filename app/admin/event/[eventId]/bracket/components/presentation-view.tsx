@@ -4,22 +4,21 @@ import { useEffect, useRef, useState } from 'react';
 import type { Match } from 'brackets-model';
 import { useAutoScale } from '@/lib/hooks/use-auto-scale';
 import { useMediaQuery } from '@/lib/hooks/use-media-query';
-import { useSecondChanceSignup } from '@/lib/hooks/use-second-chance-signup';
+import type { SecondChanceChoice } from '@/lib/hooks/use-second-chance-signup';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { BracketView } from './bracket-view';
 import { PresentationLegend, PresentationOverlay } from './presentation-overlay';
 import { SecondChanceRail } from './second-chance-rail';
 
-const RAIL_SCREENS = '(min-width: 1024px) and (min-aspect-ratio: 4/3)';
-const SHOW_SECOND_CHANCE_KEY = 'bracket-show-second-chance';
+const RAIL_SCREENS = '(min-width: 768px) and (min-aspect-ratio: 1/1)';
 
 interface PresentationViewProps {
-  eventId: string;
   data: BracketWithTeams;
   /** Scale used when auto-fit is off, where 1 is full size. */
   manualScale: number;
   hideFinished: boolean;
   onToggleHideFinished: () => void;
+  secondChance: SecondChanceChoice;
   onMatchClick: (match: Match, displayNumber: number) => void;
   onRefresh: () => void;
   isRefreshing: boolean;
@@ -31,11 +30,11 @@ interface PresentationViewProps {
 
 /** Full-screen "Present on TV" bracket. Mount it when presenting starts: it measures on mount. */
 export function PresentationView({
-  eventId,
   data,
   manualScale,
   hideFinished,
   onToggleHideFinished,
+  secondChance,
   onMatchClick,
   onRefresh,
   isRefreshing,
@@ -50,18 +49,8 @@ export function PresentationView({
   const { autoScale, recalculate } = useAutoScale(containerRef, contentRef);
 
   const canShowRail = useMediaQuery(RAIL_SCREENS);
-  const { signup, refresh: refreshSignup } = useSecondChanceSignup(eventId, canShowRail);
-  const [showSecondChance, setShowSecondChance] = useState(
-    () => sessionStorage.getItem(SHOW_SECOND_CHANCE_KEY) === 'true'
-  );
-  const railSignup = showSecondChance ? signup : null;
-
-  const toggleSecondChance = () => {
-    const next = !showSecondChance;
-    setShowSecondChance(next);
-    sessionStorage.setItem(SHOW_SECOND_CHANCE_KEY, String(next));
-    if (next) refreshSignup();
-  };
+  const signup = canShowRail ? secondChance.signup : null;
+  const railSignup = secondChance.show ? signup : null;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -110,8 +99,8 @@ export function PresentationView({
         onToggleHideFinished={onToggleHideFinished}
         isRefreshing={isRefreshing}
         accessCode={railSignup ? undefined : accessCode}
-        showSecondChance={showSecondChance}
-        onToggleSecondChance={signup ? toggleSecondChance : undefined}
+        showSecondChance={secondChance.show}
+        onToggleSecondChance={signup ? secondChance.toggle : undefined}
       />
       <div className="flex min-h-0 w-full flex-1">
         <div
