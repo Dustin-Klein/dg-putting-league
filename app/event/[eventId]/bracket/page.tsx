@@ -4,11 +4,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Match } from 'brackets-model';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchResultsDialog, PresentationLegend, PresentationOverlay, useHideFinished, type BracketCanvasHandle } from '@/app/admin/event/[eventId]/bracket/components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchResultsDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from '@/app/admin/event/[eventId]/bracket/components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { useAutoScale } from '@/lib/hooks/use-auto-scale';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 
 export default function PublicBracketPage({
@@ -27,12 +26,6 @@ export default function PublicBracketPage({
   const canvasRef = useRef<BracketCanvasHandle>(null);
   const [hideFinished, setHideFinished] = useHideFinished();
   const [isPresentationMode, setIsPresentationMode] = useState(false);
-  const [isAutoScaleEnabled, setIsAutoScaleEnabled] = useState(true);
-  const [isMeasuring, setIsMeasuring] = useState(false);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const { autoScale, recalculate } = useAutoScale(containerRef, contentRef);
 
   useEffect(() => {
     params.then((p) => setEventId(p.eventId));
@@ -116,64 +109,9 @@ export default function PublicBracketPage({
     };
   }, [eventId, bracketRefresh]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isPresentationMode) {
-        setIsPresentationMode(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPresentationMode]);
-
-  useEffect(() => {
-    if (isMeasuring && isPresentationMode && bracketData) {
-      let innerRaf: number;
-      const outerRaf = requestAnimationFrame(() => {
-        innerRaf = requestAnimationFrame(() => {
-          recalculate();
-          setIsMeasuring(false);
-        });
-      });
-      return () => {
-        cancelAnimationFrame(outerRaf);
-        cancelAnimationFrame(innerRaf);
-      };
-    }
-  }, [isMeasuring, isPresentationMode, bracketData, recalculate]);
-
-  const prevBracketDataRef = useRef(bracketData);
-  useEffect(() => {
-    if (isPresentationMode && !isMeasuring && bracketData !== prevBracketDataRef.current) {
-      prevBracketDataRef.current = bracketData;
-      const rafId = requestAnimationFrame(() => {
-        recalculate();
-      });
-      return () => cancelAnimationFrame(rafId);
-    }
-  }, [bracketData, isPresentationMode, isMeasuring, recalculate]);
-
-  // Hiding finished matches changes the bracket's size, so the TV fit must be redone.
-  useEffect(() => {
-    if (!isPresentationMode || isMeasuring) return;
-    const rafId = requestAnimationFrame(() => recalculate());
-    return () => cancelAnimationFrame(rafId);
-  }, [hideFinished, isPresentationMode, isMeasuring, recalculate]);
-
   const handleMatchClick = (match: Match) => {
     setSelectedMatch(match);
     setIsDialogOpen(true);
-  };
-
-  const enterPresentationMode = () => {
-    setIsMeasuring(true);
-    setIsPresentationMode(true);
-    setIsAutoScaleEnabled(true);
-  };
-
-  const exitPresentationMode = () => {
-    setIsPresentationMode(false);
   };
 
   if (loading && !bracketData) {
@@ -227,45 +165,20 @@ export default function PublicBracketPage({
     );
   }
 
-  const effectiveScale = isMeasuring ? 1 : (isAutoScaleEnabled ? autoScale : scale / 100);
-
   if (isPresentationMode) {
     return (
-      <div className="fixed inset-0 z-40 flex flex-col bg-background">
-        <PresentationOverlay
-          stageName={bracketData.bracket.stage.name}
-          scale={effectiveScale}
-          isAutoScale={isAutoScaleEnabled}
-          onToggleAutoScale={() => setIsAutoScaleEnabled(!isAutoScaleEnabled)}
-          onRefresh={bracketRefresh.refresh}
-          onExit={exitPresentationMode}
+      <>
+        <PresentationView
+          data={bracketData}
+          manualScale={scale / 100}
           hideFinished={hideFinished}
           onToggleHideFinished={() => setHideFinished((prev) => !prev)}
+          onMatchClick={handleMatchClick}
+          onRefresh={bracketRefresh.refresh}
           isRefreshing={loading}
+          onExit={() => setIsPresentationMode(false)}
+          readOnly
         />
-        <div
-          ref={containerRef}
-          className="min-h-0 w-full flex-1 overflow-hidden flex items-center justify-center"
-        >
-          <div
-            ref={contentRef}
-            style={{
-              transform: `scale(${effectiveScale})`,
-              transformOrigin: 'center center',
-              visibility: isMeasuring ? 'hidden' : 'visible',
-            }}
-          >
-            <BracketView
-              data={bracketData}
-              eventStatus={bracketData.eventStatus}
-              onMatchClick={handleMatchClick}
-              readOnly
-              compact
-              hideFinished={hideFinished}
-            />
-          </div>
-        </div>
-        <PresentationLegend />
         {eventId && (
           <MatchResultsDialog
             match={selectedMatch}
@@ -274,7 +187,7 @@ export default function PublicBracketPage({
             onOpenChange={setIsDialogOpen}
           />
         )}
-      </div>
+      </>
     );
   }
 
@@ -287,7 +200,7 @@ export default function PublicBracketPage({
         onBack={() => router.back()}
         onRefresh={bracketRefresh.refresh}
         isRefreshing={loading}
-        onPresent={enterPresentationMode}
+        onPresent={() => setIsPresentationMode(true)}
         statsHref={eventId ? `/event/${eventId}/stats` : undefined}
       />
 
