@@ -23,7 +23,7 @@ export default async function CreateLeaguePage() {
             className="inline-flex min-h-8 w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
-            My Leagues
+            Manage leagues
           </Link>
           <h1 className="font-score text-5xl leading-none font-bold">Create New League</h1>
           <p className="text-muted-foreground">

@@ -69,7 +69,7 @@ async function renderEvents(props: React.ComponentProps<typeof SiteEvents> = {})
 }
 
 function row(label: string) {
-  return screen.getByRole('link', { name: `Open event ${label}` }).closest('li') as HTMLElement;
+  return screen.getByRole('link', { name: `View event ${label}` }).closest('li') as HTMLElement;
 }
 
 it('lists events with status and counts, opening the coordinator event page', async () => {
@@ -78,7 +78,7 @@ it('lists events with status and counts, opening the coordinator event page', as
   expect(within(card).getByText('Bracket')).toBeInTheDocument();
   expect(within(card).getByText('Second chance')).toBeInTheDocument();
   expect(within(card).getByText('Main St Brewery · 16 players · 4/14 matches')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /Open event/ })).toHaveAttribute('href', '/admin/event/ev-2');
+  expect(within(card).getByRole('link', { name: /View event/ })).toHaveAttribute('href', '/admin/event/ev-2');
 });
 
 it('offers edit only before the bracket starts', async () => {
@@ -191,7 +191,7 @@ it('ignores a response for filters that were changed or made invalid', async () 
   await act(async () => held[1].release([live]));
   await act(async () => held[0].release([scheduled]));
   expect(within(screen.getByRole('list', { name: 'Events' })).getAllByRole('listitem')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: 'Open event Tuesday Putts on 2026-12-15' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View event Tuesday Putts on 2026-12-15' })).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-10' } });
   await waitFor(() => expect(held).toHaveLength(3));

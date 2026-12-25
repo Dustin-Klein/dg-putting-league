@@ -82,7 +82,7 @@ export function MobileNav() {
               <Link href="/me" prefetch={false}>My player</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/admin/leagues">My Leagues</Link>
+              <Link href="/admin/leagues">Manage leagues</Link>
             </DropdownMenuItem>
             {showSiteAdmin && (
               <DropdownMenuItem asChild>

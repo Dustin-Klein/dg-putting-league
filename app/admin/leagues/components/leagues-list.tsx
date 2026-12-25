@@ -78,7 +78,7 @@ function CurrentNight({ leagueId, night }: { leagueId: string; night: LeagueCurr
             href={`/admin/event/${main.id}`}
             className="inline-flex min-h-8 items-center text-[15px] font-semibold text-info hover:underline"
           >
-            Open event →
+            View event →
           </Link>
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-x-[26px] gap-y-2.5">
@@ -147,7 +147,7 @@ function LeagueCard({
         </div>
         <div className="flex items-center gap-1">
           <Button variant="outline" asChild>
-            <Link href={`/admin/leagues/${league.id}`}>Open league</Link>
+            <Link href={`/admin/leagues/${league.id}`}>Manage league</Link>
           </Button>
           {isOwner && (
             <Button
@@ -247,8 +247,9 @@ export default function LeaguesList({ leagues }: LeaguesListProps) {
   return (
     <div className="flex flex-col gap-5">
       <LeagueBoard
+        admin
         kicker="League admin"
-        title="My Leagues"
+        title="Manage leagues"
         subtitle={leagues.length === 0
           ? 'Start your first league: set it up once, then add a night each week.'
           : `${plural(leagues.length, 'league')} you organize · ${owned} owned`}

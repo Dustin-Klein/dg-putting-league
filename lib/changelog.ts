@@ -13,6 +13,26 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.6',
+    date: '2026-12-25',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'If you’re an owner or admin of a league, its public page now has a Manage league button that takes you to the admin page.',
+        ],
+      },
+      {
+        title: 'Improved',
+        items: [
+          'My Leagues is now called Manage leagues, so it’s easier to tell from the public Leagues page.',
+          'Admin league pages now show a colored League admin badge at the top.',
+          'Some links have clearer names: Manage league, View event and View public page.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.5',
     date: '2026-12-24',
     sections: [

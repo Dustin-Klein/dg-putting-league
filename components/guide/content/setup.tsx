@@ -51,7 +51,7 @@ export const setupPage: GuidePage = {
       body: (
         <>
           <Steps>
-            <li>Sign in and open <Ui>My Leagues</Ui>.</li>
+            <li>Sign in and open <Ui>Manage leagues</Ui>.</li>
             <li>Tap <Ui>Create League</Ui>.</li>
             <li>
               Fill in <Ui>League Name</Ui> (at least 3 characters) and <Ui>City</Ui>.
@@ -322,7 +322,7 @@ export const setupPage: GuidePage = {
               next to it and confirm. Any admin can.
             </li>
             <li>
-              <strong>A league:</strong> on <Ui>My Leagues</Ui>, tap the trash icon on its card.
+              <strong>A league:</strong> on <Ui>Manage leagues</Ui>, tap the trash icon on its card.
               Only the owner sees it; a site admin can also delete a league. Every night in the
               league is deleted with it.
             </li>

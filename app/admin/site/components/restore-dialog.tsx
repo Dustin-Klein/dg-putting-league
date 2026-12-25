@@ -208,7 +208,7 @@ function BlockerText({ conflict, item, items }: { conflict: Blocker; item: Delet
             prefetch={false}
             className="inline-flex items-center gap-1 self-start font-semibold underline underline-offset-2"
           >
-            Open this league&apos;s events
+            View this league&apos;s events
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </>

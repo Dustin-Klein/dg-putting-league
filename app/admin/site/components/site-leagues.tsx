@@ -251,8 +251,8 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
             </Link>
           )}
           <Button variant="outline" asChild>
-            <Link href={`/admin/leagues/${league.id}`} prefetch={false} aria-label={`Open ${league.name}`}>
-              Open
+            <Link href={`/admin/leagues/${league.id}`} prefetch={false} aria-label={`Manage league ${league.name}`}>
+              Manage
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>

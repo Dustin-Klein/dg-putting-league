@@ -31,12 +31,13 @@ function cardFor(name: string) {
   return screen.getByRole('link', { name }).closest('li') as HTMLElement;
 }
 
-describe('My Leagues', () => {
+describe('Manage leagues', () => {
   const leagues = [league('a', { name: 'Owned', role: 'owner' }), league('b', { name: 'Helped', role: 'admin' })];
 
   it('lists only the viewer\'s leagues with counts and owner-only delete', () => {
     render(<LeaguesList leagues={leagues} />);
-    expect(screen.getByRole('heading', { level: 1, name: 'My Leagues' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Manage leagues' })).toBeInTheDocument();
+    expect(within(cardFor('Owned')).getByRole('link', { name: 'Manage league' })).toHaveAttribute('href', '/admin/leagues/a');
     expect(screen.getByText('2 leagues you organize · 1 owned')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Your leagues' })).toBeInTheDocument();
     expect(within(cardFor('Owned')).getByText(/^owner$/i)).toBeInTheDocument();
@@ -88,6 +89,7 @@ it('keeps live night and linked second chance links', () => {
   };
   render(<LeaguesList leagues={[league('c', { name: 'Tuesday', role: 'owner', currentNight: night })]} />);
   expect(screen.getByRole('link', { name: /Run event/ })).toHaveAttribute('href', '/admin/event/main-1');
+  expect(screen.getByRole('link', { name: /View event/ })).toHaveAttribute('href', '/admin/event/main-1');
   const hrefs = within(cardFor('Tuesday')).getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(hrefs).toContain('/admin/event/sc-1');
 });

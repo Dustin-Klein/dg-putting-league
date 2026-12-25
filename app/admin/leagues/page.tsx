@@ -20,7 +20,7 @@ export default async function LeaguePage() {
     return (
       <div className="mx-auto max-w-[1200px] px-4 pt-10 pb-14 md:px-6">
         <div className="mb-6">
-          <h1 className="font-score text-5xl leading-none font-bold">My Leagues</h1>
+          <h1 className="font-score text-5xl leading-none font-bold">Manage leagues</h1>
         </div>
         <div className="text-destructive">
           Error loading leagues. Please try again later.

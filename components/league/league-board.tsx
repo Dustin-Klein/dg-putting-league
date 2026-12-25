@@ -1,7 +1,15 @@
 import { cn } from '@/lib/utils/utils';
 
+const KICKER = 'text-xs font-bold tracking-[0.1em] uppercase';
+
+/** Marks a board as an admin page. For use on the dark board only. */
+export function AdminBadge({ children }: { children: React.ReactNode }) {
+  return <span className={cn(KICKER, 'w-fit rounded-md bg-info px-2 py-1 text-background')}>{children}</span>;
+}
+
 /** The dark scoreboard panel that heads a league page, matching the admin event header. */
 export function LeagueBoard({
+  admin = false,
   kicker,
   title,
   subtitle,
@@ -9,6 +17,8 @@ export function LeagueBoard({
   aside,
   className,
 }: {
+  /** Shows the kicker as a solid badge, to tell admin pages from public ones. */
+  admin?: boolean;
   kicker: string;
   title: string;
   subtitle?: React.ReactNode;
@@ -26,7 +36,7 @@ export function LeagueBoard({
       )}
     >
       <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-xs font-bold tracking-[0.1em] text-muted-foreground uppercase">{kicker}</span>
+        {admin ? <AdminBadge>{kicker}</AdminBadge> : <span className={cn(KICKER, 'text-muted-foreground')}>{kicker}</span>}
         <h1 className="font-score text-5xl leading-[0.95] font-bold text-balance sm:text-[64px]">{title}</h1>
         {subtitle && <p className="text-base text-foreground/80">{subtitle}</p>}
         {actions && <div className="mt-2.5 flex flex-wrap gap-2.5">{actions}</div>}

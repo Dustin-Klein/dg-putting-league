@@ -74,7 +74,7 @@ it('restores the chosen one of two items that share a label, once, and reloads t
   const notice = await screen.findByRole('group', { name: `Event restored: ${twin.label}` });
   expect(within(notice).getByText('2026-12-15')).toHaveClass('whitespace-nowrap');
   expect(restore.mock.calls).toEqual([['/api/site-admin/deleted/2/restore', { reason: 'correction' }]]);
-  expect(within(notice).getByRole('link', { name: `Open ${twin.label}` })).toHaveAttribute('href', `/admin/event/${twin.targetId}`);
+  expect(within(notice).getByRole('link', { name: `View event ${twin.label}` })).toHaveAttribute('href', `/admin/event/${twin.targetId}`);
   await waitFor(() => expect(within(row(twin)).getByText('Restored')).toBeInTheDocument());
   expect(within(row(event)).queryByText('Restored')).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -100,6 +100,7 @@ it('lists what is left to do, and keeps earlier notices', async () => {
   const { submit } = await openDialog(league);
   fireEvent.click(submit);
   const first = await screen.findByRole('group', { name: 'League restored: Chains Club' });
+  expect(within(first).getByRole('link', { name: 'Manage league Chains Club' })).toHaveAttribute('href', `/admin/leagues/${league.targetId}`);
   expect(first).toHaveTextContent(/no owner/);
   expect(within(first).getByRole('link', { name: 'Leagues' })).toHaveAttribute('href', '/admin/site/leagues');
   expect(first).toHaveTextContent(/2 admins weren't added back/);
@@ -192,7 +193,7 @@ describe('conflicts that need something else first', () => {
 
   it('links to the events of the league whose second chance was replaced', async () => {
     const problems = await blocked({ kind: 'second_chance_replaced', leagueId: league.targetId });
-    expect(within(problems).getByRole('link', { name: /Open this league's events/ }))
+    expect(within(problems).getByRole('link', { name: /View this league's events/ }))
       .toHaveAttribute('href', `/admin/site/events?leagueId=${league.targetId}`);
   });
 
