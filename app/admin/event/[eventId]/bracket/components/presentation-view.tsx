@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Match } from 'brackets-model';
 import { useAutoScale } from '@/lib/hooks/use-auto-scale';
 import { useMediaQuery } from '@/lib/hooks/use-media-query';
@@ -14,6 +14,8 @@ const RAIL_SCREENS = '(min-width: 768px) and (min-aspect-ratio: 1/1)';
 
 interface PresentationViewProps {
   data: BracketWithTeams;
+  /** Leave out when the bracket is the only view. */
+  viewSwitch?: ReactNode;
   /** Scale used when auto-fit is off, where 1 is full size. */
   manualScale: number;
   hideFinished: boolean;
@@ -31,6 +33,7 @@ interface PresentationViewProps {
 /** Full-screen "Present on TV" bracket. Mount it when presenting starts: it measures on mount. */
 export function PresentationView({
   data,
+  viewSwitch,
   manualScale,
   hideFinished,
   onToggleHideFinished,
@@ -51,15 +54,6 @@ export function PresentationView({
   const canShowRail = useMediaQuery(RAIL_SCREENS);
   const signup = canShowRail ? secondChance.signup : null;
   const railSignup = secondChance.show ? signup : null;
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onExit();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onExit]);
 
   // Measuring phase: render hidden at scale 1, measure, then apply the fitted scale.
   useEffect(() => {
@@ -90,6 +84,7 @@ export function PresentationView({
     <div className="fixed inset-0 z-40 flex flex-col bg-background">
       <PresentationOverlay
         stageName={data.bracket.stage.name}
+        viewSwitch={viewSwitch}
         scale={scale}
         isAutoScale={isAutoScale}
         onToggleAutoScale={() => setIsAutoScale((prev) => !prev)}

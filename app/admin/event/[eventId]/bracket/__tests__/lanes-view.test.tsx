@@ -9,6 +9,7 @@ jest.mock('@/lib/supabase/client', () => {
   const channel = {
     on: (_: string, __: object, fire: () => void) => { mockChanges.push(fire); return channel; },
     subscribe: () => channel,
+    unsubscribe: jest.fn(),
   };
   return { createClient: () => ({ channel: () => channel, removeChannel: jest.fn() }) };
 });
@@ -63,7 +64,7 @@ describe.each([
     await openPage();
     expect(button('Lanes')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: 'Lane 1' })).toBeInTheDocument();
-    for (const name of ['Zoom in', 'Hide finished', 'Present on TV']) expect(button(name)).not.toBeInTheDocument();
+    for (const name of ['Zoom in', 'Hide finished']) expect(button(name)).not.toBeInTheDocument();
   });
 
   it('sends realtime changes and Refresh to the view that is showing', async () => {
@@ -84,6 +85,84 @@ describe.each([
     act(() => mockChanges.forEach((fire) => fire()));
     await advance(1000);
     expect([reads('/bracket'), reads('/lane-board')]).toEqual([3, 3]);
+  });
+
+  it('presents the view that is showing, and switches views while presenting', async () => {
+    await openPage();
+    fireEvent.click(button('Lanes')!);
+    await advance(0);
+    fireEvent.click(button('Present on TV')!);
+    expect(screen.getByRole('heading', { name: 'League' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Lane 1' })).toBeInTheDocument();
+    expect(button('Auto-fit') ?? button('Manual')).not.toBeInTheDocument();
+    act(() => mockChanges.forEach((fire) => fire()));
+    await advance(1000);
+    fireEvent.click(button('Refresh')!);
+    await advance(0);
+    expect([reads('/bracket'), reads('/lane-board')]).toEqual([1, 3]);
+
+    fireEvent.click(button('Bracket')!);
+    await advance(100);
+    expect(screen.queryByRole('heading', { name: 'Lane 1' })).not.toBeInTheDocument();
+    expect(button('Manual')).toBeInTheDocument();
+
+    fireEvent.click(button('Lanes')!);
+    await advance(0);
+    expect(screen.getByRole('heading', { name: 'Lane 1' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(button('Present on TV')).toBeInTheDocument();
+    expect(button('Lanes')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('presents the bracket once the event completes with no other lanes in play', async () => {
+    await openPage();
+    fireEvent.click(button('Lanes')!);
+    await advance(0);
+    fireEvent.click(button('Present on TV')!);
+
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => url.endsWith('/lane-board')
+        ? { ...board, event_status: 'completed', lanes: [] }
+        : { ...bracket, eventStatus: 'completed' },
+    }));
+    act(() => mockChanges.forEach((fire) => fire()));
+    await advance(1000);
+    await advance(100);
+    expect(button('Manual')).toBeInTheDocument();
+    expect(button('Lanes')).not.toBeInTheDocument();
+  });
+
+  it('closes an open match on the first Escape and leaves the TV view on the second', async () => {
+    const match = {
+      id: 1, stage_id: 1, group_id: 1, round_id: 1, number: 1, child_count: 0, status: 4,
+      opponent1: { id: 1, score: 48, result: 'win' }, opponent2: { id: 2, score: 45, result: 'loss' },
+    };
+    const played = {
+      ...bracket,
+      bracket: {
+        ...bracket.bracket, matches: [match],
+        groups: [{ id: 1, stage_id: 1, number: 1 }], rounds: [{ id: 1, stage_id: 1, group_id: 1, number: 1 }],
+      },
+    };
+    const details = { ...match, bracket_frame_count: 5, frames: [], team_one: null, team_two: null };
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true, status: 200, json: async () => (url.endsWith('/bracket') ? played : details),
+    }));
+    await openPage();
+    fireEvent.click(button('Present on TV')!);
+    await advance(100);
+    fireEvent.click(screen.getByText('48'));
+    await advance(0);
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await advance(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button('Exit (Esc)')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(button('Exit (Esc)')).not.toBeInTheDocument();
+    expect(button('Present on TV')).toBeInTheDocument();
   });
 
   it('returns to Lanes by itself when the bracket goes away and the event restarts', async () => {

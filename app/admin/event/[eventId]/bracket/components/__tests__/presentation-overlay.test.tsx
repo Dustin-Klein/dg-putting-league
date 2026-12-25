@@ -57,6 +57,15 @@ describe('PresentationOverlay', () => {
     consoleError.mockRestore();
   });
 
+  it('leaves out the bracket controls it is not given', () => {
+    render(<PresentationOverlay stageName="Bracket" onRefresh={jest.fn()} onExit={jest.fn()} viewSwitch={<button>Lanes</button>} />);
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent || button.getAttribute('aria-label'))).toEqual([
+      'Lanes', 'Refresh', 'Exit presentation mode', 'Exit (Esc)',
+    ]);
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+  });
+
   it('omits the score panel and QR code without an access code', () => {
     render(<PresentationOverlay {...baseProps} />);
 
