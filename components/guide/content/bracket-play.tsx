@@ -44,6 +44,17 @@ export const bracketPlayPage: GuidePage = {
           </li>
           <li>Tap <Ui>Present on TV</Ui> on the screen connected to the TV.</li>
           <li>
+            Move the mouse to the top edge of the screen to show the buttons. They hide again
+            when the mouse moves away.
+          </li>
+          <li>
+            On a wide screen, tap <Ui>Show second chance</Ui> while sign-ups are open. Beside
+            the main bracket, you’ll see who’s been knocked out and hasn’t signed up yet.
+            Check <Ui>Already signed up</Ui> to see who’s in. Players who weren’t in the main
+            event are shown only as a separate count, not by name. The lists refresh every 15
+            seconds. Tap <Ui>Hide second chance</Ui> to give the bracket the full screen again.
+          </li>
+          <li>
             Use <Ui>Hide finished</Ui> to focus on remaining matches. Choose <Ui>Auto-fit</Ui> to
             fit the bracket to the screen after zooming manually.
           </li>

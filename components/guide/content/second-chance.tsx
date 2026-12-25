@@ -70,6 +70,11 @@ export const secondChancePage: GuidePage = {
       body: (
         <>
           <p>
+            You can <GuideLink to="bracket-play#present-on-tv">show sign-ups on the TV</GuideLink>{' '}
+            beside the main bracket. Players sign up with you. To add someone who hasn’t been
+            knocked out, tap <Ui>Open Event</Ui> on the second chance first.
+          </p>
+          <p>
             <strong>Before opening.</strong> Tap names under <Ui>Knocked out, not entered yet:</Ui>{' '}
             one at a time. Only these players can join at this stage.
           </p>
