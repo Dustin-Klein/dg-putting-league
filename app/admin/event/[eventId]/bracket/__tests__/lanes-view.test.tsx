@@ -44,6 +44,30 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
+it.each([
+  ['admin', AdminBracketPage, 1],
+  ['public', PublicBracketPage, 0],
+])('reads the partner code on the %s page only to present Lanes', async (_, Page, expected) => {
+  fetchMock.mockImplementation(async (url: string) => ({
+    ok: true, status: 200,
+    json: async () => {
+      if (url.endsWith('/partner-access-code')) return { access_code: 'sc42xy' };
+      if (url.endsWith('/lane-board')) return { ...board, partner_event_id: 'event-2' };
+      return { ...bracket, accessCode: 'rvr8ab' };
+    },
+  }));
+  render(<Page params={Promise.resolve({ eventId: 'event-1' })} />);
+  await advance(0);
+  fireEvent.click(button('Lanes')!);
+  await advance(0);
+  expect(reads('/partner-access-code')).toBe(0);
+
+  fireEvent.click(button('Present on TV')!);
+  await advance(0);
+  expect(reads('/partner-access-code')).toBe(expected);
+  for (const code of ['rvr8ab', 'sc42xy']) expect(screen.queryAllByText(code)).toHaveLength(expected);
+});
+
 describe.each([
   ['admin', AdminBracketPage],
   ['public', PublicBracketPage],

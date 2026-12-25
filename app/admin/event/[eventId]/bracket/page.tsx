@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 import { useLaneBoard } from '@/lib/hooks/use-lane-board';
+import { usePartnerAccessCode } from '@/lib/hooks/use-partner-access-code';
 import { useSecondChance } from '@/lib/hooks/use-second-chance-signup';
 import { cn } from '@/lib/utils/utils';
 
@@ -78,6 +79,10 @@ export default function BracketPage({
   const lanes = useLaneBoard(eventId, error ? undefined : bracketData?.eventStatus, bracketRefresh);
   const { onChange } = lanes;
   const showLanes = lanes.view === 'lanes';
+  const partnerCode = usePartnerAccessCode(
+    eventId,
+    isPresentationMode && showLanes ? lanes.board?.partner_event_id ?? null : null
+  );
 
   // Initial fetch
   useEffect(() => {
@@ -206,6 +211,7 @@ export default function BracketPage({
         lanes={lanes}
         stageName={bracketData.bracket.stage.name}
         onExit={() => setIsPresentationMode(false)}
+        accessCodes={{ own: bracketData.accessCode, partner: partnerCode }}
       />
     );
   }
