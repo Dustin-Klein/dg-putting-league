@@ -14,6 +14,7 @@ import {
   eligibleSecondChancePlayerIds,
   getSecondChanceRoster,
   getSecondChanceSummary,
+  getSecondChanceSignup,
   syncSecondChancePlayers,
 } from '@/lib/services/event/second-chance';
 import { closeDb, createTestDb, withRollback } from './db/harness';
@@ -74,6 +75,46 @@ async function entrantIds(tx: Executor, eventId: string): Promise<string[]> {
 }
 
 describe('second chance during bracket play', () => {
+  it('publishes the signup only while the second chance is open', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { eventId } = await seedBracket(tx, { teams: 4 });
+      expect(await getSecondChanceSignup(eventId)).toBeNull();
+      const child = await createSecondChanceEvent(eventId, { access_code: accessCode() });
+      const empty = { pending: [], signed_up: [], knocked_out: 0, other_signups: 0, entry_fee: null };
+      expect(await getSecondChanceSignup(eventId)).toEqual(empty);
+      for (const status of ['bracket', 'completed'] as const) {
+        await tx.update(events).set({ status }).where(eq(events.id, child.id));
+        expect(await getSecondChanceSignup(eventId)).toBeNull();
+        expect(await getSecondChanceSignup(child.id)).toBeNull();
+      }
+      await tx.update(events).set({ status: 'pre-bracket', entry_fee_per_player: '7.50' }).where(eq(events.id, child.id));
+      expect(await getSecondChanceSignup(eventId)).toEqual({ ...empty, entry_fee: 7.5 });
+    });
+  });
+
+  it('omits substituted entries but names a fresh signup by the same player', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { eventId } = await seedBracket(tx, { teams: 4, bracketFormat: 'single_elimination' });
+      const child = await createSecondChanceEvent(eventId, { access_code: accessCode() });
+      const [semi] = playableMatches(await getBracketSnapshot(tx, eventId));
+      await playMatch(tx, eventId, semi.id, 'opponent1');
+      const [out, other] = (await getSecondChanceRoster(child.id)).pending;
+      await syncSecondChancePlayers(child.id, out.player_id);
+      await tx.update(events).set({ status: 'pre-bracket' }).where(eq(events.id, child.id));
+      const [entry] = await tx.select().from(event_players).where(eq(event_players.event_id, child.id));
+      await tx.insert(team_member_substitutions).values({
+        event_id: child.id, slot: 1, out_player_id: out.player_id, out_event_player_id: entry.id, reason: 'left_early',
+      });
+      const summary = { pending: [other.full_name], signed_up: [], knocked_out: 2, other_signups: 0, entry_fee: null };
+      expect(await getSecondChanceSignup(eventId)).toEqual(summary);
+      await tx.delete(event_players).where(eq(event_players.id, entry.id));
+      await addPlayerToEvent(child.id, out.player_id);
+      expect(await getSecondChanceSignup(eventId)).toEqual({ ...summary, signed_up: [out.full_name] });
+    });
+  });
+
   it('starts empty while nobody is out, as single elimination', async () => {
     await withRollback(db, async (tx) => {
       mockAuth.pg = tx;
@@ -275,6 +316,9 @@ describe('second chance during bracket play', () => {
       await tx.insert(event_players).values({ event_id: child.id, player_id: walkIn.id, putt_distance_ft: '25' });
 
       expect((await getSecondChanceRoster(child.id)).not_eliminated).toEqual([]);
+      expect(await getSecondChanceSignup(parent.eventId)).toEqual({
+        pending: [], signed_up: [], knocked_out: 0, other_signups: 1, entry_fee: null,
+      });
     });
   });
 
@@ -288,8 +332,11 @@ describe('second chance during bracket play', () => {
       const child = await createSecondChanceEvent(parent.eventId, { access_code: accessCode() });
       expect(await entrantIds(tx, child.id)).toEqual([]);
       // Doubles, four teams: everyone but the winning pair.
-      expect((await getSecondChanceRoster(child.id)).pending).toHaveLength(6);
+      const names = (await getSecondChanceRoster(child.id)).pending.map(player => player.full_name);
+      expect(names).toHaveLength(6);
+      expect(await getSecondChanceSignup(parent.eventId)).toMatchObject({ pending: names, knocked_out: 6 });
       expect((await syncSecondChancePlayers(child.id)).added).toBe(6);
+      expect(await getSecondChanceSignup(parent.eventId)).toMatchObject({ pending: [], signed_up: names, knocked_out: 6 });
       expect((await getSecondChanceRoster(child.id)).pending).toEqual([]);
       expect((await syncSecondChancePlayers(child.id)).added).toBe(0);
       expect((await getSecondChanceSummary(parent.eventId)).eliminated_count).toBe(6);

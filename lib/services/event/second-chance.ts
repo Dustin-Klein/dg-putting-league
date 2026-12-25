@@ -1,5 +1,6 @@
 import 'server-only';
-import { authorizeEventAdmin } from '@/lib/services/auth';
+import { authorizeEventAdmin, authorizeEventView } from '@/lib/services/auth';
+import { isSecondChanceSignupPubliclyVisible } from '@/lib/services/auth/visibility';
 import { computePfaScores } from '@/lib/services/event-player';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import { lockEvents, withTransaction, type Executor } from '@/lib/db/tx';
@@ -15,7 +16,7 @@ import { decidedMatchesOf, playedFormat, type PlacementOpponent } from '@/lib/br
 import { eliminatedTeamIds } from '@/lib/brackets/elimination';
 import { BadRequestError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/utils/logger';
-import type { EventStatus, SecondChancePlayer, SecondChanceRoster, SecondChanceSummary } from '@/lib/types/event';
+import type { EventStatus, SecondChancePlayer, SecondChanceRoster, SecondChanceSignup, SecondChanceSummary } from '@/lib/types/event';
 import { selectSecondChancePlayers } from './linked-events';
 
 /**
@@ -95,6 +96,41 @@ async function withNames(ex: Executor, playerIds: string[]): Promise<SecondChanc
 async function pendingPlayers(ex: Executor, eventId: string, eligible: string[], entered: string[]) {
   const excluded = new Set([...entered, ...await teamDb.getSubstitutedOutPlayerIds(ex, eventId)]);
   return eligible.filter(id => !excluded.has(id));
+}
+
+export async function getSecondChanceSignup(parentEventId: string): Promise<SecondChanceSignup | null> {
+  const { pg } = await authorizeEventView(parentEventId, 'bracket');
+  const parent = await eventDb.getEventLink(pg, parentEventId);
+  if (!parent) throw new NotFoundError('Event not found');
+  if (parent.parent_event_id !== null) return null;
+
+  const child = await eventDb.getSecondChanceChild(pg, parent.id);
+  if (!child || !isSecondChanceSignupPubliclyVisible(parent.status, child.status)) return null;
+
+  const [event, subbedOut, eligible, mainIds] = await Promise.all([
+    eventDb.getEventWithPlayers(pg, child.id),
+    teamDb.listSubbedOutEventPlayerIds(pg, child.id),
+    eligibleSecondChancePlayerIds(pg, parent),
+    playerDb.getPlayerIdsInEvent(pg, parent.id),
+  ]);
+  if (!isSecondChanceSignupPubliclyVisible(parent.status, event.status)) return null;
+
+  const excluded = new Set(subbedOut);
+  const entered = event.players.filter(({ id }) => !excluded.has(id)).map(({ player_id }) => player_id);
+  const main = new Set(mainIds);
+  const signedUp = entered.filter(id => main.has(id));
+  const pending = await pendingPlayers(pg, child.id, eligible, entered);
+  const [pendingNames, signedUpNames] = await Promise.all([
+    withNames(pg, pending.filter(id => main.has(id))),
+    withNames(pg, signedUp),
+  ]);
+  return {
+    pending: pendingNames.map(player => player.full_name),
+    signed_up: signedUpNames.map(player => player.full_name),
+    other_signups: entered.length - signedUp.length,
+    knocked_out: eligible.length,
+    entry_fee: event.entry_fee_per_player,
+  };
 }
 
 async function rosterOf(
