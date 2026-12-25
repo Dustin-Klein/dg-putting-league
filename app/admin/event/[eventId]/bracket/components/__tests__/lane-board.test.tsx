@@ -21,11 +21,29 @@ function show(board: Partial<LaneBoardData> | null, failed = false) {
 const lanes = () => screen.getAllByRole('heading').map((heading) => heading.textContent);
 const upNext = () => within(screen.getByRole('list', { name: 'Up next' })).getAllByRole('listitem').map((item) => item.textContent);
 
+let wide = true;
+beforeEach(() => {
+  wide = true;
+  window.matchMedia = jest.fn().mockImplementation(() => ({
+    matches: wide, addEventListener: jest.fn(), removeEventListener: jest.fn(),
+  }));
+});
+
 describe('LaneBoard', () => {
   it('shows every lane in the order given', () => {
     show({ lanes: [lane(1), lane(2, { maintenance: true })] });
     expect(lanes()).toEqual(['Lane 1', 'Lane 2']);
     expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument();
+  });
+
+  it('shows one lane at a time on narrower screens, with what is up next', () => {
+    wide = false;
+    show({ lanes: [lane(1), lane(2)], on_deck: [{ event: 'main', position: 1, teams: [['Drew Lang'], ['Max Boyd']] }] });
+    expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 1200px)');
+    expect(lanes()).toEqual(['Lane 1']);
+    fireEvent.click(screen.getByRole('button', { name: /^Lane 2/ }));
+    expect(lanes()).toEqual(['Lane 2']);
+    expect(upNext()).toEqual(['On deckDrew LangvsMax Boyd']);
   });
 
   describe('up next', () => {
