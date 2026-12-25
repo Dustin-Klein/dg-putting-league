@@ -6,6 +6,8 @@ import { LaneBasket } from './lane-basket';
 
 /** Width of one side of a scorecard when four lanes share the board. */
 const SIDE_EM = 11.8;
+/** The same for a lane shown alone, on a 320px wide phone. */
+const SINGLE_SIDE_EM = 12.3;
 
 const TONES = {
   playing: { text: 'text-success', bar: 'bg-success', row: 'bg-success/15' },
@@ -15,7 +17,7 @@ const TONES = {
 };
 
 // By the match's own event: a borrowed lane stays `lent: 'now'` after the main event ends.
-function laneTone(match: LaneBoardMatch | null) {
+export function laneTone(match: LaneBoardMatch | null) {
   if (!match) return TONES.open;
   if (match.status === 'called') return TONES.called;
   return match.event === 'second_chance' ? TONES.secondChance : TONES.playing;
@@ -26,37 +28,65 @@ function laneTag({ match, lent }: LaneBoardLane): string | null {
   return lent === 'after_match' ? 'Second chance is next here' : null;
 }
 
-/** One lane as a basket over a scorecard: names on top, frames reading down, totals at the bottom. Sized in `em`. */
+/** One lane as a basket over its scorecard. Sized in `em`. */
 export function LaneColumn({ lane }: { lane: LaneBoardLane }) {
-  const { label, maintenance, match } = lane;
-  const tone = laneTone(match);
-  const tag = laneTag(lane);
+  const { label, match } = lane;
   return (
     <li className="flex min-w-0 flex-col text-center">
       <h2 className="sr-only">{label}</h2>
-      <LaneBasket label={label} className={cn('mx-auto h-[12.25em] shrink-0', tone.text, !match && 'opacity-60')} />
-      <div className="flex min-h-[32.9em] flex-1 flex-col rounded-t-[1.25em] bg-linear-to-b from-card to-background pb-[0.625em]">
-        <div className="h-[2.625em] shrink-0">
-          {tag && (
-            <p className="flex h-full items-center justify-center rounded-t-[1.25em] bg-info/15 text-info">
-              <span className="text-[1.3125em] font-bold">{tag}</span>
-            </p>
-          )}
-        </div>
-        {match ? (
-          <Scorecard label={label} match={match} rowTone={cn(tone.row, tone.text)} />
-        ) : (
-          <p className="my-auto text-[1.625em] font-semibold text-muted-foreground">{maintenance ? 'Maintenance' : 'Open'}</p>
-        )}
-      </div>
-      <div className={cn('h-[0.375em] shrink-0 rounded-full', tone.bar)} />
-      {match && <Totals match={match} />}
+      <LaneBasket label={label} className={cn('mx-auto h-[12.25em] shrink-0', laneTone(match).text, !match && 'opacity-60')} />
+      <LaneScorecard lane={lane} />
     </li>
   );
 }
 
-function Scorecard({ label, match, rowTone }: { label: string; match: LaneBoardMatch; rowTone: string }) {
-  const { condensed, size } = fitNames(match.sides, SIDE_EM);
+/**
+ * Names on top, frames reading down, totals at the bottom. Sized in `em`; the parent is a flex column.
+ * `single` is for a lane shown alone in a card: it adds the round name.
+ */
+export function LaneScorecard({ lane, single = false }: { lane: LaneBoardLane; single?: boolean }) {
+  const { label, maintenance, match } = lane;
+  const tone = laneTone(match);
+  const tag = laneTag(lane);
+  return (
+    <>
+      <div
+        className={cn(
+          'flex min-h-[32.9em] flex-1 flex-col pb-[0.625em]',
+          !single && 'rounded-t-[1.25em] bg-linear-to-b from-card to-background'
+        )}
+      >
+        {(tag || !single) && (
+          <div className="h-[2.625em] shrink-0">
+            {tag && (
+              <p className={cn('flex h-full items-center justify-center bg-info/15 text-info', !single && 'rounded-t-[1.25em]')}>
+                <span className="text-[1.3125em] font-bold">{tag}</span>
+              </p>
+            )}
+          </div>
+        )}
+        {single && match && <p className="pt-[0.857em] text-[1.273em] text-muted-foreground">{match.round_name}</p>}
+        {match ? (
+          <Scorecard label={label} match={match} rowTone={cn(tone.row, tone.text)} sideEm={single ? SINGLE_SIDE_EM : SIDE_EM} />
+        ) : (
+          <p className="my-auto text-[1.625em] font-semibold text-muted-foreground">{maintenance ? 'Maintenance' : 'Open'}</p>
+        )}
+      </div>
+      <div className={cn('h-[0.375em] shrink-0 rounded-full', tone.bar, single && 'mx-[1.45em]')} />
+      {match && <Totals match={match} />}
+    </>
+  );
+}
+
+interface ScorecardProps {
+  label: string;
+  match: LaneBoardMatch;
+  rowTone: string;
+  sideEm: number;
+}
+
+function Scorecard({ label, match, rowTone, sideEm }: ScorecardProps) {
+  const { condensed, size } = fitNames(match.sides, sideEm);
   const names = (side: LaneBoardSide) => (
     <SideCells>
       {side.players.length === 0 && <span role="columnheader" className="text-[1.375em] text-muted-foreground">TBD</span>}
