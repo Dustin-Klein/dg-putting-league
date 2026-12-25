@@ -37,7 +37,7 @@ function getTeamName(team?: Team): string {
   return team.pool_combo || `Team ${team.seed}`;
 }
 
-function ScrollingName({ name, className }: { name: string; className?: string }) {
+export function ScrollingName({ name, className }: { name: string; className?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [overflowPx, setOverflowPx] = useState(0);
