@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { LaneBoardLane } from '@/lib/types/lane-board';
 import { cn } from '@/lib/utils/utils';
-import { LaneBasket } from './lane-basket';
-import { LaneScorecard, laneTone } from './lane-column';
+import { LaneScorecard } from './lane-column';
+import { LaneSummary } from './lane-strip';
 
 const startLane = (lanes: LaneBoardLane[]) => lanes.find(({ match }) => match) ?? lanes[0];
 
@@ -39,15 +39,13 @@ export function LaneBoardSingle({ lanes }: { lanes: LaneBoardLane[] }) {
         )}
       >
         <h2 className="sr-only">{selected.label}</h2>
-        <LaneScorecard lane={selected} single />
+        <LaneScorecard lane={selected} />
       </section>
     </div>
   );
 }
 
 function LaneButton({ lane, pressed, onClick }: { lane: LaneBoardLane; pressed: boolean; onClick: () => void }) {
-  const { label, maintenance, match } = lane;
-  const playing = match?.status === 'playing';
   return (
     <button
       type="button"
@@ -58,19 +56,8 @@ function LaneButton({ lane, pressed, onClick }: { lane: LaneBoardLane; pressed: 
         pressed && 'bg-card'
       )}
     >
-      <span className="sr-only">{label} </span>
       {/* The drawing has blank sides wider than a narrow button. */}
-      <LaneBasket label={label} className={cn('-mx-4 h-[5.5rem] shrink-0', laneTone(match).text, !match && 'opacity-60')} />
-      {match?.event === 'second_chance' && <span className="sr-only">Second chance </span>}
-      {playing ? (
-        <span className="font-score text-2xl leading-6 font-bold tabular-nums">
-          {match.sides.map(({ score }) => score ?? 0).join('–')}
-        </span>
-      ) : (
-        <span className={cn('text-xs leading-6 font-semibold', match ? 'text-warning' : 'text-muted-foreground')}>
-          {match ? 'Called' : maintenance ? 'Maintenance' : 'Open'}
-        </span>
-      )}
+      <LaneSummary lane={lane} basketClassName="-mx-4 h-[5.5rem]" />
     </button>
   );
 }

@@ -79,6 +79,20 @@ describe('names', () => {
     expect(fit('Maximilian Featherstonehaugh', 'Bo Li')).toEqual({ condensed: true, size: 1.1875 });
   });
 
+  it('lets names grow in a wide lane only as far as they fit', () => {
+    expect(fitNames([side(0, 'Casey Nguyen', 'Bo Li')], 40, 1.75)).toEqual({ condensed: false, size: 1.75 });
+    const { condensed, size } = fitNames([side(0, 'Casey Nguyen', 'Wes Alvarez')], 13, 1.75);
+    expect(condensed).toBe(false);
+    expect(size).toBeGreaterThan(1.375);
+    expect(size).toBeLessThan(1.75);
+  });
+
+  it('gives each player of a bigger team the whole side', () => {
+    const names = ['Drew Lang', 'Max Boyd', 'Kai Hale'];
+    expect(fitNames([side(0, ...names), side(0, 'Bo Li')], 11.8)).toEqual({ condensed: false, size: 1.375 });
+    expect(fitNames([side(0, ...names, 'Christopher Montgomery')], 11.8).condensed).toBe(true);
+  });
+
   it('accepts a side that is not known yet', () => {
     expect(fitNames([side(null), side(null)], 11.8)).toEqual({ condensed: false, size: 1.375 });
   });
