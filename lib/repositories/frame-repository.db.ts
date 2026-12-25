@@ -56,6 +56,33 @@ export async function getOvertimeMatchIds(ex: Executor, matchIds: number[]): Pro
   return rows.flatMap((row) => (row.bracket_match_id === null ? [] : [row.bracket_match_id]));
 }
 
+export interface ScoredFrameResult {
+  bracket_match_id: number;
+  frame_number: number;
+  is_overtime: boolean;
+  event_player_id: string;
+  putts_made: number;
+  points_earned: number;
+}
+
+/** Every score of the given matches, by match and frame number. Frames without scores have no row. */
+export async function getScoredFramesForMatches(ex: Executor, matchIds: number[]): Promise<ScoredFrameResult[]> {
+  if (matchIds.length === 0) return [];
+  return ex
+    .select({
+      bracket_match_id: sql<number>`${match_frames.bracket_match_id}`,
+      frame_number: match_frames.frame_number,
+      is_overtime: match_frames.is_overtime,
+      event_player_id: frame_results.event_player_id,
+      putts_made: frame_results.putts_made,
+      points_earned: frame_results.points_earned,
+    })
+    .from(match_frames)
+    .innerJoin(frame_results, eq(frame_results.match_frame_id, match_frames.id))
+    .where(inArray(match_frames.bracket_match_id, matchIds))
+    .orderBy(asc(match_frames.bracket_match_id), asc(match_frames.frame_number));
+}
+
 export async function getMatchFrame(ex: Executor, frameId: string): Promise<MatchFrame> {
   const [frame] = await ex
     .select({

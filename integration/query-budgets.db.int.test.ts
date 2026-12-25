@@ -3,6 +3,7 @@
  * the number of players, teams, matches or lanes. Counts include savepoints.
  */
 import { resetMatchResult } from '@/lib/services/bracket/bracket-service';
+import { getPublicLaneBoard } from '@/lib/services/bracket/lane-board';
 import { syncMatchScores } from '@/lib/services/scoring/match-scores';
 import { recordFrameScores } from '@/lib/services/scoring/score-submission';
 import { autoAssignLanesTx } from '@/lib/services/lane';
@@ -22,7 +23,7 @@ import { eq } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
 import { closeDb, createCountingTestDb, withRollback } from './db/harness';
 import { getBracketSnapshot, getParticipantPlayers, seedBracket, seedLeague } from './db/seed';
-import { expectLaneInvariants, opponentId, playMatch, playableMatches } from './db/play';
+import { expectLaneInvariants, opponentId, playMatch, playableMatches, scoreMatch } from './db/play';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 
 // resetMatchResult authorizes with requireEventAdmin; hand it the test transaction instead.
@@ -38,6 +39,7 @@ jest.mock('@/lib/services/event/event-service', () => {
 jest.mock('@/lib/services/auth', () => ({
   ...jest.requireActual('@/lib/services/auth'),
   authorizeLeagueAdmin: async () => ({ pg: mockAdmin.tx, user: { id: null } }),
+  authorizeEventView: async () => ({ pg: mockAdmin.tx, user: null, isAdmin: false }),
 }));
 
 const counting = createCountingTestDb();
@@ -102,6 +104,27 @@ describe('statement budgets', () => {
         });
         expect(assigned).toBe(laneCount);
         expectLaneInvariants(await getBracketSnapshot(tx, event.eventId));
+        totals.push(total);
+      });
+    }
+    expect(totals[1]).toBe(totals[0]);
+  });
+
+  it('reads the lane board in the same number of statements for 2 or 8 lanes', async () => {
+    const totals: number[] = [];
+    for (const laneCount of [2, 8]) {
+      await withRollback(counting.db, async (tx) => {
+        mockAdmin.tx = tx;
+        const event = await seedBracket(tx, { teams: 16, laneCount });
+        for (const match of (await getBracketSnapshot(tx, event.eventId)).matches.filter((m) => m.lane_id)) {
+          await scoreMatch(tx, event.eventId, match.id, 'opponent1', 1);
+        }
+
+        let playing = 0;
+        const { total } = await counting.count(async () => {
+          playing = (await getPublicLaneBoard(event.eventId)).lanes.filter((lane) => lane.match?.frames.length).length;
+        });
+        expect(playing).toBe(laneCount);
         totals.push(total);
       });
     }
