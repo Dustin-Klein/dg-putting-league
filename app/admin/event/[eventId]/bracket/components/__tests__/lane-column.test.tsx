@@ -14,8 +14,8 @@ const match = (extra: Partial<LaneBoardMatch> = {}): LaneBoardMatch => ({
   ],
   ...extra,
 });
-function show(lane: Partial<LaneBoardLane>) {
-  const { container } = render(<ul><LaneColumn lane={{ id: 'lane-3', label: 'Lane 3', maintenance: false, lent: null, match: null, ...lane }} /></ul>);
+function show(lane: Partial<LaneBoardLane>, plate = false) {
+  const { container } = render(<ul><LaneColumn widthEm={26.3} nameEm={1.375} plate={plate} lane={{ id: 'lane-3', label: 'Lane 3', maintenance: false, lent: null, match: null, ...lane }} /></ul>);
   return { basket: container.querySelector('svg')! };
 }
 const row = (index: number) => within(screen.getAllByRole('row')[index]);
@@ -85,11 +85,39 @@ describe('LaneColumn', () => {
     ['a second chance match', { match: match({ event: 'second_chance' }), lent: 'now' }, 'Second chance', 'text-info'],
     ['a called second chance match', { match: match({ event: 'second_chance', status: 'called' }), lent: 'now' }, 'Second chance', 'text-warning'],
     ['a lent lane with no match', { lent: 'now' }, 'Second chance', 'text-muted-foreground'],
+    ['a lane lent after a match that has ended', { lent: 'after_match' }, 'Second chance', 'text-muted-foreground'],
     ['an open lane', {}, null, 'text-muted-foreground'],
   ])('marks %s', (_, lane, tag, color) => {
     const { basket } = show(lane);
     expect(screen.queryByText(/^Second chance/)?.textContent ?? null).toBe(tag);
     expect(basket).toHaveClass(color);
+  });
+
+  it('lists teams of three or four one name per line, in the order of their scores', () => {
+    const players = (...ids: string[]) => ids.map((id) => ({ id, name: `Player ${id.toUpperCase()}` }));
+    show({
+      match: match({
+        sides: [{ score: 3, players: players('a', 'b', 'c', 'd') }, { score: 4, players: players('e', 'f', 'g') }],
+        frames: [{ number: 1, overtime: false, scores: Object.fromEntries([...'abcdefg'].map((id, points) => [id, { points, perfect: false }])) }],
+      }),
+    });
+    const names = row(0).getAllByRole('columnheader').filter((cell) => cell.title);
+    expect(names.map((cell) => cell.textContent!.trim())).toEqual([...'ABCDEFG'].map((id) => `Player ${id}`));
+    expect(names.map((cell) => cell.children.length)).toEqual(Array(7).fill(1));
+    expect(names[0].parentElement).not.toHaveClass('grid-flow-col');
+    expect(cells(1)).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+  });
+
+  it('drops the oldest frames past ten', () => {
+    const frames = Array.from({ length: 13 }, (_, index) => ({ ...match().frames[0], number: index + 1, overtime: index >= 10 }));
+    show({ match: match({ regulation_frames: 10, frames }) });
+    expect(screen.getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual(['4', '5', '6', '7', '8', '9', '10', 'OT', 'OT2', 'OT3']);
+  });
+
+  it('names the lane on its scorecard when the basket is in the strip', () => {
+    const { basket } = show({ match: match() }, true);
+    expect(basket).toBeNull();
+    expect(screen.getAllByText('Lane 3')).toHaveLength(2);
   });
 
   it('says whether a lane without a match is open or under maintenance', () => {

@@ -1,16 +1,14 @@
-import type { CSSProperties } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/lib/hooks/use-media-query';
 import type { LaneBoardState } from '@/lib/hooks/use-lane-board';
 import type { LaneBoard as LaneBoardData } from '@/lib/types/lane-board';
+import { fitOnDeck, ON_DECK_EM } from '@/lib/utils/lane-board-layout';
 import { shortTeamName } from '@/lib/utils/lane-scorecard';
-import { cn } from '@/lib/utils/utils';
 import { LaneBoardSingle } from './lane-board-single';
-import { LaneColumn } from './lane-column';
+import { WideLanes } from './lane-strip';
 
-const LANES_PER_ROW = 4;
 /** Narrower, four doubles scorecards side by side would be unreadable. */
 const WIDE_SCREENS = '(min-width: 1200px)';
 
@@ -36,7 +34,7 @@ export function LaneBoard({ board, failed, isRefreshing, refresh }: Pick<LaneBoa
     return (
       <div className="mx-auto w-full max-w-2xl">
         <LaneBoardSingle lanes={board.lanes} />
-        <OnDeckLine board={board} className="flex-col gap-y-1 pt-3.5 text-sm" />
+        <OnDeckLine board={board} />
       </div>
     );
   }
@@ -45,41 +43,59 @@ export function LaneBoard({ board, failed, isRefreshing, refresh }: Pick<LaneBoa
   return (
     <div className="@container">
       <div className="text-[length:calc(100cqw/114)]">
-        <ul
-          aria-label="Lanes"
-          style={{ '--lanes': Math.min(board.lanes.length, LANES_PER_ROW) } as CSSProperties}
-          className="grid grid-cols-[repeat(var(--lanes),minmax(0,1fr))] gap-x-[2.875em] gap-y-[2em]"
-        >
-          {board.lanes.map((lane) => <LaneColumn key={lane.id} lane={lane} />)}
-        </ul>
-        <OnDeckLine
-          board={board}
-          className="items-baseline justify-center gap-x-[2.333em] gap-y-[0.25em] pt-[0.833em] pb-[1.25em] text-[1.5em]"
-        />
+        <WideLanes lanes={board.lanes} />
+        <OnDeckLine board={board} wide />
       </div>
     </div>
   );
 }
 
-function OnDeckLine({ board, className }: { board: LaneBoardData; className: string }) {
+function OnDeckLine({ board, wide = false }: { board: LaneBoardData; wide?: boolean }) {
   if (board.on_deck.length === 0) return null;
   const bothInPlay = board.event_status === 'bracket' && board.partner_event_id !== null;
-  return (
-    <ul aria-label="Up next" className={cn('flex flex-wrap font-semibold', className)}>
-      {board.on_deck.map(({ event, position, teams }) => {
-        const secondChance = bothInPlay && event === 'second_chance';
-        const place = position === 1 ? 'On deck' : 'In the hole';
-        return (
-          <li key={`${event}-${position}`}>
-            <span className={cn('mr-[0.667em]', secondChance ? 'text-info' : 'text-on-deck')}>
-              {secondChance ? `Second chance ${place.toLowerCase()}` : place}
-            </span>
-            {shortTeamName(teams[0])}
+  const entries = board.on_deck.map(({ event, position, teams }) => {
+    const secondChance = bothInPlay && event === 'second_chance';
+    const place = position === 1 ? 'On deck' : 'In the hole';
+    return {
+      key: `${event}-${position}`,
+      color: secondChance ? 'text-info' : 'text-on-deck',
+      place: secondChance ? `Second chance ${place.toLowerCase()}` : place,
+      teams: teams.map(shortTeamName),
+    };
+  });
+
+  if (!wide) {
+    return (
+      <ul aria-label="Up next" className="flex flex-col gap-y-1 pt-3.5 text-sm font-semibold">
+        {entries.map(({ key, color, place, teams }) => (
+          <li key={key}>
+            <span className={`mr-[0.667em] ${color}`}>{place}</span>
+            {teams[0]}
             <span className="mx-[0.333em] font-medium text-muted-foreground">vs</span>
-            {shortTeamName(teams[1])}
+            {teams[1]}
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    );
+  }
+
+  const { stacked, size } = fitOnDeck(entries.map(({ place, teams }) => `${place} ${teams.join(' vs ')}`));
+  return (
+    <div className="mx-auto flex h-[5.4em] flex-col justify-center pb-[0.625em]" style={{ maxWidth: `${ON_DECK_EM}em` }}>
+      <ul
+        aria-label="Up next"
+        style={{ fontSize: `${size}em` }}
+        className={`flex justify-center gap-x-[2.333em] leading-[1.45] font-semibold ${stacked ? 'flex-col items-center' : ''}`}
+      >
+        {entries.map(({ key, color, place, teams }) => (
+          <li key={key} className="flex max-w-full min-w-0 whitespace-nowrap">
+            <span className={`mr-[0.667em] shrink-0 ${color}`}>{place}</span>
+            <span className="truncate">{teams[0]}</span>
+            <span className="mx-[0.333em] shrink-0 font-medium text-muted-foreground">vs</span>
+            <span className="truncate">{teams[1]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -23,6 +23,12 @@ describe('LaneBoardSingle', () => {
     expect(screen.getAllByRole('table')).toHaveLength(1);
   });
 
+  it('shows every frame, however many there are', () => {
+    const frames = Array.from({ length: 13 }, (_, index) => ({ number: index + 1, overtime: index >= 10, scores: {} }));
+    render(<LaneBoardSingle lanes={[lane(1, { match: match(1, { regulation_frames: 10, frames }) })]} />);
+    expect(screen.getAllByRole('rowheader')).toHaveLength(13);
+  });
+
   it('starts on the first lane when none has a match', () => {
     render(<LaneBoardSingle lanes={[lane(1), lane(2)]} />);
     expect(shown()).toBe('Lane 1');

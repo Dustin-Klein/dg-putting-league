@@ -57,7 +57,7 @@ export function shortTeamName(names: string[]): string {
   return names.length > 1 ? names.map((name) => splitName(name).at(-1)).join(' & ') : names.join('');
 }
 
-const NAME_EM = 1.375;
+export const NAME_EM = 1.375;
 /** 12px on a 1280px wide page. */
 const MIN_NAME_EM = 1.1875;
 const NAME_PADDING_EM = 0.25;
@@ -65,7 +65,7 @@ const NAME_PADDING_EM = 0.25;
 const CONDENSED_WIDTH = 0.76;
 
 /** Close to the width of `text` in semibold Inter, in units of its font size. */
-function textWidth(text: string): number {
+export function textWidth(text: string): number {
   return [...text].reduce((width, char) => {
     if (/[ijl.'’ -]/i.test(char) && char !== 'J' && char !== 'L') return width + 0.28;
     if (/[frt]/.test(char)) return width + 0.4;
@@ -74,17 +74,25 @@ function textWidth(text: string): number {
   }, 0);
 }
 
+/** Three or more names side by side would be unreadable, so they are listed one per line. */
+export const stacksNames = (sides: LaneBoardSide[]) => sides.some(({ players }) => players.length > 2);
+
+/** The lines a player's name is set on. */
+export const nameLines = (name: string, stacked: boolean) => (stacked ? [name.trim()] : splitName(name));
+
 /**
- * How to set a lane's player names so the longest word line fits its column: as designed, else in the
- * condensed face, shrunk down to a readable minimum. All names of a lane match. Sizes are in `em`.
+ * How to set a lane's player names so the longest line fits its column: as designed, else in the
+ * condensed face, shrunk down to a readable minimum. `largest` lets names grow in a wide lane. All names
+ * of a lane match. Sizes are in `em`.
  */
-export function fitNames(sides: LaneBoardSide[], sideWidth: number): { condensed: boolean; size: number } {
+export function fitNames(sides: LaneBoardSide[], sideWidth: number, largest = NAME_EM): { condensed: boolean; size: number } {
+  const stacked = stacksNames(sides);
   const size = Math.min(
     ...sides.flatMap(({ players }) => {
-      const available = sideWidth / players.length - NAME_PADDING_EM;
-      return players.flatMap(({ name }) => splitName(name).map((line) => available / textWidth(line)));
+      const available = (stacked ? sideWidth : sideWidth / players.length) - NAME_PADDING_EM;
+      return players.flatMap(({ name }) => nameLines(name, stacked).map((line) => available / textWidth(line)));
     })
   );
-  if (size >= NAME_EM) return { condensed: false, size: NAME_EM };
+  if (size >= NAME_EM) return { condensed: false, size: Math.min(size, largest) };
   return { condensed: true, size: Math.max(MIN_NAME_EM, Math.min(NAME_EM, size / CONDENSED_WIDTH)) };
 }
