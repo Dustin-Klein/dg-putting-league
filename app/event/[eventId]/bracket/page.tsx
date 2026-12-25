@@ -4,12 +4,14 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Match } from 'brackets-model';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, SecondChanceToggle, MatchResultsDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from '@/app/admin/event/[eventId]/bracket/components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, LaneBoard, SecondChanceToggle, ViewSwitch, MatchResultsDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from '@/app/admin/event/[eventId]/bracket/components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
+import { useLaneBoard } from '@/lib/hooks/use-lane-board';
 import { useSecondChance } from '@/lib/hooks/use-second-chance-signup';
+import { cn } from '@/lib/utils/utils';
 
 export default function PublicBracketPage({
   params,
@@ -62,6 +64,10 @@ export default function PublicBracketPage({
     }
   }, [eventId]);
   const bracketRefresh = useCoalescedRefresh(fetchBracket, eventId);
+  // The error screen replaces both views, so changes must reach the bracket for it to recover.
+  const lanes = useLaneBoard(eventId, error ? undefined : bracketData?.eventStatus, bracketRefresh);
+  const { onChange } = lanes;
+  const showLanes = lanes.view === 'lanes';
 
   useEffect(() => {
     if (eventId) {
@@ -85,7 +91,7 @@ export default function PublicBracketPage({
           filter: `event_id=eq.${eventId}`,
         },
         () => {
-          bracketRefresh.request();
+          onChange();
         }
       )
       .on(
@@ -96,20 +102,20 @@ export default function PublicBracketPage({
           table: 'lanes',
           filter: `event_id=eq.${eventId}`,
         },
-        () => { bracketRefresh.request(); }
+        () => { onChange(); }
       )
       // Realtime DELETE events cannot be filtered by event_id.
       .on(
         'postgres_changes',
         { event: 'DELETE', schema: 'putting_league', table: 'lanes' },
-        () => { bracketRefresh.request(); }
+        () => { onChange(); }
       )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [eventId, bracketRefresh]);
+  }, [eventId, onChange]);
 
   const handleMatchClick = (match: Match) => {
     setSelectedMatch(match);
@@ -195,37 +201,53 @@ export default function PublicBracketPage({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-65px)] max-w-[1200px] flex-col gap-3 px-4 pt-4 md:h-auto md:gap-5 md:px-6 md:pt-6 md:pb-12">
+    <div
+      className={cn(
+        'mx-auto flex max-w-[1200px] flex-col gap-3 px-4 pt-4 md:gap-5 md:px-6 md:pt-6 md:pb-12',
+        // On phones the bracket fills the screen and pans inside it; the lanes scroll with the page.
+        showLanes ? 'pb-6' : 'h-[calc(100dvh-65px)] md:h-auto'
+      )}
+    >
       <BracketToolbar
         title={bracketData.bracket.stage.name}
+        view={lanes.view}
         scale={scale}
         onScaleChange={(percent) => canvasRef.current?.setScale(percent)}
         onBack={() => router.back()}
-        onRefresh={bracketRefresh.refresh}
-        isRefreshing={loading}
+        onRefresh={showLanes ? lanes.refresh : bracketRefresh.refresh}
+        isRefreshing={showLanes ? lanes.isRefreshing : loading}
         onPresent={() => setIsPresentationMode(true)}
         statsHref={eventId ? `/event/${eventId}/stats` : undefined}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <BracketLegend showAdminEdits={false} />
-        <div className="flex flex-wrap gap-2">
-          <SecondChanceToggle secondChance={secondChance} />
-          <HideFinishedToggle hideFinished={hideFinished} onToggle={() => setHideFinished((prev) => !prev)} />
-        </div>
+        {lanes.available && <ViewSwitch view={lanes.view} onChange={lanes.setView} />}
+        {!showLanes && (
+          <>
+            <BracketLegend showAdminEdits={false} className={lanes.available ? 'order-last w-full' : undefined} />
+            <div className="flex flex-wrap gap-2">
+              <SecondChanceToggle secondChance={secondChance} />
+              <HideFinishedToggle hideFinished={hideFinished} onToggle={() => setHideFinished((prev) => !prev)} />
+            </div>
+          </>
+        )}
       </div>
 
-      <div className="-mx-4 min-h-0 flex-1 overflow-hidden border-t bg-card md:mx-0 md:flex-none md:rounded-[18px] md:border">
-        <BracketCanvas ref={canvasRef} onScaleChange={setScale} className="h-full">
-          <BracketView
-            data={bracketData}
-            eventStatus={bracketData.eventStatus}
-            onMatchClick={handleMatchClick}
-            readOnly
-            hideFinished={hideFinished}
-          />
-        </BracketCanvas>
-      </div>
+      {showLanes ? (
+        <LaneBoard board={lanes.board} failed={lanes.failed} isRefreshing={lanes.isRefreshing} refresh={lanes.refresh} />
+      ) : (
+        <div className="-mx-4 min-h-0 flex-1 overflow-hidden border-t bg-card md:mx-0 md:flex-none md:rounded-[18px] md:border">
+          <BracketCanvas ref={canvasRef} onScaleChange={setScale} className="h-full">
+            <BracketView
+              data={bracketData}
+              eventStatus={bracketData.eventStatus}
+              onMatchClick={handleMatchClick}
+              readOnly
+              hideFinished={hideFinished}
+            />
+          </BracketCanvas>
+        </div>
+      )}
 
       {eventId && (
         <MatchResultsDialog

@@ -8,3 +8,5 @@ export { AdvanceTeamDialog } from './advance-team-dialog';
 export { LaneManagement } from './lane-management';
 export { BracketLegend } from './bracket-legend';
 export { BracketToolbar } from './bracket-toolbar';
+export { LaneBoard } from './lane-board';
+export { ViewSwitch } from './view-switch';
