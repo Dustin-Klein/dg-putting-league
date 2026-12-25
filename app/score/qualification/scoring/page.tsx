@@ -21,6 +21,7 @@ import {
 } from '@/app/score/components/scoring-wizard/scoring-utils';
 import { useWizardActionState } from '@/app/score/components/scoring-wizard/use-wizard-action-state';
 import { QualificationReviewSubmit } from './components/review-submit';
+import { readScoringSession } from '@/lib/utils/scoring-session';
 import { ZoneBadge } from '@/components/zone-badge';
 
 interface FrameInfo {
@@ -181,30 +182,30 @@ export default function QualificationScoringPage() {
   }, []);
 
   useEffect(() => {
-    const code = sessionStorage.getItem('scoring_access_code');
+    const code = readScoringSession()?.code;
     const selectedPlayersJson = sessionStorage.getItem('qualification_selected_players');
 
     if (!code) {
-      router.push('/score');
+      router.replace('/score');
       return;
     }
 
     if (!selectedPlayersJson) {
-      router.push('/score/qualification');
+      router.replace('/score/qualification');
       return;
     }
 
     try {
       const selectedPlayers = JSON.parse(selectedPlayersJson) as string[];
       if (selectedPlayers.length === 0) {
-        router.push('/score/qualification');
+        router.replace('/score/qualification');
         return;
       }
 
       setAccessCode(code);
       void fetchPlayersData(code, selectedPlayers);
     } catch {
-      router.push('/score/qualification');
+      router.replace('/score/qualification');
     }
   }, [fetchPlayersData, router]);
 

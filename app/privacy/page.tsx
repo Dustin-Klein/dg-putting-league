@@ -107,8 +107,13 @@ export default function PrivacyPage() {
             and the lane you score from.
           </li>
           <li>
-            <strong>Temporary data cleared when you close the tab:</strong> the event access code while you score,
-            the players you picked for qualification, a league admin&apos;s draft teams and similar view settings.
+            <strong>Remembered for up to 12 hours:</strong> the last event access code you scored with and that
+            event&apos;s location and date, so you can continue scoring without typing it again.{' '}
+            <strong>Change event</strong> on the scoring screen removes it sooner.
+          </li>
+          <li>
+            <strong>Temporary data cleared when you close the tab:</strong> the event access code that tab is
+            scoring with, the players you picked for qualification, a league admin&apos;s draft teams and similar view settings.
           </li>
         </ul>
         <p>We do not use analytics, advertising or tracking cookies, so there is no cookie banner.</p>

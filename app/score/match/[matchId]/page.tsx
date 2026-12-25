@@ -4,12 +4,17 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
+import { readScoringSession } from '@/lib/utils/scoring-session';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { MatchSetup } from './components/match-setup';
 import { FrameWizard } from './components/frame-wizard';
 import { ReviewSubmit } from './components/review-submit';
 import type { WizardStage, MatchInfo, ScoreState } from './components/wizard-types';
 import { getFrameNumbers, getScoreKey, areScoresTiedWithLocalScores } from './components/wizard-types';
 
+const LOAD_FAILED = "Couldn't load this match. Check your connection and try again.";
+const WRONG_EVENT = "This match isn't part of the event you're scoring.";
 const SAVE_UNCONFIRMED = "Couldn't confirm the save. Check the scores and try again.";
 
 /** Sends a scoring request; failures throw the server's message, or `fallback` if there is none. */
@@ -41,6 +46,7 @@ export default function MatchScoringPage({
   const [isLoading, setIsLoading] = useState(true);
   const [isCompleting, setIsCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Wizard state
   const [wizardStage, setWizardStage] = useState<WizardStage>('setup');
@@ -56,6 +62,7 @@ export default function MatchScoringPage({
 
   const fetchMatch = useCallback(async (signal: AbortSignal) => {
     if (!accessCode || !matchId) return;
+    let serverMessage: string | null = null;
     try {
       const response = await fetch(`/api/score/match/${matchId}`, {
         method: 'POST',
@@ -65,8 +72,11 @@ export default function MatchScoringPage({
       });
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to load match');
+        const data = await response.json().catch(() => null);
+        serverMessage = data?.error ?? null;
+        // The server only says "Forbidden" when the match belongs to another event.
+        if (response.status === 403 && serverMessage) serverMessage = WRONG_EVENT;
+        throw new Error(serverMessage ?? 'Failed to load match');
       }
 
       const data = await response.json();
@@ -75,10 +85,12 @@ export default function MatchScoringPage({
       // The event's scoring settings come with the match.
       setBonusPointEnabled(data.bonus_point_enabled);
       setBracketFrameCount(data.bracket_frame_count);
+      setLoadError(null);
     } catch (err) {
       if (signal.aborted) return;
       // Not in the banner: a message there means a save, start or submit wasn't confirmed.
       console.error('Failed to load match:', err);
+      setLoadError(serverMessage ?? LOAD_FAILED);
     } finally {
       if (!signal.aborted) setIsLoading(false);
     }
@@ -86,9 +98,9 @@ export default function MatchScoringPage({
   const matchRefresh = useCoalescedRefresh(fetchMatch, accessCode && matchId ? `${accessCode}:${matchId}` : null);
 
   useEffect(() => {
-    const code = sessionStorage.getItem('scoring_access_code');
+    const code = readScoringSession()?.code;
     if (!code) {
-      router.push('/score');
+      router.replace('/score');
       return;
     }
     setAccessCode(code);
@@ -348,6 +360,28 @@ export default function MatchScoringPage({
   const handleBackToMatches = () => {
     router.push('/score/matches');
   };
+
+  const handleRetryLoad = () => {
+    setLoadError(null);
+    setIsLoading(true);
+    matchRefresh.refresh();
+  };
+
+  if (!match && loadError) {
+    return (
+      <div className="h-full flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-6 text-center">
+            <p role="alert" className="text-destructive mb-4">{loadError}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={handleBackToMatches}>Back to matches</Button>
+              <Button onClick={handleRetryLoad}>Try again</Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   // Loading state
   if (isLoading || !match || bracketFrameCount === null) {

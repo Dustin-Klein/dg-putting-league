@@ -10,6 +10,7 @@ import { ScoringBoard } from '@/app/score/components/scoring-wizard/scoring-boar
 import { PuttScoreRow } from '@/app/score/components/scoring-wizard/putt-score-row';
 import { MAX_PUTTS } from '@/app/score/components/scoring-wizard/scoring-utils';
 import { useToast } from '@/components/ui/use-toast';
+import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
 import { ZoneBadge } from '@/components/zone-badge';
 
 interface PlayerInfo {
@@ -83,9 +84,9 @@ export default function QualificationScoringPage() {
   }, [eventPlayerId]);
 
   useEffect(() => {
-    const code = sessionStorage.getItem('scoring_access_code');
+    const code = readScoringSession()?.code;
     if (!code) {
-      router.push('/score');
+      router.replace('/score');
       return;
     }
     setAccessCode(code);
@@ -135,8 +136,8 @@ export default function QualificationScoringPage() {
   };
 
   const handleExit = () => {
-    sessionStorage.removeItem('scoring_access_code');
-    router.push('/score');
+    if (accessCode) forgetScoringCode(accessCode);
+    router.replace('/score');
   };
 
   if (isLoading) {
@@ -157,7 +158,7 @@ export default function QualificationScoringPage() {
               <Button variant="outline" onClick={handleBack}>
                 Back to Players
               </Button>
-              <Button onClick={handleExit}>Exit</Button>
+              <Button onClick={handleExit}>Change event</Button>
             </div>
           </CardContent>
         </Card>

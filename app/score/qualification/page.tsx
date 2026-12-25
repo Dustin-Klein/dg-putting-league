@@ -8,6 +8,7 @@ import { ArrowRight, Check, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils/utils';
 import { ScoringBoard, ScoringFooter } from '@/app/score/components/scoring-wizard/scoring-board';
 import { formatDisplayDate } from '@/lib/utils/date-utils';
+import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
 import { ZoneBadge } from '@/components/zone-badge';
 
 interface PlayerInfo {
@@ -43,6 +44,7 @@ export default function QualificationPage() {
   const [error, setError] = useState<string | null>(null);
 
   const fetchPlayers = useCallback(async (code: string) => {
+    let redirecting = false;
     try {
       setIsLoading(true);
       const response = await fetch('/api/score', {
@@ -59,7 +61,8 @@ export default function QualificationPage() {
       const data = await response.json();
 
       if (data.mode !== 'qualification') {
-        router.push('/score/matches');
+        redirecting = true;
+        router.replace('/score/matches');
         return;
       }
 
@@ -85,14 +88,15 @@ export default function QualificationPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load players');
     } finally {
-      setIsLoading(false);
+      // Stay on the loading screen until the other page opens.
+      if (!redirecting) setIsLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
-    const code = sessionStorage.getItem('scoring_access_code');
+    const code = readScoringSession()?.code;
     if (!code) {
-      router.push('/score');
+      router.replace('/score');
       return;
     }
     setAccessCode(code);
@@ -129,8 +133,8 @@ export default function QualificationPage() {
   };
 
   const handleBack = () => {
-    sessionStorage.removeItem('scoring_access_code');
-    router.push('/score');
+    if (accessCode) forgetScoringCode(accessCode);
+    router.replace('/score');
   };
 
   if (isLoading) {
@@ -169,7 +173,7 @@ export default function QualificationPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <ScoringBoard
-        backLabel="Exit"
+        backLabel="Change event"
         onBack={handleBack}
         className="max-w-2xl pb-[18px] gap-3"
         meta={
@@ -188,7 +192,7 @@ export default function QualificationPage() {
           <span className="text-xs font-bold tracking-[0.08em] text-muted-foreground">QUALIFICATION ROUND</span>
           <h1 className="font-score text-3xl leading-tight font-bold">Qualification Round</h1>
           <p className="text-sm text-muted-foreground">
-            {[event?.location, event?.event_date && formatDisplayDate(event.event_date)]
+            {[accessCode && `Code ${accessCode}`, event?.location, event?.event_date && formatDisplayDate(event.event_date)]
               .filter(Boolean)
               .join(' · ')}
           </p>

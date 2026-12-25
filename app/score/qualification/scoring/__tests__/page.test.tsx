@@ -4,7 +4,8 @@ import QualificationScoringPage, { clearSentLocalScores } from '../page';
 
 const push = jest.fn();
 const toast = jest.fn();
-const router = { push };
+const replace = jest.fn();
+const router = { push, replace };
 
 jest.mock('next/navigation', () => ({
   useRouter: () => router,
@@ -100,6 +101,21 @@ describe('QualificationScoringPage', () => {
 
       return null;
     });
+  });
+
+  it.each([
+    ['no code is remembered', null, '["player-1"]', '/score'],
+    ['no players were picked', 'code-123', null, '/score/qualification'],
+    ['the picked list is empty', 'code-123', '[]', '/score/qualification'],
+    ['the picked list is unreadable', 'code-123', 'not json', '/score/qualification'],
+  ])('replaces itself when %s', (_name, code, selected, destination) => {
+    getItemMock.mockImplementation((key: string): string | null =>
+      key === 'scoring_access_code' ? code : key === 'qualification_selected_players' ? selected : null
+    );
+    render(<QualificationScoringPage />);
+
+    expect(replace).toHaveBeenCalledWith(destination);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('advances through scoring and opens the review page after all frames are complete', async () => {

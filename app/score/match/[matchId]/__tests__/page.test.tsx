@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import MatchScoringPage from '../page';
 import { MatchStatus } from '@/lib/types/bracket';
 
-const router = { push: jest.fn() };
+const router = { push: jest.fn(), replace: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => router }));
 
 let onFrameChange: () => void = () => {};
@@ -260,6 +260,44 @@ describe('MatchScoringPage errors', () => {
     await user.click(await screen.findByRole('button', { name: /submit match/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the server message', () => reply({ error: 'Match not found' }, 404), 'Match not found'],
+    ['that the match is in another event', () => reply({ error: 'Forbidden' }, 403), "This match isn't part of the event you're scoring."],
+    [
+      'a readable message when offline',
+      () => { throw new TypeError('Failed to fetch'); },
+      "Couldn't load this match. Check your connection and try again.",
+    ],
+  ])('shows %s when the first load fails, then retries', async (_name, failure, message) => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    load = failure;
+    await act(async () => {
+      render(<MatchScoringPage params={Promise.resolve({ matchId: '1' })} />);
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    await user.click(screen.getByRole('button', { name: 'Back to matches' }));
+    expect(router.push).toHaveBeenCalledWith('/score/matches');
+
+    load = () => reply(baseMatch);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: /begin scoring/i })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it('replaces itself with the code page when no code is remembered', async () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    await act(async () => {
+      render(<MatchScoringPage params={Promise.resolve({ matchId: '1' })} />);
+    });
+
+    expect(router.replace).toHaveBeenCalledWith('/score');
     expect(router.push).not.toHaveBeenCalled();
   });
 });

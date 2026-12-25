@@ -14,6 +14,7 @@ import { MatchStatus } from '@/lib/types/bracket';
 import type { PublicMatchInfo, PublicPlayerInfo, ScoringLane } from '@/lib/types/scoring';
 import { ZoneBadge } from '@/components/zone-badge';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '@/lib/utils/safe-storage';
+import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
 import { countCompletedFrames } from '@/app/score/components/scoring-wizard/scoring-utils';
 
 interface EventInfo {
@@ -37,6 +38,7 @@ export default function MatchesPage() {
   const [error, setError] = useState<string | null>(null);
 
   const fetchMatches = useCallback(async (code: string) => {
+    let redirecting = false;
     try {
       setIsLoading(true);
       const response = await fetch('/api/score', {
@@ -51,6 +53,13 @@ export default function MatchesPage() {
       }
 
       const data = await response.json();
+
+      if (data.mode === 'qualification') {
+        redirecting = true;
+        router.replace('/score/qualification');
+        return;
+      }
+
       setEvent(data.event);
       setMatches(data.matches);
       setLanes(data.lanes ?? []);
@@ -58,14 +67,15 @@ export default function MatchesPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load matches');
     } finally {
-      setIsLoading(false);
+      // Stay on the loading screen until the other page opens.
+      if (!redirecting) setIsLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
-    const code = safeStorageGet(sessionStorage, 'scoring_access_code');
+    const code = readScoringSession()?.code;
     if (!code) {
-      router.push('/score');
+      router.replace('/score');
       return;
     }
     setAccessCode(code);
@@ -120,8 +130,8 @@ export default function MatchesPage() {
   };
 
   const handleBack = () => {
-    safeStorageRemove(sessionStorage, 'scoring_access_code');
-    router.push('/score');
+    if (accessCode) forgetScoringCode(accessCode);
+    router.replace('/score');
   };
 
   const displayedMatches = selectedLaneId
@@ -159,7 +169,7 @@ export default function MatchesPage() {
           <div className="flex items-center justify-between">
             <Button variant="ghost" onClick={handleBack} className="-ml-3 px-3 font-medium">
               <ArrowLeft className="size-5" />
-              Exit
+              Change event
             </Button>
             <div className="flex items-center gap-1.5">
               {event && (
@@ -185,7 +195,7 @@ export default function MatchesPage() {
           <div className="flex flex-col gap-0.5">
             <h1 className="font-score text-3xl leading-tight font-bold">Matches</h1>
             <p className="text-sm text-muted-foreground">
-              {[event?.location, event?.event_date && formatDisplayDate(event.event_date)]
+              {[accessCode && `Code ${accessCode}`, event?.location, event?.event_date && formatDisplayDate(event.event_date)]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
