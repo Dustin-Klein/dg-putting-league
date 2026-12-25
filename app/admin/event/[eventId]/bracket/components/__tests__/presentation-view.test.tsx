@@ -1,7 +1,9 @@
 import type { ComponentProps } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Status, type Match } from 'brackets-model';
 import type { BracketWithTeams } from '@/lib/types/bracket';
+import type { SecondChanceSignup } from '@/lib/types/event';
+import { SECOND_CHANCE_POLL_MS } from '@/lib/hooks/use-second-chance-signup';
 import { PresentationView } from '../presentation-view';
 
 const match = {
@@ -26,6 +28,10 @@ const data = {
 
 // jsdom has no layout. The container is 1064x1064, or 1000x1000 inside the fit's padding.
 let contentSize = 2000;
+let resizeContainer: () => void;
+let railScreen: boolean;
+let signup: SecondChanceSignup | null;
+const fetchMock = jest.fn();
 
 function renderView(props: Partial<ComponentProps<typeof PresentationView>> = {}) {
   const callbacks = {
@@ -36,6 +42,7 @@ function renderView(props: Partial<ComponentProps<typeof PresentationView>> = {}
   };
   const element = (next: typeof props = {}) => (
     <PresentationView
+      eventId="event-1"
       data={data}
       manualScale={0.75}
       hideFinished={false}
@@ -55,11 +62,27 @@ function renderView(props: Partial<ComponentProps<typeof PresentationView>> = {}
 }
 
 const nextFrames = () => act(() => { jest.advanceTimersByTime(100); });
+const loadSignup = () => act(async () => { await jest.advanceTimersByTimeAsync(0); });
+const nextPoll = () => act(async () => { await jest.advanceTimersByTimeAsync(SECOND_CHANCE_POLL_MS); });
+const rail = () => screen.queryByRole('complementary', { name: 'Second chance' });
 
 beforeEach(() => {
   jest.useFakeTimers();
   contentSize = 2000;
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  global.ResizeObserver = class {
+    constructor(callback: () => void) { resizeContainer = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  sessionStorage.clear();
+  railScreen = true;
+  window.matchMedia = jest.fn().mockImplementation(() => ({
+    matches: railScreen, addEventListener: jest.fn(), removeEventListener: jest.fn(),
+  }));
+  signup = null;
+  fetchMock.mockReset().mockImplementation(async () => ({ ok: true, json: async () => ({ signup }) }));
+  global.fetch = fetchMock;
   for (const side of ['clientWidth', 'clientHeight'] as const) {
     jest.spyOn(HTMLElement.prototype, side, 'get').mockReturnValue(1064);
   }
@@ -98,12 +121,12 @@ describe('PresentationView', () => {
     expect(content()).toHaveStyle({ transform: 'scale(0.25)' });
   });
 
-  it('refits when the window is resized', () => {
+  it('refits when its container changes size', () => {
     const { content } = renderView();
     nextFrames();
 
     contentSize = 4000;
-    fireEvent(window, new Event('resize'));
+    act(() => resizeContainer());
 
     expect(content()).toHaveStyle({ transform: 'scale(0.25)' });
   });
@@ -160,5 +183,76 @@ describe('PresentationView', () => {
 
     update({ accessCode: 'ABC123' });
     expect(screen.getByText('ABC123')).toBeInTheDocument();
+  });
+
+  describe('second chance rail', () => {
+    const open: SecondChanceSignup = {
+      pending: ['Blake Ortiz'], signed_up: ['Avery Lund'], other_signups: 0, knocked_out: 2, entry_fee: 5,
+    };
+
+    it('is off until turned on, then takes the score panel with it', async () => {
+      signup = open;
+      renderView({ accessCode: 'ABC123' });
+      await loadSignup();
+      expect(fetchMock).toHaveBeenCalledWith('/api/public/event/event-1/second-chance', expect.anything());
+      expect(rail()).not.toBeInTheDocument();
+
+      const button = screen.getByRole('button', { name: 'Show second chance' });
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(button);
+
+      expect(within(rail()!).getByText('Blake Ortiz')).toBeInTheDocument();
+      expect(within(rail()!).getByText('ABC123')).toBeInTheDocument();
+      expect(screen.getAllByText('ABC123')).toHaveLength(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hide second chance' }));
+      expect(rail()).not.toBeInTheDocument();
+      expect(screen.getByText('ABC123')).toBeInTheDocument();
+      await loadSignup();
+    });
+
+    it('remembers the choice when reopened', async () => {
+      signup = open;
+      const { unmount } = renderView();
+      await loadSignup();
+      fireEvent.click(screen.getByRole('button', { name: 'Show second chance' }));
+      await loadSignup();
+      unmount();
+
+      renderView();
+      await loadSignup();
+      expect(rail()).toBeInTheDocument();
+    });
+
+    it('comes and goes with the sign-up, keeping the choice', async () => {
+      sessionStorage.setItem('bracket-show-second-chance', 'true');
+      renderView({ accessCode: 'ABC123' });
+      await loadSignup();
+      expect(rail()).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /second chance/i })).not.toBeInTheDocument();
+      expect(screen.getByText('ABC123')).toBeInTheDocument();
+
+      signup = open;
+      await nextPoll();
+      expect(rail()).toBeInTheDocument();
+
+      signup = null;
+      await nextPoll();
+      expect(rail()).not.toBeInTheDocument();
+      expect(sessionStorage.getItem('bracket-show-second-chance')).toBe('true');
+    });
+
+    it('is absent and never read on phones and portrait screens', async () => {
+      railScreen = false;
+      signup = open;
+      sessionStorage.setItem('bracket-show-second-chance', 'true');
+      renderView();
+      await nextPoll();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(rail()).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /second chance/i })).not.toBeInTheDocument();
+    });
   });
 });

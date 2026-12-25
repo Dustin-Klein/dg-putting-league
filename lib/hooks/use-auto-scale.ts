@@ -49,17 +49,13 @@ export function useAutoScale(
   }, [containerRef, contentRef, padding, minScale, maxScale]);
 
   useEffect(() => {
-    const handleResize = () => {
-      recalculate();
-    };
-
-    window.addEventListener('resize', handleResize);
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(recalculate);
+    observer.observe(container);
     recalculate();
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [recalculate]);
+    return () => observer.disconnect();
+  }, [containerRef, recalculate]);
 
   return { autoScale, recalculate };
 }

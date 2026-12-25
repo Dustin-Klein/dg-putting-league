@@ -191,10 +191,11 @@ export default function BracketPage({
     );
   }
 
-  if (isPresentationMode) {
+  if (isPresentationMode && eventId) {
     return (
       <>
         <PresentationView
+          eventId={eventId}
           data={bracketData}
           manualScale={scale / 100}
           hideFinished={hideFinished}

@@ -3,11 +3,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Match } from 'brackets-model';
 import { useAutoScale } from '@/lib/hooks/use-auto-scale';
+import { useMediaQuery } from '@/lib/hooks/use-media-query';
+import { useSecondChanceSignup } from '@/lib/hooks/use-second-chance-signup';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { BracketView } from './bracket-view';
 import { PresentationLegend, PresentationOverlay } from './presentation-overlay';
+import { SecondChanceRail } from './second-chance-rail';
+
+const RAIL_SCREENS = '(min-width: 1024px) and (min-aspect-ratio: 4/3)';
+const SHOW_SECOND_CHANCE_KEY = 'bracket-show-second-chance';
 
 interface PresentationViewProps {
+  eventId: string;
   data: BracketWithTeams;
   /** Scale used when auto-fit is off, where 1 is full size. */
   manualScale: number;
@@ -24,6 +31,7 @@ interface PresentationViewProps {
 
 /** Full-screen "Present on TV" bracket. Mount it when presenting starts: it measures on mount. */
 export function PresentationView({
+  eventId,
   data,
   manualScale,
   hideFinished,
@@ -40,6 +48,20 @@ export function PresentationView({
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const { autoScale, recalculate } = useAutoScale(containerRef, contentRef);
+
+  const canShowRail = useMediaQuery(RAIL_SCREENS);
+  const { signup, refresh: refreshSignup } = useSecondChanceSignup(eventId, canShowRail);
+  const [showSecondChance, setShowSecondChance] = useState(
+    () => sessionStorage.getItem(SHOW_SECOND_CHANCE_KEY) === 'true'
+  );
+  const railSignup = showSecondChance ? signup : null;
+
+  const toggleSecondChance = () => {
+    const next = !showSecondChance;
+    setShowSecondChance(next);
+    sessionStorage.setItem(SHOW_SECOND_CHANCE_KEY, String(next));
+    if (next) refreshSignup();
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -87,29 +109,34 @@ export function PresentationView({
         hideFinished={hideFinished}
         onToggleHideFinished={onToggleHideFinished}
         isRefreshing={isRefreshing}
-        accessCode={accessCode}
+        accessCode={railSignup ? undefined : accessCode}
+        showSecondChance={showSecondChance}
+        onToggleSecondChance={signup ? toggleSecondChance : undefined}
       />
-      <div
-        ref={containerRef}
-        className="min-h-0 w-full flex-1 overflow-hidden flex items-center justify-center"
-      >
+      <div className="flex min-h-0 w-full flex-1">
         <div
-          ref={contentRef}
-          style={{
-            transform: `scale(${scale})`,
-            transformOrigin: 'center center',
-            visibility: isMeasuring ? 'hidden' : 'visible',
-          }}
+          ref={containerRef}
+          className="min-w-0 flex-1 overflow-hidden flex items-center justify-center"
         >
-          <BracketView
-            data={data}
-            eventStatus={data.eventStatus}
-            onMatchClick={onMatchClick}
-            readOnly={readOnly}
-            compact
-            hideFinished={hideFinished}
-          />
+          <div
+            ref={contentRef}
+            style={{
+              transform: `scale(${scale})`,
+              transformOrigin: 'center center',
+              visibility: isMeasuring ? 'hidden' : 'visible',
+            }}
+          >
+            <BracketView
+              data={data}
+              eventStatus={data.eventStatus}
+              onMatchClick={onMatchClick}
+              readOnly={readOnly}
+              compact
+              hideFinished={hideFinished}
+            />
+          </div>
         </div>
+        {railSignup && <SecondChanceRail signup={railSignup} accessCode={accessCode} />}
       </div>
       <PresentationLegend />
     </div>

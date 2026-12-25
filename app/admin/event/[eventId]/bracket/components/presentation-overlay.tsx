@@ -1,12 +1,10 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { X, RefreshCw, Maximize, Minimize, Eye, EyeOff } from 'lucide-react';
+import { X, RefreshCw, Maximize, Minimize, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { BracketLegend } from './bracket-legend';
-
-const noopSubscribe = () => () => {};
+import { ScorePanel } from './score-panel';
 
 interface PresentationOverlayProps {
   stageName: string;
@@ -16,9 +14,13 @@ interface PresentationOverlayProps {
   onRefresh: () => void;
   onExit: () => void;
   isRefreshing?: boolean;
+  /** Shows the score panel in the top right corner. */
   accessCode?: string;
   hideFinished: boolean;
   onToggleHideFinished: () => void;
+  showSecondChance?: boolean;
+  /** Leave out when there is no second chance to show. */
+  onToggleSecondChance?: () => void;
 }
 
 export function PresentationOverlay({
@@ -32,9 +34,10 @@ export function PresentationOverlay({
   accessCode,
   hideFinished,
   onToggleHideFinished,
+  showSecondChance = false,
+  onToggleSecondChance,
 }: PresentationOverlayProps) {
   const [isVisible, setIsVisible] = useState(false);
-  const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => null);
 
   return (
     <>
@@ -65,6 +68,19 @@ export function PresentationOverlay({
 
             {/* Controls */}
             <div className="flex items-center gap-2">
+              {onToggleSecondChance && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onToggleSecondChance}
+                  aria-pressed={showSecondChance}
+                  className="bg-info/10 text-info hover:bg-info/20 hover:text-info"
+                >
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  {showSecondChance ? 'Hide second chance' : 'Show second chance'}
+                </Button>
+              )}
+
               <Button variant="ghost" size="sm" onClick={onToggleHideFinished} aria-pressed={hideFinished}>
                 {hideFinished ? <EyeOff className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
                 {hideFinished ? 'Show finished' : 'Hide finished'}
@@ -112,31 +128,7 @@ export function PresentationOverlay({
       {/* Score entry info in top right */}
       {accessCode && (
         <div className="fixed top-4 right-4 z-40 text-right">
-          {/* Scoreboard panel: dark in both themes so it reads from across the room. */}
-          <div className="dark bg-board text-foreground flex items-center gap-4 rounded-[18px] border px-5 py-4">
-            {origin && (
-              <div className="rounded-lg bg-white p-1.5" title="Scan to keep score">
-                <QRCodeSVG
-                  value={`${origin}/score?code=${encodeURIComponent(accessCode)}`}
-                  size={112}
-                  marginSize={1}
-                  aria-label="Scan to keep score"
-                  role="img"
-                />
-              </div>
-            )}
-            <div>
-              <p className="text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">Submit scores at</p>
-              {origin && (
-                // Fits dg-putting-league.vercel.app/score on one line; longer preview hosts wrap.
-                <p className="max-w-[35ch] font-mono font-semibold text-base wrap-anywhere">
-                  {new URL(origin).host}/score
-                </p>
-              )}
-              <p className="mt-2 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">Access Code</p>
-              <p className="font-score text-4xl leading-none font-bold tracking-[0.12em]">{accessCode}</p>
-            </div>
-          </div>
+          <ScorePanel accessCode={accessCode} />
         </div>
       )}
 
