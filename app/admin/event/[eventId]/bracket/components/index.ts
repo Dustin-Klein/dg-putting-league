@@ -3,7 +3,7 @@ export { BracketView, HideFinishedToggle, useHideFinished } from './bracket-view
 export { BracketCanvas, type BracketCanvasHandle } from './bracket-canvas';
 export { MatchScoringDialog } from './match-scoring-dialog';
 export { MatchResultsDialog } from './match-results-dialog';
-export { PresentationLegend, PresentationOverlay } from './presentation-overlay';
+export { PresentationView } from './presentation-view';
 export { AdvanceTeamDialog } from './advance-team-dialog';
 export { LaneManagement } from './lane-management';
 export { BracketLegend } from './bracket-legend';

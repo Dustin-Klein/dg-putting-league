@@ -6,11 +6,10 @@ import type { Match } from 'brackets-model';
 import { Status } from 'brackets-model';
 import type { Team } from '@/lib/types/team';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchScoringDialog, PresentationLegend, PresentationOverlay, useHideFinished, type BracketCanvasHandle } from './components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchScoringDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from './components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { useAutoScale } from '@/lib/hooks/use-auto-scale';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 
 interface MatchWithTeamInfo extends Match {
@@ -35,12 +34,6 @@ export default function BracketPage({
   const canvasRef = useRef<BracketCanvasHandle>(null);
   const [hideFinished, setHideFinished] = useHideFinished();
   const [isPresentationMode, setIsPresentationMode] = useState(false);
-  const [isAutoScaleEnabled, setIsAutoScaleEnabled] = useState(true);
-  const [isMeasuring, setIsMeasuring] = useState(false);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const { autoScale, recalculate } = useAutoScale(containerRef, contentRef);
 
   // Resolve params
   useEffect(() => {
@@ -130,64 +123,6 @@ export default function BracketPage({
     };
   }, [eventId, bracketRefresh]);
 
-  // Handle ESC key to exit presentation mode
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isPresentationMode) {
-        setIsPresentationMode(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPresentationMode]);
-
-  // Handle measuring phase - render at scale 1, measure, then apply scale
-  useEffect(() => {
-    if (isMeasuring && isPresentationMode && bracketData) {
-      let innerRaf: number;
-      const outerRaf = requestAnimationFrame(() => {
-        innerRaf = requestAnimationFrame(() => {
-          recalculate();
-          setIsMeasuring(false);
-        });
-      });
-      return () => {
-        cancelAnimationFrame(outerRaf);
-        cancelAnimationFrame(innerRaf);
-      };
-    }
-  }, [isMeasuring, isPresentationMode, bracketData, recalculate]);
-
-  // Recalculate scale when bracket data changes in presentation mode
-  const prevBracketDataRef = useRef(bracketData);
-  useEffect(() => {
-    if (isPresentationMode && !isMeasuring && bracketData !== prevBracketDataRef.current) {
-      prevBracketDataRef.current = bracketData;
-      const rafId = requestAnimationFrame(() => {
-        recalculate();
-      });
-      return () => cancelAnimationFrame(rafId);
-    }
-  }, [bracketData, isPresentationMode, isMeasuring, recalculate]);
-
-  const enterPresentationMode = () => {
-    setIsMeasuring(true);
-    setIsPresentationMode(true);
-    setIsAutoScaleEnabled(true);
-  };
-
-  const exitPresentationMode = () => {
-    setIsPresentationMode(false);
-  };
-
-  // Hiding finished matches changes the bracket's size, so the TV fit must be redone.
-  useEffect(() => {
-    if (!isPresentationMode || isMeasuring) return;
-    const rafId = requestAnimationFrame(() => recalculate());
-    return () => cancelAnimationFrame(rafId);
-  }, [hideFinished, isPresentationMode, isMeasuring, recalculate]);
-
   const handleMatchClick = (match: Match, displayNumber?: number) => {
     if (!bracketData) return;
 
@@ -256,46 +191,20 @@ export default function BracketPage({
     );
   }
 
-  // Use scale 1 during measuring phase to get accurate dimensions
-  const effectiveScale = isMeasuring ? 1 : (isAutoScaleEnabled ? autoScale : scale / 100);
-
   if (isPresentationMode) {
     return (
-      <div className="fixed inset-0 z-40 flex flex-col bg-background">
-        <PresentationOverlay
-          stageName={bracketData.bracket.stage.name}
-          scale={effectiveScale}
-          isAutoScale={isAutoScaleEnabled}
-          onToggleAutoScale={() => setIsAutoScaleEnabled(!isAutoScaleEnabled)}
-          onRefresh={bracketRefresh.refresh}
-          onExit={exitPresentationMode}
+      <>
+        <PresentationView
+          data={bracketData}
+          manualScale={scale / 100}
           hideFinished={hideFinished}
           onToggleHideFinished={() => setHideFinished((prev) => !prev)}
+          onMatchClick={handleMatchClick}
+          onRefresh={bracketRefresh.refresh}
           isRefreshing={loading}
+          onExit={() => setIsPresentationMode(false)}
           accessCode={bracketData.accessCode}
         />
-        <div
-          ref={containerRef}
-          className="min-h-0 w-full flex-1 overflow-hidden flex items-center justify-center"
-        >
-          <div
-            ref={contentRef}
-            style={{
-              transform: `scale(${effectiveScale})`,
-              transformOrigin: 'center center',
-              visibility: isMeasuring ? 'hidden' : 'visible',
-            }}
-          >
-            <BracketView
-              data={bracketData}
-              eventStatus={bracketData.eventStatus}
-              onMatchClick={handleMatchClick}
-              compact
-              hideFinished={hideFinished}
-            />
-          </div>
-        </div>
-        <PresentationLegend />
         {eventId && (
           <MatchScoringDialog
             match={selectedMatch}
@@ -313,7 +222,7 @@ export default function BracketPage({
             }
           />
         )}
-      </div>
+      </>
     );
   }
 
@@ -326,7 +235,7 @@ export default function BracketPage({
         onBack={() => router.back()}
         onRefresh={bracketRefresh.refresh}
         isRefreshing={loading}
-        onPresent={enterPresentationMode}
+        onPresent={() => setIsPresentationMode(true)}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
