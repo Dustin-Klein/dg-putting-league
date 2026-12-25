@@ -1,15 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { LaneBoard as LaneBoardData, LaneBoardLane, LaneBoardMatch } from '@/lib/types/lane-board';
+import type { LaneBoard as LaneBoardData, LaneBoardLane } from '@/lib/types/lane-board';
 import { LaneBoard } from '../lane-board';
 
-const match = (extra: Partial<LaneBoardMatch> = {}): LaneBoardMatch => ({
-  id: 1, event: 'main', status: 'playing', round_name: 'WB Final', regulation_frames: 5, frames: [],
-  sides: [
-    { score: 12, players: [{ id: 'a', name: 'Avery Lund' }, { id: 'b', name: 'Emery Walsh' }] },
-    { score: 9, players: [{ id: 'c', name: 'Casey Nguyen' }] },
-  ],
-  ...extra,
-});
 const lane = (number: number, extra: Partial<LaneBoardLane> = {}): LaneBoardLane => ({
   id: `lane-${number}`, label: `Lane ${number}`, maintenance: false, lent: null, match: null, ...extra,
 });
@@ -26,31 +18,40 @@ function show(board: Partial<LaneBoardData> | null, failed = false) {
     />
   );
 }
-const cards = () => screen.getAllByRole('listitem').map((card) => card.textContent);
+const lanes = () => screen.getAllByRole('heading').map((heading) => heading.textContent);
+const upNext = () => within(screen.getByRole('list', { name: 'Up next' })).getAllByRole('listitem').map((item) => item.textContent);
 
 describe('LaneBoard', () => {
-  it('shows the state, names and totals of every lane', () => {
-    show({
-      lanes: [
-        lane(1, { match: match() }),
-        lane(2, { match: match({ status: 'called', event: 'second_chance' }) }),
-        lane(3),
-        lane(4, { maintenance: true }),
-        lane(5, { lent: 'now' }),
-      ],
-    });
-    expect(cards()).toEqual([
-      'Lane 1PlayingAvery LundEmery Walsh12Casey Nguyen9',
-      'Lane 2Head to lane 2Second chanceAvery LundEmery Walsh–Casey Nguyen–',
-      'Lane 3Open',
-      'Lane 4Maintenance',
-      'Lane 5OpenSecond chance',
-    ]);
+  it('shows every lane in the order given', () => {
+    show({ lanes: [lane(1), lane(2, { maintenance: true })] });
+    expect(lanes()).toEqual(['Lane 1', 'Lane 2']);
+    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument();
   });
 
-  it('shows a side that is not known yet, and no score as 0 once playing', () => {
-    show({ lanes: [lane(1, { match: match({ sides: [{ score: null, players: [] }, { score: null, players: [] }] }) })] });
-    expect(cards()).toEqual(['Lane 1PlayingTBD0TBD0']);
+  describe('up next', () => {
+    const doubles: [string[], string[]] = [['Jordan Pike', 'Reese Dalton'], ['Nico Farrell', 'Val Jensen']];
+    const singles: [string[], string[]] = [['Drew Lang'], ['Max Boyd']];
+
+    it('names the first two matches of one event', () => {
+      show({ lanes: [lane(1)], on_deck: [{ event: 'main', position: 1, teams: doubles }, { event: 'main', position: 2, teams: singles }] });
+      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen', 'In the holeDrew LangvsMax Boyd']);
+    });
+
+    it('labels the second chance entry while both events are in play', () => {
+      show({
+        partner_event_id: 'partner', lanes: [lane(1)],
+        on_deck: [{ event: 'main', position: 1, teams: doubles }, { event: 'second_chance', position: 1, teams: singles }],
+      });
+      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen', 'Second chance on deckDrew LangvsMax Boyd']);
+    });
+
+    it.each([
+      ['main', 'completed', 'partner'],
+      ['second_chance', 'bracket', null],
+    ] as const)('needs no label from the %s page when only the second chance plays', (event, event_status, partner_event_id) => {
+      show({ event, event_status, partner_event_id, lanes: [lane(1)], on_deck: [{ event: 'second_chance', position: 1, teams: singles }] });
+      expect(upNext()).toEqual(['On deckDrew LangvsMax Boyd']);
+    });
   });
 
   it('offers a retry only when there is no board to keep', () => {
@@ -61,7 +62,7 @@ describe('LaneBoard', () => {
 
   it('keeps the last board after a failed refresh', () => {
     show({ lanes: [lane(1)] }, true);
-    expect(cards()).toEqual(['Lane 1Open']);
+    expect(lanes()).toEqual(['Lane 1']);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

@@ -1,40 +1,14 @@
+import type { CSSProperties } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { LaneBoardState } from '@/lib/hooks/use-lane-board';
-import type { LaneBoardLane } from '@/lib/types/lane-board';
+import type { LaneBoard as LaneBoardData } from '@/lib/types/lane-board';
+import { shortTeamName } from '@/lib/utils/lane-scorecard';
 import { cn } from '@/lib/utils/utils';
+import { LaneColumn } from './lane-column';
 
-function laneState({ label, maintenance, match }: LaneBoardLane): { text: string; className: string } {
-  if (match?.status === 'playing') return { text: 'Playing', className: 'text-success' };
-  if (match) return { text: `Head to ${label.toLowerCase()}`, className: 'text-warning' };
-  return { text: maintenance ? 'Maintenance' : 'Open', className: 'text-muted-foreground' };
-}
-
-function LaneCard({ lane }: { lane: LaneBoardLane }) {
-  const state = laneState(lane);
-  const secondChance = lane.match ? lane.match.event === 'second_chance' : lane.lent === 'now';
-  return (
-    <li className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 className="font-score text-2xl font-bold">{lane.label}</h2>
-        <span className={cn('text-sm font-semibold', state.className)}>{state.text}</span>
-      </div>
-      {secondChance && <p className="text-sm font-semibold text-info">Second chance</p>}
-      {lane.match?.sides.map((side, index) => (
-        <div key={index} className="flex items-center justify-between gap-3">
-          <div className="min-w-0 text-sm font-medium">
-            {side.players.length === 0 && <p>TBD</p>}
-            {side.players.map((player) => <p key={player.id} className="truncate">{player.name}</p>)}
-          </div>
-          <span className="font-score text-4xl font-bold tabular-nums">
-            {lane.match?.status === 'playing' ? side.score ?? 0 : '–'}
-          </span>
-        </div>
-      ))}
-    </li>
-  );
-}
+const LANES_PER_ROW = 4;
 
 /** What every lane is playing, from `useLaneBoard`. Read-only. */
 export function LaneBoard({ board, failed, isRefreshing, refresh }: Pick<LaneBoardState, 'board' | 'failed' | 'isRefreshing' | 'refresh'>) {
@@ -52,9 +26,45 @@ export function LaneBoard({ board, failed, isRefreshing, refresh }: Pick<LaneBoa
   if (!board) return <Skeleton role="status" aria-label="Loading lanes" className="h-64" />;
   if (board.lanes.length === 0) return <p className="py-12 text-center text-muted-foreground">No lanes in play</p>;
 
+  // Everything inside is sized in `em`: 16px when the board is 1824px wide, as on a 1920px TV.
   return (
-    <ul aria-label="Lanes" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {board.lanes.map((lane) => <LaneCard key={lane.id} lane={lane} />)}
+    <div className="@container">
+      <div className="mx-auto max-w-[30rem] text-[length:calc(min(100cqw,30rem)/26.35)] min-[1200px]:max-w-none min-[1200px]:text-[length:calc(100cqw/114)]">
+        <ul
+          aria-label="Lanes"
+          style={{ '--lanes': Math.min(board.lanes.length, LANES_PER_ROW) } as CSSProperties}
+          className="grid gap-x-[2.875em] gap-y-[2em] min-[1200px]:grid-cols-[repeat(var(--lanes),minmax(0,1fr))]"
+        >
+          {board.lanes.map((lane) => <LaneColumn key={lane.id} lane={lane} />)}
+        </ul>
+        <OnDeckLine board={board} />
+      </div>
+    </div>
+  );
+}
+
+function OnDeckLine({ board }: { board: LaneBoardData }) {
+  if (board.on_deck.length === 0) return null;
+  const bothInPlay = board.event_status === 'bracket' && board.partner_event_id !== null;
+  return (
+    <ul
+      aria-label="Up next"
+      className="flex flex-wrap items-baseline justify-center gap-x-[2.333em] gap-y-[0.25em] pt-[0.833em] pb-[1.25em] text-[1.5em] font-semibold"
+    >
+      {board.on_deck.map(({ event, position, teams }) => {
+        const secondChance = bothInPlay && event === 'second_chance';
+        const place = position === 1 ? 'On deck' : 'In the hole';
+        return (
+          <li key={`${event}-${position}`}>
+            <span className={cn('mr-[0.667em]', secondChance ? 'text-info' : 'text-on-deck')}>
+              {secondChance ? `Second chance ${place.toLowerCase()}` : place}
+            </span>
+            {shortTeamName(teams[0])}
+            <span className="mx-[0.333em] font-medium text-muted-foreground">vs</span>
+            {shortTeamName(teams[1])}
+          </li>
+        );
+      })}
     </ul>
   );
 }
