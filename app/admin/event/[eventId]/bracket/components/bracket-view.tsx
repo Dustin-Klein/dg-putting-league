@@ -14,6 +14,7 @@ import { MatchCard } from './match-card';
 import { groupDisplayName } from '@/lib/types/bracket';
 import { groupRole, stageFormat, type GroupRole } from '@/lib/brackets/format';
 import { buildMatchNumbers, isHiddenMatch as isHiddenByeOrUnplayed } from '@/lib/brackets/match-numbering';
+import { getRoundName } from '@/lib/brackets/round-names';
 
 interface BracketViewProps {
   data: BracketWithTeams;
@@ -138,7 +139,7 @@ function isHiddenMatch(match: Match, hideFinished: boolean): boolean {
   return false;
 }
 
-function hasVisibleMatches(matches: Match[], hideFinished = false): boolean {
+function hasVisibleMatches(matches: Match[], hideFinished: boolean): boolean {
   return matches.some((match) => !isHiddenMatch(match, hideFinished));
 }
 
@@ -589,54 +590,6 @@ export function BracketView({
     return map;
   }, [bracket.matches, progressionSourceMap, normalizedMatchNumberMap]);
 
-  const getRoundName = (group: GroupWithRounds, round: Round): string => {
-    // Use stable labels based on all non-BYE rounds (not affected by hideFinished)
-    const labelRounds = group.rounds.filter((r) => hasVisibleMatches(r.matches, false));
-    const labelIndex = labelRounds.findIndex((r) => r.id === round.id);
-    const totalVisibleRounds = labelRounds.length;
-    const displayRoundNumber = labelIndex + 1;
-
-    const role = groupRole(format, group.number);
-
-    if (role === 'main') {
-      const roundsFromEnd = totalVisibleRounds - displayRoundNumber;
-      if (roundsFromEnd === 0) return 'Final';
-      if (roundsFromEnd === 1) return 'Semifinals';
-      if (roundsFromEnd === 2) return 'Quarterfinals';
-      return `Round ${displayRoundNumber}`;
-    }
-
-    if (role === 'third_place') {
-      return '3rd Place';
-    }
-
-    if (role === 'winners') {
-      if (displayRoundNumber === totalVisibleRounds) {
-        return 'WB Final';
-      }
-      if (displayRoundNumber === totalVisibleRounds - 1) {
-        return 'WB Semifinal';
-      }
-      return `WB Round ${displayRoundNumber}`;
-    }
-
-    if (role === 'losers') {
-      if (displayRoundNumber === totalVisibleRounds) {
-        return 'LB Final';
-      }
-      return `LB Round ${displayRoundNumber}`;
-    }
-
-    if (role === 'grand_final') {
-      if (displayRoundNumber === 1) {
-        return 'Grand Final';
-      }
-      return 'Grand Final Reset';
-    }
-
-    return `Round ${displayRoundNumber}`;
-  };
-
   const idleMatchIds = useIdleMatchIds(groupsWithRounds);
 
   const groupWithRole = (role: GroupRole) => groupsWithRounds.find((g) => groupRole(format, g.number) === role);
@@ -663,7 +616,7 @@ export function BracketView({
             {roundLayouts.map((layout, idx) => (
               <Fragment key={layout.round.id}>
                 <div className="w-64 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
-                  {getRoundName(group, layout.round)}
+                  {getRoundName(format, group, group.rounds, layout.round)}
                 </div>
                 {idx < roundLayouts.length - 1 && (
                   <div className="w-9" />
