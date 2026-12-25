@@ -7,11 +7,12 @@ import { NotFoundError } from '@/lib/errors';
 import * as bracketDb from '@/lib/repositories/bracket-repository.db';
 import { getEventById, type EventData } from '@/lib/repositories/event-repository.db';
 import { getScoredFramesForMatches, type ScoredFrameResult } from '@/lib/repositories/frame-repository.db';
-import { getLanesForEvent } from '@/lib/repositories/lane-repository.db';
+import { getLanesForEvent, getLanesLentOut } from '@/lib/repositories/lane-repository.db';
 import { getLeagueById } from '@/lib/repositories/league-repository.db';
 import { getPublicTeamsForEvent } from '@/lib/repositories/team-repository.db';
 import { authorizeEventView } from '@/lib/services/auth';
 import { PUTTS_PER_FRAME } from '@/lib/services/event-stats/metrics';
+import { loanPair } from '@/lib/services/lane';
 import type { Lane } from '@/lib/types/bracket';
 import type { BoardEvent, LaneBoard, LaneBoardFrame, LaneBoardMatch, LaneBoardSide } from '@/lib/types/lane-board';
 import { getOnDeckMatchIds, type QueuedMatch } from '@/lib/utils/match-queue';
@@ -25,45 +26,66 @@ interface EventPlay {
   onDeck: LaneBoard['on_deck'];
 }
 
-/** Every lane of an event in bracket play, with each player's score per frame. */
+/**
+ * Every lane of a main event and its second chance, from either one's ID, with each player's score
+ * per frame. Only events in bracket play contribute matches, so the board never holds private data.
+ */
 export async function getPublicLaneBoard(eventId: string): Promise<LaneBoard> {
   const { pg } = await authorizeEventView(eventId, 'bracket');
   const event = await getEventById(pg, eventId);
   if (!event) throw new NotFoundError('Event not found');
 
-  const boardEvent: BoardEvent = event.link_type === 'second_chance' ? 'second_chance' : 'main';
-  const [league, play] = await Promise.all([
-    getLeagueById(pg, event.league_id),
-    // Admins may view an event in any phase, but the board only ever holds bracket play.
-    event.status === 'bracket' ? loadEventPlay(pg, event, boardEvent) : null,
-  ]);
+  const [league, pair] = await Promise.all([getLeagueById(pg, event.league_id), loanPair(pg, eventId)]);
   if (!league) throw new NotFoundError('League not found');
+
+  const boardEvent: BoardEvent = pair?.childId === eventId ? 'second_chance' : 'main';
+  const partnerRole: BoardEvent = boardEvent === 'main' ? 'second_chance' : 'main';
+  const partnerId = pair && (boardEvent === 'main' ? pair.childId : pair.parentId);
+  const partner = partnerId ? await getEventById(pg, partnerId) : null;
+
+  // The caller is authorized for the requested event only; loadEventPlay's status check covers the partner.
+  const [play, partnerPlay, lentOut] = await Promise.all([
+    loadEventPlay(pg, event, boardEvent),
+    partner && loadEventPlay(pg, partner, partnerRole),
+    pair ? getLanesLentOut(pg, pair.parentId) : [],
+  ]);
+  if (event.status === 'bracket' && !play) throw new NotFoundError('Bracket not found for this event');
+
+  const [main, secondChance] = boardEvent === 'main' ? [play, partnerPlay] : [partnerPlay, play];
+  const plays = [main, secondChance].filter((p) => p !== null);
+  const loans = new Map(lentOut.map((lane) => [lane.id, lane.after_match ? 'after_match' : 'now'] as const));
+  // Keyed by ID: a lane lent after its match is both the main event's and lent out.
+  const lanes = new Map<string, Pick<Lane, 'id' | 'label' | 'status'>>(
+    [...(main ? [...main.lanes, ...lentOut] : []), ...(secondChance?.lanes ?? [])].map((lane) => [lane.id, lane])
+  );
 
   return {
     title: league.name,
     event: boardEvent,
     event_status: event.status,
-    partner_event_id: null,
-    lanes: (play?.lanes ?? [])
+    partner_event_id: partner && partnerPlay ? partner.id : null,
+    lanes: [...lanes.values()]
       .map((lane) => ({
         id: lane.id,
         label: lane.label,
         maintenance: lane.status === 'maintenance',
-        lent: null,
-        match: play?.matchByLane.get(lane.id) ?? null,
+        lent: loans.get(lane.id) ?? null,
+        match: main?.matchByLane.get(lane.id) ?? secondChance?.matchByLane.get(lane.id) ?? null,
       }))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
-    on_deck: play?.onDeck ?? [],
+    on_deck: plays.flatMap((p) => (plays.length > 1 ? p.onDeck.slice(0, 1) : p.onDeck)),
   };
 }
 
-async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEvent): Promise<EventPlay> {
+/** Null unless the event itself is in bracket play and has a bracket. */
+async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEvent): Promise<EventPlay | null> {
+  if (event.status !== 'bracket') return null;
   const [structure, teams, lanes] = await Promise.all([
     bracketDb.fetchBracketStructure(ex, event.id),
     getPublicTeamsForEvent(ex, event.id),
     getLanesForEvent(ex, event.id),
   ]);
-  if (!structure) throw new NotFoundError('Bracket not found for this event');
+  if (!structure) return null;
 
   const { rounds, matches } = withoutUnusedGrandFinalReset(structure, event.double_grand_final);
   const queue: QueuedMatch[] = matches;
