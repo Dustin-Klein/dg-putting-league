@@ -8,6 +8,7 @@ import {
   authorizeLeagueOwner,
   authorizePublicRead,
   getViewer,
+  type Db,
 } from '@/lib/services/auth';
 import { saveDeletionCopy } from '@/lib/repositories/deletion-copy-repository.db';
 import { lockEvents, lockLeagueHandicap, withTransaction, type Tx } from '@/lib/db/tx';
@@ -84,7 +85,28 @@ export async function getPublicLeagues(): Promise<PublicLeagueSummary[]> {
 
 export async function getPublicLeagueWithEvents(leagueId: string): Promise<PublicLeagueDetail> {
   const { pg } = authorizePublicRead();
+  return loadPublicLeague(pg, leagueId, await getViewer());
+}
+
+/**
+ * The public league page: the league, and whether the viewer is one of its recorded owners or
+ * admins. Site access alone doesn't count. Kept out of the public API's league shape.
+ */
+export async function getPublicLeaguePage(
+  leagueId: string
+): Promise<{ league: PublicLeagueDetail; viewerIsLeagueAdmin: boolean }> {
+  const { pg } = authorizePublicRead();
   const viewer = await getViewer();
+  const league = await loadPublicLeague(pg, leagueId, viewer);
+  const role = viewer && await leagueRepo.getLeagueAdminRole(pg, leagueId, viewer.id);
+  return { league, viewerIsLeagueAdmin: Boolean(role) };
+}
+
+async function loadPublicLeague(
+  pg: Db,
+  leagueId: string,
+  viewer: Awaited<ReturnType<typeof getViewer>>
+): Promise<PublicLeagueDetail> {
   const league = isUuid(leagueId)
     ? await leagueRepo.getLeagueWithEvents(pg, leagueId, viewer?.id ?? null, viewer?.isSiteAdmin ?? false)
     : null;

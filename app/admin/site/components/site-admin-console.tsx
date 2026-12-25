@@ -28,7 +28,7 @@ const CLAIMS_HREF = '/admin/site/claims';
 
 const SHORTCUTS = [
   { href: '/admin/site/leagues', title: 'Leagues', text: 'Owners, admins and events for every league. Edit, transfer or delete.' },
-  { href: '/admin/site/events', title: 'Events', text: 'Every event on the site. Open, fix a date or location, or delete.' },
+  { href: '/admin/site/events', title: 'Events', text: 'Every event on the site. View, fix a date or location, or delete.' },
   { href: CLAIMS_HREF, title: 'Player claims', text: 'Review reports, see which accounts are linked to a player, and remove wrong links.' },
   { href: '/admin/site/deleted', title: 'Deleted', text: 'Every deleted event and league, with when it was deleted and by whom.' },
   { href: '/admin/site?view=access', title: 'Access & players', text: 'Correct player names and manage site admin access.' },
@@ -202,7 +202,7 @@ export function SiteAdminConsole({ view = 'overview' }: { view?: 'overview' | 'a
           <h2 className="text-lg font-bold">You don&apos;t have site admin access</h2>
           <p className="text-sm text-muted-foreground">Your access was removed or has ended.</p>
           <Button asChild variant="outline" className="self-start">
-            <Link href="/admin/leagues">My Leagues</Link>
+            <Link href="/admin/leagues">Manage leagues</Link>
           </Button>
         </div>
       )}

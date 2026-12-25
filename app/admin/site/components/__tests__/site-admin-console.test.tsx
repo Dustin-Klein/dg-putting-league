@@ -125,6 +125,7 @@ it('shows recent activity and shortcuts on the overview', async () => {
   const shortcuts = screen.getByRole('list', { name: 'Site admin areas' });
   expect(within(shortcuts).getByRole('link', { name: /Leagues/ })).toHaveAttribute('href', '/admin/site/leagues');
   expect(within(shortcuts).getByRole('link', { name: /Events/ })).toHaveAttribute('href', '/admin/site/events');
+  expect(within(shortcuts).getByText('Every event on the site. View, fix a date or location, or delete.')).toBeInTheDocument();
   expect(within(shortcuts).getByRole('link', { name: /^Deleted/ })).toHaveAttribute('href', '/admin/site/deleted');
 });
 

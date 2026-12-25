@@ -115,7 +115,7 @@ export function EventsList({ events = [], leagueId, leagueName, isAdmin = false,
   const actions = (event: AdminLeagueEvent, secondChance: boolean) => (
     <span className="flex items-center gap-1">
       <Button variant="outline" asChild className={cn(secondChance && 'border-info/60 text-info hover:text-info')}>
-        <Link href={`/admin/event/${event.id}`}>Open</Link>
+        <Link href={`/admin/event/${event.id}`}>View event</Link>
       </Button>
       {isAdmin && (
         <Button

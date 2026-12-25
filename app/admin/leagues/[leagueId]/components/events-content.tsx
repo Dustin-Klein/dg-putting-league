@@ -45,20 +45,21 @@ export function EventsContent({
           className="inline-flex min-h-8 items-center gap-1 hover:text-foreground"
         >
           <ChevronLeft className="size-4" aria-hidden="true" />
-          {isSiteAdmin ? 'All leagues' : 'My Leagues'}
+          {isSiteAdmin ? 'All leagues' : 'Manage leagues'}
         </Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page" className="truncate text-foreground">{league.name}</span>
       </nav>
 
       <LeagueBoard
+        admin
         kicker={isSiteAdmin ? 'Site admin' : 'League admin'}
         title={league.name}
         subtitle={
           <>
             {league.city && <>{league.city} · </>}
             <Link href={`/leagues/${leagueId}`} className="text-info hover:underline">
-              Public page
+              View public page
             </Link>
             {handicap?.leagueHandicaps && <> · Zone handicaps on</>}
           </>

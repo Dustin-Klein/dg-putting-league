@@ -329,8 +329,8 @@ function EventRow({ event, onAction }: { event: SiteEventRow; onAction: (action:
             </span>
           </div>
           <Button variant="outline" asChild>
-            <Link href={`/admin/event/${event.id}`} prefetch={false} aria-label={`Open event ${label}`}>
-              Open
+            <Link href={`/admin/event/${event.id}`} prefetch={false} aria-label={`View event ${label}`}>
+              View
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>

@@ -13,7 +13,7 @@ import { createEvent, deleteEvent, getEventForViewer, getEventsByLeagueId } from
 import { getPlayerHandicap, getPlayerHandicapsByNumber, setPlayerZone, updateHandicapSettings } from '@/lib/services/handicap';
 import {
   addLeagueAdmin, canManageLeague, checkIsLeagueOwner, deleteLeague, getLeagueAdminsForOwner,
-  getPublicLeagueWithEvents, getPublicLeagues, getUserAdminLeagues, removeLeagueAdmin,
+  getPublicLeaguePage, getPublicLeagueWithEvents, getPublicLeagues, getUserAdminLeagues, removeLeagueAdmin,
 } from '@/lib/services/league';
 import { getPlayerProfile } from '@/lib/services/player-statistics';
 import { createClient } from '@/lib/supabase/server';
@@ -52,7 +52,7 @@ function signIn(tx: Tx, aal = 'aal2') {
   } });
 }
 
-it('keeps non-member leagues out of My Leagues while granting direct access to every phase', async () => {
+it('keeps non-member leagues out of Manage leagues while granting direct access to every phase', async () => {
   await withRollback(db, async tx => {
     signIn(tx);
     await insertSiteAdmin(tx, actor.id);
@@ -73,6 +73,7 @@ it('keeps non-member leagues out of My Leagues while granting direct access to e
     await expect(canManageLeague(empty.leagueId)).resolves.toBe(true);
     expect((await getEventsByLeagueId(leagueId)).map(row => row.id).sort()).toEqual([...ids].sort());
     expect((await getPublicLeagueWithEvents(leagueId)).event_count).toBe(4);
+    expect((await getPublicLeaguePage(leagueId)).viewerIsLeagueAdmin).toBe(false);
     await expect(deleteEvent(ids[2])).rejects.toThrow(ConflictError);
     await expect(getLeagueAdminRole(tx, leagueId, actor.id)).resolves.toBeNull();
     await expect(authorizeLeagueAdmin('invalid')).rejects.toThrow(ForbiddenError);
@@ -156,6 +157,9 @@ it('falls back to actual owner and admin roles without TOTP or after site revoca
       expect.objectContaining({ id: owned.leagueId, role: 'owner' }),
       expect.objectContaining({ id: local.leagueId, role: 'admin' }),
     ]));
+    expect((await getPublicLeaguePage(owned.leagueId)).viewerIsLeagueAdmin).toBe(true);
+    expect((await getPublicLeaguePage(local.leagueId)).viewerIsLeagueAdmin).toBe(true);
+    expect((await getPublicLeaguePage(foreign.leagueId)).viewerIsLeagueAdmin).toBe(false);
     for (const aal of ['aal1', 'aal2']) {
       if (aal === 'aal2') await deleteSiteAdmin(tx, actor.id);
       signIn(tx, aal);

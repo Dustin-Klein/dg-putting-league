@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AdminBadge } from '@/components/league/league-board';
 import { cn } from '@/lib/utils/utils';
 
 export type SiteAdminSection = 'overview' | 'leagues' | 'events' | 'claims' | 'deleted' | 'access';
@@ -61,7 +62,7 @@ export function SiteAdminBoard({
     >
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="flex min-w-0 flex-col gap-2">
-          <span className="text-xs font-bold tracking-[0.1em] text-muted-foreground uppercase">Site operations</span>
+          <AdminBadge>Site operations</AdminBadge>
           <h1 id="site-admin-title" className="font-score text-5xl leading-[0.95] font-bold sm:text-[64px]">
             {title}
           </h1>

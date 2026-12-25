@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getPublicLeagueWithEvents } from '@/lib/services/league/league-service';
+import { getPublicLeaguePage } from '@/lib/services/league/league-service';
 import { formatMonthDay } from '@/lib/utils/date-utils';
 import { groupEventsIntoNights } from '@/lib/utils/league-nights';
 import { EventStatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
 import { LeagueBoard } from '@/components/league/league-board';
 import { LeagueTimeline } from '@/components/league/league-timeline';
 import { SecondChanceMark } from '@/components/league/second-chance-mark';
@@ -62,12 +63,13 @@ export default async function PublicLeaguePage({
 }) {
   const params = await paramsPromise;
 
-  let league;
+  let page;
   try {
-    league = await getPublicLeagueWithEvents(params.leagueId);
+    page = await getPublicLeaguePage(params.leagueId);
   } catch {
     notFound();
   }
+  const { league, viewerIsLeagueAdmin } = page;
 
   const nights = groupEventsIntoNights(league.events);
   const liveNight = nights.find((night) =>
@@ -89,6 +91,11 @@ export default async function PublicLeaguePage({
         kicker="League"
         title={league.name}
         subtitle={[league.city, `${league.event_count} ${league.event_count === 1 ? 'event' : 'events'}`].filter(Boolean).join(' · ')}
+        actions={viewerIsLeagueAdmin && (
+          <Button asChild variant="outline">
+            <Link href={`/admin/leagues/${league.id}`}>Manage league</Link>
+          </Button>
+        )}
         aside={liveNight && liveEvents[0] && (
           <Link
             href={`/event/${liveEvents[0].id}/bracket`}

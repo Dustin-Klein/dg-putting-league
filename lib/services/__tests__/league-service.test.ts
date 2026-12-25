@@ -85,6 +85,7 @@ import {
   getLeague,
   getLeagueAdminsForOwner,
   getPublicLeagues,
+  getPublicLeaguePage,
   getPublicLeagueWithEvents,
   getUserAdminLeagues,
   removeLeagueAdmin,
@@ -186,6 +187,37 @@ describe('League Service', () => {
 
       expect(bracketRepo.getBracketProgressRows).toHaveBeenCalledWith(mockPg, ['live']);
       expect(league.events.map((event) => event.match_progress)).toEqual([{ played: 1, total: 1 }, null]);
+    });
+
+    describe('the public league page', () => {
+      const detail = { id: leagueId, name: 'League', city: null, event_count: 0, events: [] };
+
+      beforeEach(() => {
+        (leagueRepo.getLeagueWithEvents as jest.Mock).mockResolvedValue(detail);
+        (leagueRepo.getLeagueAdminRole as jest.Mock).mockResolvedValue(null);
+      });
+
+      it.each(['owner', 'admin'])('recognizes a recorded %s without adding it to the public league', async (role) => {
+        (getViewer as jest.Mock).mockResolvedValue({ id: user.id, isSiteAdmin: false });
+        (leagueRepo.getLeagueAdminRole as jest.Mock).mockResolvedValue(role);
+
+        await expect(getPublicLeaguePage(leagueId)).resolves.toEqual({ league: detail, viewerIsLeagueAdmin: true });
+        expect(leagueRepo.getLeagueAdminRole).toHaveBeenCalledWith(mockPg, leagueId, user.id);
+        await expect(getPublicLeagueWithEvents(leagueId)).resolves.toEqual(detail);
+      });
+
+      it.each([
+        ['another signed-in user', false],
+        ['a site admin who is not a member', true],
+      ])('does not recognize %s', async (_viewer, isSiteAdmin) => {
+        (getViewer as jest.Mock).mockResolvedValue({ id: user.id, isSiteAdmin });
+        await expect(getPublicLeaguePage(leagueId)).resolves.toEqual({ league: detail, viewerIsLeagueAdmin: false });
+      });
+
+      it('does not look up a role for an anonymous viewer', async () => {
+        await expect(getPublicLeaguePage(leagueId)).resolves.toEqual({ league: detail, viewerIsLeagueAdmin: false });
+        expect(leagueRepo.getLeagueAdminRole).not.toHaveBeenCalled();
+      });
     });
 
     it('throws not found for a hidden or missing public league detail', async () => {

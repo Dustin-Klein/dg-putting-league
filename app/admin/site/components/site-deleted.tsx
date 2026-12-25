@@ -19,8 +19,8 @@ type State =
   | { kind: 'leaving' };
 
 const KINDS = {
-  event: { label: 'Event', path: '/admin/event' },
-  league: { label: 'League', path: '/admin/leagues' },
+  event: { label: 'Event', path: '/admin/event', action: 'View' },
+  league: { label: 'League', path: '/admin/leagues', action: 'Manage' },
 };
 
 export function SiteDeleted() {
@@ -201,8 +201,8 @@ function RestoredNotice({
           </ul>
         )}
         <Button variant="outline" size="sm" asChild>
-          <Link href={`${KINDS[kind].path}/${targetId}`} prefetch={false} aria-label={`Open ${label}`}>
-            Open
+          <Link href={`${KINDS[kind].path}/${targetId}`} prefetch={false} aria-label={`${KINDS[kind].action} ${kind} ${label}`}>
+            {KINDS[kind].action}
             <ArrowRight aria-hidden="true" />
           </Link>
         </Button>
@@ -233,8 +233,8 @@ function DeletedRow({ item, onRestore }: { item: DeletedItem; onRestore: () => v
       </div>
       {item.restored ? (
         <Button variant="outline" asChild>
-          <Link href={`${kind.path}/${item.targetId}`} prefetch={false} aria-label={`Open ${item.label}`}>
-            Open
+          <Link href={`${kind.path}/${item.targetId}`} prefetch={false} aria-label={`${kind.action} ${item.kind} ${item.label}`}>
+            {kind.action}
             <ArrowRight aria-hidden="true" />
           </Link>
         </Button>

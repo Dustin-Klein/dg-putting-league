@@ -94,7 +94,7 @@ it('lists every league with owner, admins, events and dates, and opens the coord
   expect(within(card).getByText('helper@example.com')).toBeInTheDocument();
   expect(within(card).getByText('Live')).toBeInTheDocument();
   expect(within(card).getByText('Dec 22, 2026')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: 'Open Tuesday Putts' })).toHaveAttribute('href', `/admin/leagues/${LEAGUE_ID}`);
+  expect(within(card).getByRole('link', { name: 'Manage league Tuesday Putts' })).toHaveAttribute('href', `/admin/leagues/${LEAGUE_ID}`);
   expect(within(card).getByRole('link', { name: /Live event/ })).toHaveAttribute('href', '/admin/event/live-1');
   expect(within(row('Chains Club')).getByText('No owner')).toBeInTheDocument();
 });

@@ -93,7 +93,7 @@ export async function lockLeagueForWrite(ex: Executor, leagueId: string, lock: '
   return row;
 }
 
-/** My Leagues is strictly the caller's own memberships, even with site access. */
+/** Manage leagues is strictly the caller's own memberships, even with site access. */
 export async function listManagedLeagues(
   ex: Executor,
   userId: string
