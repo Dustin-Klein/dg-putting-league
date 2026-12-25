@@ -6,11 +6,12 @@ import type { Match } from 'brackets-model';
 import { Status } from 'brackets-model';
 import type { Team } from '@/lib/types/team';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, MatchScoringDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from './components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, SecondChanceToggle, MatchScoringDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from './components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
+import { useSecondChance } from '@/lib/hooks/use-second-chance-signup';
 
 interface MatchWithTeamInfo extends Match {
   team1?: Team;
@@ -33,6 +34,7 @@ export default function BracketPage({
   const [scale, setScale] = useState(100);
   const canvasRef = useRef<BracketCanvasHandle>(null);
   const [hideFinished, setHideFinished] = useHideFinished();
+  const secondChance = useSecondChance(eventId);
   const [isPresentationMode, setIsPresentationMode] = useState(false);
 
   // Resolve params
@@ -191,15 +193,15 @@ export default function BracketPage({
     );
   }
 
-  if (isPresentationMode && eventId) {
+  if (isPresentationMode) {
     return (
       <>
         <PresentationView
-          eventId={eventId}
           data={bracketData}
           manualScale={scale / 100}
           hideFinished={hideFinished}
           onToggleHideFinished={() => setHideFinished((prev) => !prev)}
+          secondChance={secondChance}
           onMatchClick={handleMatchClick}
           onRefresh={bracketRefresh.refresh}
           isRefreshing={loading}
@@ -241,7 +243,10 @@ export default function BracketPage({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <BracketLegend />
-        <HideFinishedToggle hideFinished={hideFinished} onToggle={() => setHideFinished((prev) => !prev)} />
+        <div className="flex flex-wrap gap-2">
+          <SecondChanceToggle secondChance={secondChance} />
+          <HideFinishedToggle hideFinished={hideFinished} onToggle={() => setHideFinished((prev) => !prev)} />
+        </div>
       </div>
 
       <div className="-mx-4 min-h-0 flex-1 overflow-hidden border-t bg-card md:mx-0 md:flex-none md:rounded-[18px] md:border">
