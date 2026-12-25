@@ -6,7 +6,7 @@ import type { Match } from 'brackets-model';
 import { Status } from 'brackets-model';
 import type { Team } from '@/lib/types/team';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, LaneBoard, SecondChanceToggle, ViewSwitch, MatchScoringDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from './components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, LaneBoard, LanesPresentation, SecondChanceToggle, ViewSwitch, MatchScoringDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from './components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -198,11 +198,24 @@ export default function BracketPage({
     );
   }
 
+  const viewSwitch = lanes.available ? <ViewSwitch view={lanes.view} onChange={lanes.setView} /> : undefined;
+
+  if (isPresentationMode && showLanes) {
+    return (
+      <LanesPresentation
+        lanes={lanes}
+        stageName={bracketData.bracket.stage.name}
+        onExit={() => setIsPresentationMode(false)}
+      />
+    );
+  }
+
   if (isPresentationMode) {
     return (
       <>
         <PresentationView
           data={bracketData}
+          viewSwitch={viewSwitch}
           manualScale={scale / 100}
           hideFinished={hideFinished}
           onToggleHideFinished={() => setHideFinished((prev) => !prev)}
@@ -254,7 +267,7 @@ export default function BracketPage({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {lanes.available && <ViewSwitch view={lanes.view} onChange={lanes.setView} />}
+        {viewSwitch}
         {!showLanes && (
           <>
             <BracketLegend className={lanes.available ? 'order-last w-full' : undefined} />

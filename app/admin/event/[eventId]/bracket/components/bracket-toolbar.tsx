@@ -7,7 +7,7 @@ import type { BracketViewChoice } from '@/lib/hooks/use-lane-board';
 
 interface BracketToolbarProps {
   title: string;
-  /** Zoom and Present on TV act on the bracket, so they hide with it. */
+  /** Zoom acts on the bracket, so it hides with it. */
   view: BracketViewChoice;
   scale: number;
   onScaleChange: (scale: number) => void;
@@ -95,12 +95,10 @@ export function BracketToolbar({
           </Link>
         </Button>
       )}
-      {view === 'bracket' && (
-        <Button onClick={onPresent} className="max-md:hidden">
-          <Presentation className="size-4" />
-          Present on TV
-        </Button>
-      )}
+      <Button onClick={onPresent} className="max-md:hidden">
+        <Presentation className="size-4" />
+        Present on TV
+      </Button>
     </div>
   );
 }

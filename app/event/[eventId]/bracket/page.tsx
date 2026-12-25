@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Match } from 'brackets-model';
 import { createClient } from '@/lib/supabase/client';
-import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, LaneBoard, SecondChanceToggle, ViewSwitch, MatchResultsDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from '@/app/admin/event/[eventId]/bracket/components';
+import { BracketCanvas, BracketLegend, BracketToolbar, BracketView, HideFinishedToggle, LaneBoard, LanesPresentation, SecondChanceToggle, ViewSwitch, MatchResultsDialog, PresentationView, useHideFinished, type BracketCanvasHandle } from '@/app/admin/event/[eventId]/bracket/components';
 import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -173,11 +173,24 @@ export default function PublicBracketPage({
     );
   }
 
+  const viewSwitch = lanes.available ? <ViewSwitch view={lanes.view} onChange={lanes.setView} /> : undefined;
+
+  if (isPresentationMode && showLanes) {
+    return (
+      <LanesPresentation
+        lanes={lanes}
+        stageName={bracketData.bracket.stage.name}
+        onExit={() => setIsPresentationMode(false)}
+      />
+    );
+  }
+
   if (isPresentationMode) {
     return (
       <>
         <PresentationView
           data={bracketData}
+          viewSwitch={viewSwitch}
           manualScale={scale / 100}
           hideFinished={hideFinished}
           onToggleHideFinished={() => setHideFinished((prev) => !prev)}
@@ -221,7 +234,7 @@ export default function PublicBracketPage({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {lanes.available && <ViewSwitch view={lanes.view} onChange={lanes.setView} />}
+        {viewSwitch}
         {!showLanes && (
           <>
             <BracketLegend showAdminEdits={false} className={lanes.available ? 'order-last w-full' : undefined} />

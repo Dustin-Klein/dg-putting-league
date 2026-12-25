@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { X, RefreshCw, Maximize, Minimize, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { BracketLegend } from './bracket-legend';
@@ -8,16 +8,20 @@ import { ScorePanel } from './score-panel';
 
 interface PresentationOverlayProps {
   stageName: string;
-  scale: number;
-  isAutoScale: boolean;
-  onToggleAutoScale: () => void;
+  /** Leave out when the bracket is the only view. */
+  viewSwitch?: ReactNode;
+  /** Leave out, with `onToggleAutoScale`, when there is no zoom. */
+  scale?: number;
+  isAutoScale?: boolean;
+  onToggleAutoScale?: () => void;
   onRefresh: () => void;
   onExit: () => void;
   isRefreshing?: boolean;
   /** Shows the score panel in the top right corner. */
   accessCode?: string;
-  hideFinished: boolean;
-  onToggleHideFinished: () => void;
+  hideFinished?: boolean;
+  /** Leave out when there are no finished matches to hide. */
+  onToggleHideFinished?: () => void;
   showSecondChance?: boolean;
   /** Leave out when there is no second chance to show. */
   onToggleSecondChance?: () => void;
@@ -25,19 +29,30 @@ interface PresentationOverlayProps {
 
 export function PresentationOverlay({
   stageName,
+  viewSwitch,
   scale,
-  isAutoScale,
+  isAutoScale = false,
   onToggleAutoScale,
   onRefresh,
   onExit,
   isRefreshing = false,
   accessCode,
-  hideFinished,
+  hideFinished = false,
   onToggleHideFinished,
   showSecondChance = false,
   onToggleSecondChance,
 }: PresentationOverlayProps) {
   const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // An open dialog handles Escape first and prevents the default.
+      if (e.key === 'Escape' && !e.defaultPrevented) onExit();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onExit]);
 
   return (
     <>
@@ -60,14 +75,18 @@ export function PresentationOverlay({
             {/* Stage name and scale */}
             <div className="flex items-center gap-4">
               <span className="font-semibold text-lg">{stageName}</span>
-              <span className="text-sm text-muted-foreground bg-muted px-2 py-1 rounded">
-                {Math.round(scale * 100)}%
-                {isAutoScale && ' (auto)'}
-              </span>
+              {scale !== undefined && (
+                <span className="text-sm text-muted-foreground bg-muted px-2 py-1 rounded">
+                  {Math.round(scale * 100)}%
+                  {isAutoScale && ' (auto)'}
+                </span>
+              )}
             </div>
 
             {/* Controls */}
             <div className="flex items-center gap-2">
+              {viewSwitch}
+
               {onToggleSecondChance && (
                 <Button
                   variant="ghost"
@@ -81,24 +100,28 @@ export function PresentationOverlay({
                 </Button>
               )}
 
-              <Button variant="ghost" size="sm" onClick={onToggleHideFinished} aria-pressed={hideFinished}>
-                {hideFinished ? <EyeOff className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
-                {hideFinished ? 'Show finished' : 'Hide finished'}
-              </Button>
+              {onToggleHideFinished && (
+                <Button variant="ghost" size="sm" onClick={onToggleHideFinished} aria-pressed={hideFinished}>
+                  {hideFinished ? <EyeOff className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
+                  {hideFinished ? 'Show finished' : 'Hide finished'}
+                </Button>
+              )}
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onToggleAutoScale}
-                title={isAutoScale ? 'Switch to manual zoom' : 'Switch to auto-fit'}
-              >
-                {isAutoScale ? (
-                  <Minimize className="h-4 w-4 mr-2" />
-                ) : (
-                  <Maximize className="h-4 w-4 mr-2" />
-                )}
-                {isAutoScale ? 'Manual' : 'Auto-fit'}
-              </Button>
+              {onToggleAutoScale && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onToggleAutoScale}
+                  title={isAutoScale ? 'Switch to manual zoom' : 'Switch to auto-fit'}
+                >
+                  {isAutoScale ? (
+                    <Minimize className="h-4 w-4 mr-2" />
+                  ) : (
+                    <Maximize className="h-4 w-4 mr-2" />
+                  )}
+                  {isAutoScale ? 'Manual' : 'Auto-fit'}
+                </Button>
+              )}
 
               <Button
                 variant="ghost"

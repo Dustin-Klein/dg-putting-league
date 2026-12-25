@@ -9,4 +9,5 @@ export { LaneManagement } from './lane-management';
 export { BracketLegend } from './bracket-legend';
 export { BracketToolbar } from './bracket-toolbar';
 export { LaneBoard } from './lane-board';
+export { LanesPresentation } from './lanes-presentation';
 export { ViewSwitch } from './view-switch';
