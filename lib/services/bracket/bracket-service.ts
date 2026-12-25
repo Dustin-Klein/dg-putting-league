@@ -514,6 +514,22 @@ export async function createBracket(eventId: string): Promise<BracketData> {
   return getBracket(eventId);
 }
 
+/** Leaves out the grand final reset round when the event plays a single grand final. */
+export function withoutUnusedGrandFinalReset<T extends Pick<BracketData, 'groups' | 'rounds' | 'matches'>>(
+  bracket: T,
+  doubleGrandFinal: boolean
+): T {
+  if (doubleGrandFinal) return bracket;
+  const gfGroup = bracket.groups.find((g) => g.number === GRAND_FINAL_GROUP_NUMBER);
+  const resetRound = gfGroup && bracket.rounds.find((r) => r.group_id === gfGroup.id && r.number === 2);
+  if (!resetRound) return bracket;
+  return {
+    ...bracket,
+    rounds: bracket.rounds.filter((r) => r.id !== resetRound.id),
+    matches: bracket.matches.filter((m) => m.round_id !== resetRound.id),
+  };
+}
+
 /**
  * Get public bracket data with teams and lanes
  */
@@ -543,23 +559,11 @@ export async function getPublicBracket(eventId: string): Promise<BracketWithTeam
     throw new NotFoundError('Bracket not found for this event');
   }
 
-  const { stage, groups, rounds, matches, participants } = bracketStructure;
-
-  // Apply same filtering as admin view when double_grand_final is disabled
-  let effectiveRounds = rounds as Round[];
-  let effectiveMatches = matches as Match[];
-  if (!event.double_grand_final) {
-    const gfGroup = (groups as Group[]).find((g) => g.number === GRAND_FINAL_GROUP_NUMBER);
-    if (gfGroup) {
-      const resetRound = effectiveRounds.find(
-        (r) => r.group_id === gfGroup.id && r.number === 2
-      );
-      if (resetRound) {
-        effectiveRounds = effectiveRounds.filter((r) => r.id !== resetRound.id);
-        effectiveMatches = effectiveMatches.filter((m) => m.round_id !== resetRound.id);
-      }
-    }
-  }
+  const { stage, groups, participants } = bracketStructure;
+  const { rounds: effectiveRounds, matches: effectiveMatches } = withoutUnusedGrandFinalReset(
+    bracketStructure,
+    event.double_grand_final
+  );
 
   // Fetch frame counts for running matches
   const runningMatchIds = (effectiveMatches as Array<{ id: number; status: number }>)
@@ -675,22 +679,7 @@ export async function getBracketWithTeams(eventId: string): Promise<{
     participants: bracketStructure.participants,
   };
 
-  let effectiveBracket = bracket;
-  if (event && !event.double_grand_final) {
-    const gfGroup = bracket.groups.find((g) => g.number === GRAND_FINAL_GROUP_NUMBER);
-    if (gfGroup) {
-      const resetRound = bracket.rounds.find(
-        (r) => r.group_id === gfGroup.id && r.number === 2
-      );
-      if (resetRound) {
-        effectiveBracket = {
-          ...bracket,
-          rounds: bracket.rounds.filter((r) => r.id !== resetRound.id),
-          matches: bracket.matches.filter((m) => m.round_id !== resetRound.id),
-        };
-      }
-    }
-  }
+  const effectiveBracket = event ? withoutUnusedGrandFinalReset(bracket, event.double_grand_final) : bracket;
 
   const runningMatchIds = effectiveBracket.matches
     .filter((m) => m.status === Status.Running)
