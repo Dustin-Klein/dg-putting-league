@@ -19,6 +19,15 @@ export const scoringPage: GuidePage = {
             You don’t need an account.
           </p>
           <p>
+            This browser remembers the code for 12 hours. If you leave, open the home page or{' '}
+            <code>/score</code> and tap <Ui>Continue scoring</Ui>.
+          </p>
+          <p>
+            To score another event, such as a second chance, tap <Ui>Change event</Ui> at the top of
+            the match or player list, then enter its code. The code at the top of the list
+            shows which event you’re scoring.
+          </p>
+          <p>
             <Ui>Invalid access code</Ui>? Check tonight’s code with the organizer.
             If you see <Ui>Event is not accepting scores at this time</Ui>, ask whether
             qualification or bracket play is open.
@@ -102,8 +111,8 @@ export const scoringPage: GuidePage = {
       body: (
         <Steps>
           <li>
-            If the phone dies or the tab closes, open <code>/score</code> on any phone
-            or tablet and enter the same event code.
+            If the tab closes, open <code>/score</code> on the same device and
+            tap <Ui>Continue scoring</Ui>. On another phone or tablet, enter the same event code.
           </li>
           <li>
             Find your <Ui>In Progress</Ui> match and tap <Ui>Continue scoring</Ui>.

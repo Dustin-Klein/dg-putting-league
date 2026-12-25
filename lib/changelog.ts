@@ -13,6 +13,25 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.4',
+    date: '2026-12-24',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'Scorers no longer retype the event code after leaving the page. For 12 hours, tap Continue scoring on the home page or /score to go back in.',
+          'To score a different event, such as a second chance, tap Change event at the top of the match or player list and enter its code. The list now shows which code you’re using.',
+        ],
+      },
+      {
+        title: 'Fixed',
+        items: [
+          'If a match can’t load, scorers see why and can try again or go back to the matches.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.3',
     date: '2026-12-24',
     sections: [
