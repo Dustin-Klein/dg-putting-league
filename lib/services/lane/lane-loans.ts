@@ -10,8 +10,8 @@ import type { LaneLoans } from '@/lib/types/bracket';
 import type { EventStatus } from '@/lib/types/event';
 import { autoAssignLanesTx } from './lane-service';
 
-/** The main event and its second chance, from either side; null if `eventId` has neither. */
-async function loanPair(ex: Executor, eventId: string): Promise<{ parentId: string; childId: string } | null> {
+/** The main event and its second chance, from either side; null if `eventId` has neither. Callers authorize first. */
+export async function loanPair(ex: Executor, eventId: string): Promise<{ parentId: string; childId: string } | null> {
   const link = await eventDb.getEventLink(ex, eventId);
   if (!link) throw new NotFoundError('Event not found');
   if (link.link_type === 'second_chance' && link.parent_event_id) {
