@@ -24,6 +24,7 @@ const upNext = () => within(screen.getByRole('list', { name: 'Up next' })).getAl
 let wide = true;
 beforeEach(() => {
   wide = true;
+  global.IntersectionObserver = class { observe() {} disconnect() {} } as unknown as typeof IntersectionObserver;
   window.matchMedia = jest.fn().mockImplementation(() => ({
     matches: wide, addEventListener: jest.fn(), removeEventListener: jest.fn(),
   }));
