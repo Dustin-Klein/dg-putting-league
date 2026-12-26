@@ -99,6 +99,17 @@ it('lists every league with owner, admins, events and dates, and opens the coord
   expect(within(row('Chains Club')).getByText('No owner')).toBeInTheDocument();
 });
 
+it.each([
+  ['owner@example.com', 'owner@example.com'],
+  [null, 'Account without email'],
+  [' ', 'Account without email'],
+])('links an owner with email %j to their row on the Owners tab', async (email, name) => {
+  leagues = [chains, { ...tuesday, owner: { ...tuesday.owner!, email } }];
+  await renderList();
+  expect(within(row('Tuesday Putts')).getByRole('link', { name })).toHaveAttribute('href', `/admin/site/owners?ownerId=${OWNER}`);
+  expect(within(row('Chains Club')).getByText('No owner').closest('a')).toBeNull();
+});
+
 it('filters by name or city', async () => {
   await renderList();
   fireEvent.change(screen.getByLabelText('Find a league'), { target: { value: 'denver' } });

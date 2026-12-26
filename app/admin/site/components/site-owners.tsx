@@ -25,7 +25,7 @@ function matches(owner: SiteOwnerRow, query: string) {
   return [owner.email ?? '', ...owner.leagues.map((league) => league.name)].some((text) => text.toLowerCase().includes(query));
 }
 
-export function SiteOwners() {
+export function SiteOwners({ ownerId }: { ownerId?: string }) {
   const recheck = useAccessRecheck();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [filter, setFilter] = useState('');
@@ -100,7 +100,12 @@ export function SiteOwners() {
 
   const { owners } = state;
   const query = filter.trim().toLowerCase();
-  const visible = query ? owners.filter((owner) => matches(owner, query)) : owners;
+  const filtered = Boolean(ownerId || query);
+  const visible = ownerId
+    ? owners.filter((owner) => owner.userId === ownerId)
+    : query
+      ? owners.filter((owner) => matches(owner, query))
+      : owners;
 
   return (
     <section aria-labelledby="site-owners-heading" className="flex flex-col gap-3">
@@ -119,23 +124,31 @@ export function SiteOwners() {
             All owners
           </h2>
           <p id="site-owner-count" role="status" className="text-sm text-muted-foreground">
-            {query ? `Showing ${visible.length} of ${plural(owners.length, 'owner')}` : plural(owners.length, 'owner')}
+            {filtered ? `Showing ${visible.length} of ${plural(owners.length, 'owner')}` : plural(owners.length, 'owner')}
           </p>
         </div>
         <div className="flex w-full items-end gap-2 sm:w-auto">
-          {owners.length > 0 && (
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:w-[280px]">
-              <Label htmlFor="site-owner-filter">Find an owner</Label>
-              <Input
-                id="site-owner-filter"
-                type="search"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Email or league name"
-                autoComplete="off"
-                aria-describedby="site-owner-count"
-              />
-            </div>
+          {ownerId ? (
+            <Button variant="outline" asChild>
+              <Link href="/admin/site/owners" prefetch={false}>
+                Show all owners
+              </Link>
+            </Button>
+          ) : (
+            owners.length > 0 && (
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:w-[280px]">
+                <Label htmlFor="site-owner-filter">Find an owner</Label>
+                <Input
+                  id="site-owner-filter"
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Email or league name"
+                  autoComplete="off"
+                  aria-describedby="site-owner-count"
+                />
+              </div>
+            )
           )}
           <Button variant="outline" onClick={() => void load()}>
             <RefreshCw aria-hidden="true" />
@@ -150,7 +163,11 @@ export function SiteOwners() {
         </p>
       )}
 
-      {owners.length === 0 ? (
+      {ownerId && visible.length === 0 ? (
+        <div className="rounded-xl border-[1.5px] border-dashed border-input px-[18px] py-4 text-[15px] font-bold">
+          This account no longer owns a league.
+        </div>
+      ) : owners.length === 0 ? (
         <div className="rounded-xl border-[1.5px] border-dashed border-input px-[18px] py-4 text-[15px] font-bold">
           No account owns a league yet
         </div>
