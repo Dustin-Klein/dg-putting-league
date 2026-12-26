@@ -112,8 +112,13 @@ export function usePractice() {
     };
   }, [run]);
 
+  const clearRemoved = useCallback((id: string) => {
+    setSession(previous => previous?.id === id ? null : previous);
+    setStatus('');
+  }, []);
+
   return {
-    session, active, signedOut, status, busy, failed, waiting,
+    clearRemoved, session, active, signedOut, status, busy, failed, waiting,
     conflict,
     dismiss: () => setConflict(undefined),
     retry: () => failed && run(failed, true),
