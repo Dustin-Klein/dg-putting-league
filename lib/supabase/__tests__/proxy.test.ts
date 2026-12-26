@@ -70,3 +70,21 @@ describe('updateSession sign-in redirect', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 });
+
+describe('practice sign-in', () => {
+  it('preserves only the practice return path on login', async () => {
+    const response = await updateSession(new NextRequest('http://localhost/practice?next=//evil.example'));
+    expect(response.headers.get('location')).toBe('http://localhost/auth/login?next=%2Fpractice');
+  });
+
+  it('returns JSON for signed-out API callers and still checks origins first', async () => {
+    const url = 'http://localhost/api/practice/current';
+    const response = await updateSession(new NextRequest(url));
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Unauthorized' });
+    const forbidden = await updateSession(new NextRequest(url, {
+      method: 'POST', headers: { origin: 'https://evil.example', host: 'localhost' },
+    }));
+    expect(forbidden.status).toBe(403);
+  });
+});

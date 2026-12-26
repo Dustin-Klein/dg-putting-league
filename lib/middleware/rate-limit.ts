@@ -181,3 +181,7 @@ export async function recordAccessCodeFailure(request: Request, error: unknown):
   }
   await checkRateLimit(request, ACCESS_CODE_FAILURE_KEY, accessCodeFailureConfig);
 }
+
+export function withPracticeRateLimit(request: Request) {
+  return withRateLimit(request, 'practice', scoringConfig);
+}

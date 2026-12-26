@@ -19,6 +19,7 @@ import {
   withRateLimit,
   withStrictRateLimit,
   withScoringRateLimit,
+  withPracticeRateLimit,
   withPublicBracketRateLimit,
   recordAccessCodeFailure,
 } from '../rate-limit';
@@ -125,4 +126,20 @@ describe('rate-limit middleware', () => {
       );
     });
   });
+});
+
+it('allows 500 practice requests independently of scoring, with a retry time', async () => {
+  const resetTime = Date.now() + 30_000;
+  jest.mocked(consumeRateLimit)
+    .mockResolvedValueOnce({ count: 500, resetTime })
+    .mockResolvedValueOnce({ count: 501, resetTime })
+    .mockResolvedValueOnce({ count: 1, resetTime });
+  jest.mocked(peekRateLimit).mockResolvedValueOnce({ count: 0, resetTime });
+  expect(await withPracticeRateLimit(makeRequest())).toBeNull();
+  const limit = await withPracticeRateLimit(makeRequest());
+  expect(limit?.status).toBe(429);
+  expect(Number(limit?.headers.get('Retry-After'))).toBeGreaterThan(0);
+  expect(consumeRateLimit).toHaveBeenLastCalledWith('203.0.113.7:practice', 60_000);
+  expect(await withScoringRateLimit(makeRequest())).toBeNull();
+  expect(consumeRateLimit).toHaveBeenLastCalledWith('203.0.113.7:score', 60_000);
 });
