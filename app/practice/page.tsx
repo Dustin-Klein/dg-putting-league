@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WorkoutActions, WorkoutSets } from '@/components/practice/workout-actions';
 import { FreeRecorder } from '@/components/practice/free-recorder';
 import { usePractice } from '@/lib/hooks/use-practice';
 import { FREE_SET_LIMIT } from '@/lib/utils/practice-rules';
@@ -30,13 +31,19 @@ export default function PracticePage() {
             <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> Free practice</h2>
             {session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
           </div>
-          {last && (
+          {last && !session?.finishedAt && (
             <div className="flex items-center justify-between rounded-lg bg-muted px-3 text-sm">
               <span>Last set · {last.makes}/{last.attempts} at {last.distanceFt} ft</span>
               {active && <Button variant="ghost" onClick={() => record({ action: 'undo' })}><Undo2 /> Undo</Button>}
             </div>
           )}
-          {active && session ? (
+          {session?.finishedAt ? (
+            <>
+              <p className="font-semibold">Workout saved · {(100 * makes / attempts).toFixed(1)}% made</p>
+              <WorkoutSets sets={sets} />
+              <Button className="w-full" size="lg" onClick={start}>Practice again</Button>
+            </>
+          ) : active && session ? (
             sets.length >= FREE_SET_LIMIT ? <p>100 sets recorded. You’ve reached the workout limit.</p> :
               <FreeRecorder key={session.id} last={last} save={set => record({ action: 'append', ...set })} />
           ) : (
@@ -48,6 +55,9 @@ export default function PracticePage() {
               <Button size="lg" className="w-full" onClick={session ? resume : start}>{session ? 'Resume' : 'Start'}</Button>
             </>
           )}
+          {session && !session.finishedAt && (
+            <WorkoutActions sets={sets} canFinish={active && !!last} confirm={action => record({ action })} />
+          )}
         </fieldset>
       )}
       <div role="status" className="text-sm text-muted-foreground">
@@ -58,7 +68,7 @@ export default function PracticePage() {
         <div className="space-y-2">
           <p className="text-sm">Compare your entry with the saved workout before adding it again.</p>
           <div className="flex flex-wrap gap-2">
-            {session?.id === conflict.id && sets.length < FREE_SET_LIMIT && (
+            {session?.id === conflict.id && !session.finishedAt && sets.length < FREE_SET_LIMIT && (
               <Button onClick={() => {
                 dismiss();
                 record({ action: 'append', distanceFt: conflict.distanceFt, attempts: conflict.attempts, makes: conflict.makes });
