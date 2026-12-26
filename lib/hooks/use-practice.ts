@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PracticeAction, PracticeSession } from '@/lib/types/practice';
 
+type WorkoutAction = PracticeAction | { action: 'discard' };
+
 type Command =
   | { action: 'load' }
   | { action: 'start'; id: string; mode: 'free' }
-  | (PracticeAction & { id: string; revision: number });
+  | (WorkoutAction & { id: string; revision: number });
 
 export function usePractice() {
   const [session, setSession] = useState<PracticeSession | null>();
@@ -46,19 +48,30 @@ export function usePractice() {
         const { id, ...body } = command;
         const path = '/api/practice/sessions/' + id;
         // After a lost response, never apply the same input to a newer revision.
-        const confirmed = retry && await request(path);
+        const confirmed = retry && await request(path).catch(error => {
+          if (error.status === 404 && body.action === 'discard') return null;
+          throw error;
+        });
         if (confirmed && confirmed.revision !== body.revision) {
           result = confirmed;
           if (!signal.aborted && command.action === 'append') setConflict(command);
           message = 'Workout updated. Check the last saved set.';
+        } else if (body.action === 'discard') {
+          if (confirmed === null) {
+            result = await request(current);
+            message = 'The discarded workout is no longer available.';
+          } else {
+            result = await request(path, 'DELETE', { revision: body.revision });
+            message = 'Workout discarded.';
+          }
         } else {
           result = await request(path, 'PATCH', body);
         }
       }
       if (signal.aborted) return;
       setFailed(undefined);
-      setSession(result?.finishedAt ? null : result);
-      setActive(command.action !== 'load' && !!result && !result.finishedAt);
+      setSession(result);
+      setActive(command.action !== 'load' && command.action !== 'discard' && !!result && !result.finishedAt);
       setStatus(result?.finishedAt ? 'Workout finished.' : message);
     } catch (error) {
       if (signal.aborted) return;
@@ -106,6 +119,6 @@ export function usePractice() {
     retry: () => failed && run(failed, true),
     start: () => run({ action: 'start', id: crypto.randomUUID(), mode: 'free' }),
     resume: () => setActive(true),
-    record: (action: PracticeAction) => session && run({ ...action, id: session.id, revision: session.revision }),
+    record: (action: WorkoutAction) => session && run({ ...action, id: session.id, revision: session.revision }),
   };
 }

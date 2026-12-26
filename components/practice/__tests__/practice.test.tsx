@@ -103,3 +103,42 @@ it('retains a conflicting set across reload and only adds it with explicit appro
   expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ action: 'append', revision: 1, attempts: 5, makes: 2, distanceFt: 25 });
   expect(screen.queryByText(/Pending set/)).toBeNull();
 });
+
+it('reviews sets and recovers a saved workout after a lost finish response', async () => {
+  const workout = { ...saved, sets: [{ ...set, makes: 3 }, { attempts: 2, makes: 1, distanceFt: 20 }] };
+  reply(workout);
+  fetchMock.mockRejectedValueOnce(new Error('offline'));
+  reply({ ...workout, finishedAt: '2026-12-25T12:00:00Z', revision: 2 });
+  reply(draft);
+  render(<PracticePage />);
+  await click('Resume');
+  await click('Finish');
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Set 1 · 15 ft3/5 made', 'Set 2 · 20 ft1/2 made']);
+  await click('Cancel');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await click('Finish');
+  await click('Finish workout');
+  await click('Retry');
+  expect(await screen.findByText('Workout saved · 57.1% made')).toBeInTheDocument();
+  expect(screen.getByText('4/7')).toBeInTheDocument();
+  expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET']);
+  await click('Practice again');
+  expect(await screen.findByText('0/0')).toBeInTheDocument();
+});
+
+it('only discards after confirmation and checks a missing session before starting again', async () => {
+  reply(saved);
+  fetchMock.mockRejectedValueOnce(new Error('offline'));
+  reply(null, 404);
+  reply(null);
+  render(<PracticePage />);
+  await click('Discard');
+  await click('Cancel');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await click('Discard');
+  await click('Discard workout');
+  await click('Retry');
+  expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled();
+  expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'DELETE', 'GET', 'GET']);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ revision: 1 });
+});
