@@ -17,7 +17,7 @@ import { GET as listDeleted } from '@/app/api/site-admin/deleted/route';
 import { GET as listEvents } from '@/app/api/site-admin/events/route';
 import { DELETE as deleteEvent, PATCH as editEvent } from '@/app/api/site-admin/events/[eventId]/route';
 import { _createDbForTests, _getDb } from '@/lib/db/client';
-import { events, frame_results, league_admins, owner_comps, owner_nights, leagues, match_frames, rate_limits } from '@/lib/db/schema';
+import { events, frame_results, league_admins, owner_comps, owner_nights, owner_subscriptions, leagues, match_frames, rate_limits } from '@/lib/db/schema';
 import { lockEvent, type Executor, type Tx } from '@/lib/db/tx';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { getLeagueById, insertLeagueAdmin } from '@/lib/repositories/league-repository.db';
@@ -171,7 +171,7 @@ it('lists every league including empty and ownerless ones, with counts independe
       liveEventId: live.eventId, createdAt: expect.any(String),
     });
     expect(ours.find(row => row.id === empty.leagueId)).toMatchObject({
-      owner: null, admins: [], eventCount: 0, activeEventCount: 0,
+      owner: null, subscribed: false, admins: [], eventCount: 0, activeEventCount: 0,
       liveEventId: null, nextEventDate: null, lastEventDate: null,
     });
     expect(await history()).toEqual([]);
@@ -204,10 +204,10 @@ it.each(['true', undefined])('lists each owner once with their leagues and unrel
       };
       const both = [await owned(leagueId), await owned(second.leagueId)].sort((a, b) => a.name < b.name ? -1 : 1);
       expect(owners.filter(row => row.userId === owner.id)).toEqual([
-        { userId: owner.id, email: owner.email, coverage: { through: '2027-03-31' }, nightsUsed: 1, leagues: both },
+        { userId: owner.id, email: owner.email, coverage: { through: '2027-03-31' }, subscribed: false, nightsUsed: 1, leagues: both },
       ]);
       expect(owners.filter(row => row.userId === other.id)).toEqual([
-        { userId: other.id, email: other.email, coverage: null, nightsUsed: 0, leagues: [await owned(third.leagueId)] },
+        { userId: other.id, email: other.email, coverage: null, subscribed: false, nightsUsed: 0, leagues: [await owned(third.leagueId)] },
       ]);
       expect(owners.some(row => row.userId === member.id)).toBe(false);
       expect(owners.flatMap(row => row.leagues).some(league => league.id === ownerless.leagueId)).toBe(false);
@@ -729,6 +729,58 @@ it('does not move coverage to the new owner on transfer', async () => {
     expect(await ownerRow(owner.id)).toBeUndefined();
     expect(await tx.select().from(owner_comps).where(eq(owner_comps.owner_id, owner.id))).toHaveLength(1);
     await response(setCoverage(owner.id, null), 404);
+  });
+});
+
+it('marks an owner with a live subscription and their leagues, whatever their history', async () => {
+  await withRollback(db, async tx => {
+    const { leagueId, api, expected } = await setup(tx);
+    const second = await seedLeague(tx);
+    await insertLeagueAdmin(tx, second.leagueId, owner.id, 'owner');
+    const memberLeague = await seedLeague(tx);
+    await insertLeagueAdmin(tx, memberLeague.leagueId, member.id, 'owner');
+    await insertLeagueAdmin(tx, memberLeague.leagueId, owner.id, 'admin');
+    const ids = [leagueId, second.leagueId, memberLeague.leagueId];
+    const adminCounts = [1, 1, 2];
+    const listed = async () => {
+      const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
+      const { owners }: SiteOwnerList = await response(listOwners(request('GET', '/owners')));
+      return ids.map((id, index) => {
+        const rows = leagues.filter(row => row.id === id);
+        expect(rows).toHaveLength(1);
+        expect(rows[0].admins).toHaveLength(adminCounts[index]);
+        const ownerRows = owners.filter(row => row.leagues.some(league => league.id === id));
+        expect(ownerRows.map(row => row.subscribed)).toEqual([rows[0].subscribed]);
+        return rows[0].subscribed;
+      });
+    };
+    const checkout = { owner_id: owner.id, stripe_price_id: 'price' };
+    expect(await listed()).toEqual([false, false, false]);
+    await tx.insert(owner_subscriptions).values(['active', 'past_due', 'canceled'].map(status => ({
+      ...checkout, stripe_session_id: randomUUID(), status, paid_through: '2999-01-01', closed_at: '2026-01-01T00:00:00Z',
+    })));
+    expect(await listed()).toEqual([false, false, false]);
+
+    const open = randomUUID();
+    await tx.insert(owner_subscriptions).values({ ...checkout, stripe_session_id: open });
+    for (const [state, subscribed] of [
+      [{ status: 'pending' }, false],
+      [{ status: 'mismatch' }, false],
+      [{ status: 'active' }, true],
+      [{ status: 'active', cancels: true }, true],
+      [{ status: 'past_due', cancels: false }, true],
+      [{ status: 'past_due', cancels: true }, true],
+    ] as const) {
+      await tx.update(owner_subscriptions).set(state).where(eq(owner_subscriptions.stripe_session_id, open));
+      expect(await listed()).toEqual([subscribed, subscribed, false]);
+    }
+
+    expect(await response(api.transfer(other.email, expected.name))).toMatchObject({ subscribed: false });
+    adminCounts[0] = 2;
+    expect(await listed()).toEqual([false, true, false]);
+    await tx.update(owner_subscriptions).set({ status: 'canceled', closed_at: '2026-12-01T00:00:00Z' })
+      .where(eq(owner_subscriptions.stripe_session_id, open));
+    expect(await listed()).toEqual([false, false, false]);
   });
 });
 

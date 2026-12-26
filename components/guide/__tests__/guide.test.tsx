@@ -17,8 +17,8 @@ const GUIDE_DIR = path.join('components', 'guide');
 
 /** Other pages and the app link to these ids: pages may add sections but never drop one of these. */
 const ANCHOR_CONTRACT: Record<string, string[]> = {
-  setup: ['roles', 'create-league', 'league-admins', 'choose-format', 'team-formats', 'seeding', 'pools', 'bracket-formats', 'delete-and-restore'],
-  'create-night': ['create-event', 'copy-players', 'fixed-after-creation', 'fees-and-payouts', 'venue', 'first-night-checklist'],
+  setup: ['roles', 'create-league', 'league-admins', 'plans', 'choose-format', 'team-formats', 'seeding', 'pools', 'bracket-formats', 'delete-and-restore'],
+  'create-night': ['create-event', 'night-limit', 'copy-players', 'fixed-after-creation', 'fees-and-payouts', 'venue', 'first-night-checklist'],
   'league-night': ['run-of-show', 'open-event', 'check-in', 'roster-screen', 'qualification', 'share-scoring'],
   'start-bracket': ['roster-check', 'team-preview', 'build-teams-by-hand', 'blocked-start', 'floater', 'what-happens'],
   'bracket-play': ['bracket-tab', 'present-on-tv', 'lanes', 'lane-maintenance', 'manage-lanes', 'admin-scoring', 'grand-final-reset', 'payouts', 'complete-event', 'after-the-night'],

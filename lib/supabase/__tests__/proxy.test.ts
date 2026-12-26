@@ -70,3 +70,27 @@ describe('updateSession sign-in redirect', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 });
+
+describe('Stripe webhook without an Origin or session', () => {
+  it('forwards the POST with its request id without checking the session', async () => {
+    mockGetClaims.mockClear();
+    const request = new NextRequest('http://localhost:3000/api/billing/webhook', { method: 'POST' });
+    const response = await updateSession(request);
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get(REQUEST_ID_HEADER)).toBeTruthy();
+    expect(request.headers.get(REQUEST_ID_HEADER)).toBe(response.headers.get(REQUEST_ID_HEADER));
+    expect(mockGetClaims).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['GET', '/api/billing/webhook', 307],
+    ['PUT', '/api/billing/webhook', 403],
+    ['POST', '/api/billing/webhook/x', 403],
+    ['POST', '/api/billing/webhook/', 403],
+    ['POST', '/api/billing/checkout', 403],
+  ])('still blocks %s %s', async (method, path, status) => {
+    const response = await updateSession(new NextRequest(`http://localhost:3000${path}`, { method }));
+    expect(response.status).toBe(status);
+  });
+});

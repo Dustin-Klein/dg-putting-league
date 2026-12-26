@@ -28,6 +28,7 @@ const tuesday: SiteLeagueRow = {
   nextEventDate: '2026-12-22',
   lastEventDate: '2026-12-15',
   historyVerified: false,
+  subscribed: false,
 };
 const chains: SiteLeagueRow = {
   ...tuesday,
@@ -209,6 +210,16 @@ it('transfers ownership only after the league name is typed', async () => {
     reason: 'organizer_request',
     confirmName: 'Tuesday Putts',
   });
+});
+
+it.each([true, false])('says what happens to the subscription on transfer only for a subscriber: %s', async (subscribed) => {
+  leagues = [{ ...tuesday, subscribed }];
+  await renderList();
+  fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership of Tuesday Putts' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).queryAllByText(/The current owner's subscription stays with them\. The league stops using it\./))
+    .toHaveLength(subscribed ? 1 : 0);
+  expect(within(dialog).getByText(/After the transfer, the new owner's plan decides whether nights can be added\./)).toBeInTheDocument();
 });
 
 it('shows a 400 from the server, such as making yourself owner', async () => {

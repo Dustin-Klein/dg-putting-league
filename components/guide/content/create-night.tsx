@@ -63,6 +63,39 @@ export const createNightPage: GuidePage = {
       ),
     },
     {
+      id: 'night-limit',
+      title: 'When you can’t add a night',
+      body: (
+        <>
+          <p>
+            This only happens while new nights are limited by the league owner’s plan. See{' '}
+            <GuideLink to="setup#plans">Plans and free nights</GuideLink>.
+          </p>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              <strong>The date is too late:</strong> the message shows the latest date you can use.
+              Choose that date or an earlier one.
+            </li>
+            <li>
+              <strong>You own the league and have no free nights left:</strong> open{' '}
+              <Ui>Your plan</Ui> on <Ui>Manage leagues</Ui> to see how to get more nights.
+            </li>
+            <li>
+              <strong>You’re an admin but not the owner:</strong> ask the owner to update their plan.
+              You can’t do it for them, and a plan of your own won’t cover their league.
+            </li>
+            <li>
+              <strong>The league has no owner:</strong> ask a site admin to assign one.
+            </li>
+          </ul>
+          <p>
+            Nights already created still work as usual, and you can still add a second chance on the
+            same date as its main event.
+          </p>
+        </>
+      ),
+    },
+    {
       id: 'copy-players',
       title: "Bring last week's players",
       body: (

@@ -55,7 +55,7 @@ it('keeps a plain league admin out of the Admins tab', async () => {
 it('passes plan access through and treats a retired Plan tab link as Events', async () => {
   jest.mocked(requireLeagueAdmin).mockResolvedValue({ user: {}, isAdmin: true, isSiteAdmin: false } as never);
   jest.mocked(canManageLeague).mockResolvedValue(true);
-  const plan = { blocked: null, own: { comp: null, used: 1, utcToday: '2027-01-01' } };
+  const plan = { blocked: null, own: { comp: null, paid: null, used: 1, utcToday: '2027-01-01' } };
   jest.mocked(getLeaguePlan).mockResolvedValue(plan);
   expect(contentProps(await renderPage('plan'))).toMatchObject({ plan, initialTab: 'events' });
 });

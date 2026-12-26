@@ -122,6 +122,20 @@ A web application for managing disc golf putting leagues, tracking scores, and r
    Set `enabled = true` under `[auth.external.google]` in `supabase/config.toml` without committing it,
    then run `npx supabase stop` and `npx supabase start`. Browse the app on `localhost`.
 
+8. Optional: owner plans are off by default. To try them, add these server-only variables to `.env.local`,
+   using a Stripe sandbox:
+
+   ```env
+   BILLING_ENFORCED=true
+   STRIPE_SECRET_KEY=[SANDBOX_SECRET_KEY]
+   STRIPE_WEBHOOK_SECRET=[SECRET_PRINTED_BY_STRIPE_LISTEN]
+   STRIPE_PRICE_ID=[SANDBOX_PRICE_ID]
+   ```
+
+   `BILLING_ENFORCED=true` alone limits new nights without offering a subscription. Forward webhooks with
+   `stripe listen --forward-to localhost:3000/api/billing/webhook`. See
+   [Owner plans and billing](docs/architecture.md#owner-plans-and-billing).
+
 ## Project Structure
 
 ```
