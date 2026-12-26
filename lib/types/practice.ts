@@ -34,3 +34,26 @@ export interface PracticeHistoryPage {
 }
 
 export type PracticeCursor = Pick<PracticeSummary, 'finishedAt' | 'id'>;
+
+export interface PracticeStatsFilter {
+  mode: PracticeMode | 'all';
+  period: '30d' | 'all';
+}
+
+export interface PracticeTotals {
+  sessions: number;
+  makes: number;
+  attempts: number;
+  accuracy: number | null;
+}
+
+export interface PracticeAccuracy extends PracticeTotals {
+  previous: PracticeTotals | null;
+  change: number | null;
+}
+
+export interface PracticeStats {
+  overall: PracticeAccuracy;
+  distances: (PracticeAccuracy & { distanceFt: number })[];
+  bests: { mode: Exclude<PracticeMode, 'free'>; rulesVersion: number; gamePoints: number }[];
+}
