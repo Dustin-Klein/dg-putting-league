@@ -4,19 +4,22 @@ import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PracticeStatsFilter } from '@/lib/types/practice';
 import { PracticeStatsView } from '@/components/practice/stats';
-import { PracticeHistory } from '@/components/practice/history';
+import { GameRecorder, GameResult, ModePicker } from '@/components/practice/games';
+import { PracticeHistory, modeName } from '@/components/practice/history';
 import Link from 'next/link';
 import { Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkoutActions, WorkoutSets } from '@/components/practice/workout-actions';
 import { FreeRecorder } from '@/components/practice/free-recorder';
 import { usePractice } from '@/lib/hooks/use-practice';
-import { FREE_SET_LIMIT } from '@/lib/utils/practice-rules';
+import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
 
 export default function PracticePage() {
   const [filter, setFilter] = useState<PracticeStatsFilter>({ mode: 'free', period: '30d' });
   const [deleting, setDeleting] = useState(false);
   const { clearRemoved, session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
+  const [tab, setTab] = useState('practice');
+  const game = session && gameProgress(session);
   const pending = failed?.action === 'append' ? failed : conflict;
   const sets = session?.sets ?? [];
   const last = sets.at(-1);
@@ -32,7 +35,7 @@ export default function PracticePage() {
   return (
     <div className="mx-auto max-w-xl space-y-4 px-4 pt-6 pb-14">
       <h1 className="font-score text-5xl font-bold">Putting practice</h1>
-      <Tabs defaultValue="practice" className="space-y-4">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="grid w-full grid-cols-3" aria-label="Practice views">
           <TabsTrigger value="practice" disabled={deleting}>Practice</TabsTrigger>
           <TabsTrigger value="history" disabled={busy || !!failed || !!conflict}>History</TabsTrigger>
@@ -44,11 +47,11 @@ export default function PracticePage() {
         <TabsContent value="history">
           <PracticeHistory onRemoved={clearRemoved} onDeleting={setDeleting} />
         </TabsContent>
-        <TabsContent value="practice" forceMount className="space-y-4 data-[state=inactive]:hidden">
+        <TabsContent value="practice" hidden={tab !== 'practice'} forceMount className="space-y-4 data-[state=inactive]:hidden">
           {session !== undefined && (
             <fieldset disabled={busy || !!failed || !!conflict} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> Free practice</h2>
+                <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> {session ? modeName[session.mode] : 'Choose a mode'}</h2>
                 {session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
               </div>
               {last && !session?.finishedAt && (
@@ -60,23 +63,31 @@ export default function PracticePage() {
               {session?.finishedAt ? (
                 <>
                   <p className="font-semibold">Workout saved · {(100 * makes / attempts).toFixed(1)}% made</p>
+                  {session.mode !== 'free' && tab === 'practice' && <GameResult key={session.id} session={session} />}
                   <WorkoutSets sets={sets} />
-                  <Button className="w-full" size="lg" onClick={start}>Practice again</Button>
+                  <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
+                    {session.mode === 'free' ? 'Practice again' : 'Play again'}
+                  </Button>
+                  <Button className="w-full" variant="outline" onClick={() => clearRemoved(session.id)}>Choose another mode</Button>
                 </>
-              ) : active && session ? (
-                sets.length >= FREE_SET_LIMIT ? <p>100 sets recorded. You’ve reached the workout limit.</p> :
-                  <FreeRecorder key={session.id} last={last} save={set => record({ action: 'append', ...set })} />
-              ) : (
+              ) : !session ? (
+                <ModePicker start={start} />
+              ) : !active ? (
                 <>
-                  <p className="text-sm text-muted-foreground">
-                    {session ? 'Your workout is saved. Pick up where you left off.' :
-                      'Choose a distance and record each set. Only you can see your results.'}
-                  </p>
-                  <Button size="lg" className="w-full" onClick={session ? resume : start}>{session ? 'Resume' : 'Start'}</Button>
+                  <p className="text-sm text-muted-foreground">Your workout is saved. Pick up where you left off.</p>
+                  <Button size="lg" className="w-full" onClick={resume}>Resume</Button>
                 </>
+              ) : game ? (
+                <GameRecorder game={game} count={sets.length} save={set => record({ action: 'append', ...set })} />
+              ) : session.mode !== 'free' ? (
+                <p>These game rules are unavailable.</p>
+              ) : sets.length >= FREE_SET_LIMIT ? (
+                <p>100 sets recorded. You’ve reached the workout limit.</p>
+              ) : (
+                <FreeRecorder key={session.id} last={last} save={set => record({ action: 'append', ...set })} />
               )}
               {session && !session.finishedAt && (
-                <WorkoutActions sets={sets} canFinish={active && !!last} confirm={action => record({ action })} />
+                <WorkoutActions sets={sets} canFinish={active && !!last && (session.mode === 'free' || game?.next === null)} confirm={action => record({ action })} />
               )}
             </fieldset>
           )}
@@ -88,7 +99,7 @@ export default function PracticePage() {
             <div className="space-y-2">
               <p className="text-sm">Compare your entry with the saved workout before adding it again.</p>
               <div className="flex flex-wrap gap-2">
-                {session?.id === conflict.id && !session.finishedAt && sets.length < FREE_SET_LIMIT && (
+                {session?.mode === 'free' && session.id === conflict.id && !session.finishedAt && sets.length < FREE_SET_LIMIT && (
                   <Button onClick={() => {
                     dismiss();
                     record({ action: 'append', distanceFt: conflict.distanceFt, attempts: conflict.attempts, makes: conflict.makes });

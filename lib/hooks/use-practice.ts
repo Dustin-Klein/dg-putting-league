@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PracticeAction, PracticeSession } from '@/lib/types/practice';
+import type { PracticeAction, PracticeMode, PracticeSession } from '@/lib/types/practice';
 
 type WorkoutAction = PracticeAction | { action: 'discard' };
 
 type Command =
   | { action: 'load' }
-  | { action: 'start'; id: string; mode: 'free' }
+  | { action: 'start'; id: string; mode: PracticeMode }
   | (WorkoutAction & { id: string; revision: number });
 
 export function usePractice() {
@@ -122,7 +122,7 @@ export function usePractice() {
     conflict,
     dismiss: () => setConflict(undefined),
     retry: () => failed && run(failed, true),
-    start: () => run({ action: 'start', id: crypto.randomUUID(), mode: 'free' }),
+    start: (mode: PracticeMode) => run({ action: 'start', id: crypto.randomUUID(), mode }),
     resume: () => setActive(true),
     record: (action: WorkoutAction) => session && run({ ...action, id: session.id, revision: session.revision }),
   };
