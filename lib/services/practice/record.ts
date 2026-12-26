@@ -4,7 +4,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import * as sessions from '@/lib/repositories/practice-session-repository.db';
 import { appendSet, undoSet } from '@/lib/repositories/practice-set-repository.db';
 import type { PracticeAction } from '@/lib/types/practice';
-import { FREE_SET_LIMIT } from '@/lib/utils/practice-rules';
+import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
 import { practiceAccount } from './account';
 
 async function requireSession(ex: Executor, ownerId: string, id: string) {
@@ -39,15 +39,22 @@ export function recordPractice(id: string, change: PracticeAction & { revision: 
   return withRevision(id, change.revision, async (tx, ownerId) => {
     const session = await requireSession(tx, ownerId, id);
     if (session.finishedAt) throw new ConflictError('This workout has already finished.');
-    if (session.mode !== 'free' || session.rulesVersion !== 1) throw new ConflictError('Unsupported workout rules.');
+    const game = gameProgress(session);
+    if (!game && (session.mode !== 'free' || session.rulesVersion !== 1)) {
+      throw new ConflictError('Unsupported workout rules.');
+    }
     if (change.action === 'append') {
-      if (session.sets.length >= FREE_SET_LIMIT) throw new BadRequestError('This workout is full.');
+      if (game && (!game.next || change.distanceFt !== game.next.distanceFt || change.attempts !== game.next.attempts)) {
+        throw new BadRequestError('Record only the next scheduled station.');
+      }
+      if (!game && session.sets.length >= FREE_SET_LIMIT) throw new BadRequestError('This workout is full.');
       await appendSet(tx, session, change);
     } else {
       if (!session.sets.length) throw new BadRequestError('Record a set first.');
+      if (change.action === 'finish' && game?.next) throw new BadRequestError('Complete all game stations first.');
       if (change.action === 'undo') await undoSet(tx, session);
     }
-    await sessions.updateSession(tx, ownerId, id, change.action === 'finish', null);
+    await sessions.updateSession(tx, ownerId, id, change.action === 'finish', game?.points ?? null);
     return requireSession(tx, ownerId, id);
   });
 }
