@@ -8,6 +8,7 @@ import { GET as listLeagues } from '@/app/api/site-admin/leagues/route';
 import { DELETE as deleteLeague, PATCH as editLeague } from '@/app/api/site-admin/leagues/[leagueId]/route';
 import { POST as transferOwner } from '@/app/api/site-admin/leagues/[leagueId]/owner/route';
 import { POST as addAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/route';
+import { GET as listOwners } from '@/app/api/site-admin/owners/route';
 import { PUT as cover } from '@/app/api/site-admin/owners/[ownerId]/coverage/route';
 import { DELETE as removeAdmin } from '@/app/api/site-admin/leagues/[leagueId]/admins/[userId]/route';
 import { POST as restore } from '@/app/api/site-admin/deleted/[copyId]/restore/route';
@@ -16,7 +17,7 @@ import { GET as listDeleted } from '@/app/api/site-admin/deleted/route';
 import { GET as listEvents } from '@/app/api/site-admin/events/route';
 import { DELETE as deleteEvent, PATCH as editEvent } from '@/app/api/site-admin/events/[eventId]/route';
 import { _createDbForTests, _getDb } from '@/lib/db/client';
-import { events, frame_results, league_admins, owner_comps, leagues, match_frames, rate_limits } from '@/lib/db/schema';
+import { events, frame_results, league_admins, owner_comps, owner_nights, leagues, match_frames, rate_limits } from '@/lib/db/schema';
 import { lockEvent, type Executor, type Tx } from '@/lib/db/tx';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { getLeagueById, insertLeagueAdmin } from '@/lib/repositories/league-repository.db';
@@ -25,7 +26,7 @@ import { deleteEvent as deleteCoordinatorEvent } from '@/lib/services/event';
 import { deleteLeague as deleteCoordinatorLeague } from '@/lib/services/league';
 import { addSiteLeagueAdmin, changeSiteAdmin, getSiteAdminDashboard, setSiteOwnerCoverage, transferSiteLeagueOwner } from '@/lib/services/site-admin';
 import { createClient } from '@/lib/supabase/server';
-import type { DeletedItem, SiteEventRow, SiteLeagueRow } from '@/lib/types/site-admin';
+import type { DeletedItem, SiteEventRow, SiteLeagueRow, SiteOwnerList } from '@/lib/types/site-admin';
 import { closeDb, createTestDb, TEST_DATABASE_URL, withRollback } from './db/harness';
 import { playOutBracket } from './db/play';
 import { cleanupLeague, seedBracket, seedEvent, seedLeague } from './db/seed';
@@ -133,6 +134,7 @@ it.each(['unverified', 'revoked'])('denies all oversight endpoints with %s acces
     const event = eventApi(eventId);
     const { name, city } = (await getLeagueById(tx, leagueId))!;
     await response(listLeagues(request('GET', '/leagues')), 403);
+    await response(listOwners(request('GET', '/owners')), 403);
     await response(listEvents(request('GET', '/events')), 403);
     await response(listDeleted(request('GET', '/deleted')), 403);
     await response(restoreApi(1), 403);
@@ -174,6 +176,45 @@ it('lists every league including empty and ownerless ones, with counts independe
     });
     expect(await history()).toEqual([]);
   });
+});
+
+it.each(['true', undefined])('lists each owner once with their leagues and unreleased nights, with limits %s', async enforced => {
+  const env = jest.replaceProperty(process, 'env', { ...process.env, BILLING_ENFORCED: enforced });
+  try {
+    await withRollback(db, async tx => {
+      const { leagueId } = await setup(tx);
+      await insertLeagueAdmin(tx, leagueId, member.id, 'admin');
+      const second = await seedLeague(tx);
+      await insertLeagueAdmin(tx, second.leagueId, owner.id, 'owner');
+      const third = await seedLeague(tx);
+      await insertLeagueAdmin(tx, third.leagueId, other.id, 'owner');
+      const ownerless = await seedLeague(tx);
+      await tx.insert(owner_nights).values([
+        { owner_id: owner.id, event_id: randomUUID(), covered_by: 'complimentary' },
+        { owner_id: owner.id, event_id: randomUUID(), covered_by: 'free', released_at: '2026-12-01T00:00:00Z' },
+        { owner_id: member.id, event_id: randomUUID(), covered_by: 'free' },
+      ]);
+      await setSiteOwnerCoverage(owner.id, { coverage: { through: '2027-03-31' }, reason });
+
+      const { limitsOn, owners }: SiteOwnerList = await response(listOwners(request('GET', '/owners')));
+      expect(limitsOn).toBe(enforced === 'true');
+      const owned = async (id: string) => {
+        const { name, city } = (await getLeagueById(tx, id))!;
+        return { id, name, city };
+      };
+      const both = [await owned(leagueId), await owned(second.leagueId)].sort((a, b) => a.name < b.name ? -1 : 1);
+      expect(owners.filter(row => row.userId === owner.id)).toEqual([
+        { userId: owner.id, email: owner.email, coverage: { through: '2027-03-31' }, nightsUsed: 1, leagues: both },
+      ]);
+      expect(owners.filter(row => row.userId === other.id)).toEqual([
+        { userId: other.id, email: other.email, coverage: null, nightsUsed: 0, leagues: [await owned(third.leagueId)] },
+      ]);
+      expect(owners.some(row => row.userId === member.id)).toBe(false);
+      expect(owners.flatMap(row => row.leagues).some(league => league.id === ownerless.leagueId)).toBe(false);
+    });
+  } finally {
+    env.restore();
+  }
 });
 
 it('trims league names and rejects blank names and embedded controls on creation and oversight edits', async () => {

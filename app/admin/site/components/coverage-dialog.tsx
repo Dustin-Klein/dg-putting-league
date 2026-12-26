@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { SiteLeagueAdmin, SiteLeagueCoverage, SiteLeagueRow } from '@/lib/types/site-admin';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { isCoverageCurrent } from '@/lib/utils/coverage';
 import { formatForDatabase, formatShortDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
 import { siteAdminFetch } from './site-admin-api';
@@ -20,9 +21,11 @@ const CHOICES: { value: Choice; label: string; detail: string }[] = [
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-export function coverageLabel(coverage: SiteLeagueCoverage | null) {
+export function coverageLabel(coverage: SiteLeagueCoverage | null, now: Date) {
   if (!coverage) return 'No coverage';
-  return coverage.through ? `Complimentary through ${formatShortDate(coverage.through)}` : 'Complimentary';
+  if (!coverage.through) return 'Complimentary';
+  const date = formatShortDate(coverage.through);
+  return isCoverageCurrent(coverage, now) ? `Complimentary through ${date}` : `Coverage ended ${date}`;
 }
 
 function choiceOf(coverage: SiteLeagueCoverage | null): Choice {

@@ -1,10 +1,10 @@
 import 'server-only';
-import { and, asc, count, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { user_emails } from '@/lib/db/auth-schema';
 import { toIsoTimestamp } from '@/lib/db/mappers';
-import { deletion_copies, event_players, events, league_admins, owner_comps, leagues } from '@/lib/db/schema';
+import { deletion_copies, event_players, events, league_admins, leagues, owner_comps, owner_nights } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
-import type { DeletedItem, SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow } from '@/lib/types/site-admin';
+import type { DeletedItem, SiteEventFilters, SiteLeagueAdmin, SiteLeagueRow, SiteOwnerRow } from '@/lib/types/site-admin';
 
 /** Keep event aggregates independent of the number of admins. Both reads share a transaction. */
 export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<SiteLeagueRow[]> {
@@ -54,6 +54,38 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
       coverage: coverage.get(row.id) ?? null,
     };
   });
+}
+
+export async function listSiteOwners(ex: Executor): Promise<SiteOwnerRow[]> {
+  // Grouped before joining, so an owner's nights aren't multiplied by their leagues.
+  const nights = ex.select({ ownerId: owner_nights.owner_id, used: count().as('used') })
+    .from(owner_nights)
+    .where(isNull(owner_nights.released_at))
+    .groupBy(owner_nights.owner_id)
+    .as('nights');
+  const rows = await ex.select({
+    userId: league_admins.user_id,
+    email: user_emails.email,
+    compOwnerId: owner_comps.owner_id,
+    through: owner_comps.covered_through,
+    nightsUsed: nights.used,
+    league: { id: leagues.id, name: leagues.name, city: leagues.city },
+  }).from(league_admins)
+    .innerJoin(leagues, eq(leagues.id, league_admins.league_id))
+    .leftJoin(owner_comps, eq(owner_comps.owner_id, league_admins.user_id))
+    .leftJoin(nights, eq(nights.ownerId, league_admins.user_id))
+    .leftJoin(user_emails, eq(user_emails.id, league_admins.user_id))
+    .where(eq(league_admins.role, 'owner'))
+    .orderBy(asc(user_emails.email), asc(league_admins.user_id), asc(leagues.name), asc(leagues.id));
+  const owners = new Map<string, SiteOwnerRow>();
+  for (const { userId, email, compOwnerId, through, nightsUsed, league } of rows) {
+    const owner = owners.get(userId);
+    if (owner) owner.leagues.push(league);
+    else owners.set(userId, {
+      userId, email, coverage: compOwnerId ? { through } : null, nightsUsed: nightsUsed ?? 0, leagues: [league],
+    });
+  }
+  return [...owners.values()];
 }
 
 export async function updateSiteLeague(

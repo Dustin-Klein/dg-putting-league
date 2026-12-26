@@ -124,6 +124,8 @@ it('shows recent activity and shortcuts on the overview', async () => {
   expect(screen.queryByRole('list', { name: 'Site admin accounts' })).not.toBeInTheDocument();
   const shortcuts = screen.getByRole('list', { name: 'Site admin areas' });
   expect(within(shortcuts).getByRole('link', { name: /Leagues/ })).toHaveAttribute('href', '/admin/site/leagues');
+  expect(within(shortcuts).getByRole('link', { name: /^Owners/ })).toHaveAttribute('href', '/admin/site/owners');
+  expect(within(shortcuts).getByText('Coverage and free nights for every account that owns a league.')).toBeInTheDocument();
   expect(within(shortcuts).getByRole('link', { name: /Events/ })).toHaveAttribute('href', '/admin/site/events');
   expect(within(shortcuts).getByText('Every event on the site. View, fix a date or location, or delete.')).toBeInTheDocument();
   expect(within(shortcuts).getByRole('link', { name: /^Deleted/ })).toHaveAttribute('href', '/admin/site/deleted');
@@ -153,6 +155,7 @@ it('shows the site admin navigation only after verification, replacing the all-l
   expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
     ['Overview', '/admin/site'],
     ['Leagues', '/admin/site/leagues'],
+    ['Owners', '/admin/site/owners'],
     ['Events', '/admin/site/events'],
     ['Player claims', '/admin/site/claims'],
     ['Deleted', '/admin/site/deleted'],

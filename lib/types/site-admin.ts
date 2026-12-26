@@ -73,6 +73,22 @@ export interface SiteLeagueRow {
   coverage: SiteLeagueCoverage | null;
 }
 
+/** One account that owns at least one league. */
+export interface SiteOwnerRow {
+  userId: string;
+  email: string | null;
+  coverage: SiteLeagueCoverage | null;
+  /** Unreleased nights across all coverage types, not capped at the free limit. */
+  nightsUsed: number;
+  leagues: Pick<SiteLeagueRow, 'id' | 'name' | 'city'>[];
+}
+
+export interface SiteOwnerList {
+  /** Whether new nights are limited and counted right now. */
+  limitsOn: boolean;
+  owners: SiteOwnerRow[];
+}
+
 export interface SiteEventRow {
   id: string;
   leagueId: string;
