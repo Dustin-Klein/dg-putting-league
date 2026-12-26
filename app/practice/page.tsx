@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { PracticeStatsFilter } from '@/lib/types/practice';
+import { PracticeStatsView } from '@/components/practice/stats';
 import { PracticeHistory } from '@/components/practice/history';
 import Link from 'next/link';
 import { Target, Undo2 } from 'lucide-react';
@@ -12,6 +14,7 @@ import { usePractice } from '@/lib/hooks/use-practice';
 import { FREE_SET_LIMIT } from '@/lib/utils/practice-rules';
 
 export default function PracticePage() {
+  const [filter, setFilter] = useState<PracticeStatsFilter>({ mode: 'free', period: '30d' });
   const [deleting, setDeleting] = useState(false);
   const { clearRemoved, session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
   const pending = failed?.action === 'append' ? failed : conflict;
@@ -30,10 +33,14 @@ export default function PracticePage() {
     <div className="mx-auto max-w-xl space-y-4 px-4 pt-6 pb-14">
       <h1 className="font-score text-5xl font-bold">Putting practice</h1>
       <Tabs defaultValue="practice" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-2" aria-label="Practice views">
+        <TabsList className="grid w-full grid-cols-3" aria-label="Practice views">
           <TabsTrigger value="practice" disabled={deleting}>Practice</TabsTrigger>
           <TabsTrigger value="history" disabled={busy || !!failed || !!conflict}>History</TabsTrigger>
+          <TabsTrigger value="stats" disabled={deleting || busy || !!failed || !!conflict}>Stats</TabsTrigger>
         </TabsList>
+        <TabsContent value="stats">
+          <PracticeStatsView filter={filter} onChange={setFilter} />
+        </TabsContent>
         <TabsContent value="history">
           <PracticeHistory onRemoved={clearRemoved} onDeleting={setDeleting} />
         </TabsContent>
