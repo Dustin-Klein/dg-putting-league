@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils/utils";
 
 export const PUBLIC_NAV_LINKS = [
   { href: "/score", label: "Score" },
+  { href: "/practice", label: "Practice", prefetch: false as const },
   { href: "/leagues", label: "Leagues" },
   { href: "/players", label: "Players" },
 ];
@@ -14,7 +15,7 @@ function isCurrent(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Score / Leagues / Players beside the logo, with the current section marked. */
+/** Public links beside the logo, with the current section marked. */
 export function NavLinks() {
   const pathname = usePathname();
   return (
@@ -25,6 +26,7 @@ export function NavLinks() {
           <Link
             key={link.href}
             href={link.href}
+            prefetch={link.prefetch}
             aria-current={current ? "page" : undefined}
             className={cn(
               "rounded-lg px-3 py-2 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",

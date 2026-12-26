@@ -13,6 +13,19 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.12.0',
+    date: '2026-12-25',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'Sign in and open Practice to record putting sets, play Ladder or Pressure 18 and track accuracy by distance.',
+          'Your workouts stay private, even if you link a player profile. The Privacy Policy explains what we save and how to delete it.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.7',
     date: '2026-12-25',
     sections: [

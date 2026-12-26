@@ -10,6 +10,7 @@ import { secondChancePage } from './content/second-chance';
 import { handicapsPage } from './content/handicaps';
 import { handicapsNightPage } from './content/handicaps-night';
 import { scoringPage } from './content/scoring';
+import { practicePage } from './content/practice';
 import { playersPage } from './content/players';
 import { troubleshootingPage } from './content/troubleshooting';
 import { glossaryPage } from './content/glossary';
@@ -29,6 +30,7 @@ export const guidePages: readonly GuidePage[] = [
   handicapsNightPage,
   scoringPage,
   playersPage,
+  practicePage,
   troubleshootingPage,
   glossaryPage,
 ];

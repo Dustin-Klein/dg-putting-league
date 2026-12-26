@@ -1,5 +1,6 @@
 'use client';
 
+import { HelpLink } from '@/components/guide/help-link';
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PracticeStatsFilter } from '@/lib/types/practice';
@@ -17,7 +18,7 @@ import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
 export default function PracticePage() {
   const [filter, setFilter] = useState<PracticeStatsFilter>({ mode: 'free', period: '30d' });
   const [deleting, setDeleting] = useState(false);
-  const { clearRemoved, session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
+  const { practiceFetch, clearRemoved, session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
   const [tab, setTab] = useState('practice');
   const game = session && gameProgress(session);
   const pending = failed?.action === 'append' ? failed : conflict;
@@ -42,10 +43,10 @@ export default function PracticePage() {
           <TabsTrigger value="stats" disabled={deleting || busy || !!failed || !!conflict}>Stats</TabsTrigger>
         </TabsList>
         <TabsContent value="stats">
-          <PracticeStatsView filter={filter} onChange={setFilter} />
+          <PracticeStatsView practiceFetch={practiceFetch} filter={filter} onChange={setFilter} />
         </TabsContent>
         <TabsContent value="history">
-          <PracticeHistory onRemoved={clearRemoved} onDeleting={setDeleting} />
+          <PracticeHistory practiceFetch={practiceFetch} onRemoved={clearRemoved} onDeleting={setDeleting} />
         </TabsContent>
         <TabsContent value="practice" hidden={tab !== 'practice'} forceMount className="space-y-4 data-[state=inactive]:hidden">
           {session !== undefined && (
@@ -63,7 +64,7 @@ export default function PracticePage() {
               {session?.finishedAt ? (
                 <>
                   <p className="font-semibold">Workout saved · {(100 * makes / attempts).toFixed(1)}% made</p>
-                  {session.mode !== 'free' && tab === 'practice' && <GameResult key={session.id} session={session} />}
+                  {session.mode !== 'free' && tab === 'practice' && <GameResult practiceFetch={practiceFetch} key={session.id} session={session} />}
                   <WorkoutSets sets={sets} />
                   <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
                     {session.mode === 'free' ? 'Practice again' : 'Play again'}
@@ -112,6 +113,10 @@ export default function PracticePage() {
           {failed && <Button disabled={busy || waiting} onClick={retry}>{failed.action === 'load' ? 'Reload' : 'Retry'}</Button>}
         </TabsContent>
       </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <HelpLink to="practice">Practice guide</HelpLink>
+        <Link className="text-info underline-offset-4 hover:underline" href="/me" prefetch={false}>My player</Link>
+      </div>
     </div>
   );
 }

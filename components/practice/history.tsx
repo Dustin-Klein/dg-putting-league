@@ -1,3 +1,4 @@
+import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,11 +12,12 @@ export const modeName = { free: 'Free practice', ladder: 'Ladder', pressure_18: 
 const path = '/api/practice/sessions';
 
 type HistoryProps = {
+  practiceFetch: PracticeFetch;
   onRemoved: (id: string) => void;
   onDeleting: (deleting: boolean) => void;
 };
 
-export function PracticeHistory({ onRemoved, onDeleting }: HistoryProps) {
+export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: HistoryProps) {
   const [page, setPage] = useState<PracticeHistoryPage>();
   const [detail, setDetail] = useState<PracticeSession>();
   const [busy, setBusy] = useState(true);
@@ -30,7 +32,7 @@ export function PracticeHistory({ onRemoved, onDeleting }: HistoryProps) {
     if (action === 'delete') onDeleting(true);
     try {
       if (action === 'list') {
-        const response = await fetch(path + (id ? '?cursor=' + encodeURIComponent(id) : ''), { signal, cache: 'no-store' });
+        const response = await practiceFetch(path + (id ? '?cursor=' + encodeURIComponent(id) : ''), { signal, cache: 'no-store' });
         if (!response.ok) throw response;
         const next: PracticeHistoryPage = await response.json();
         if (!signal.aborted) setPage(prev => id && prev ? { ...next, sessions: prev.sessions.concat(next.sessions) } : next);
@@ -41,16 +43,17 @@ export function PracticeHistory({ onRemoved, onDeleting }: HistoryProps) {
       if (action === 'delete') {
         // Don't keep a potentially deleted result on the recorder if the user changes tabs offline.
         onRemoved(id);
-        const deleted = await fetch(url, {
+        const deleted = await practiceFetch(url, {
           signal, method: 'DELETE', body: JSON.stringify({ revision }), headers: { 'Content-Type': 'application/json' },
         }).catch(() => null);
+        if (deleted?.status === 401 || deleted?.status === 403) return;
         // A missing response doesn't tell us whether the deletion committed.
         if (!deleted?.ok && deleted?.status !== 404) {
-          const check = await fetch(url, { signal, cache: 'no-store' });
+          const check = await practiceFetch(url, { signal, cache: 'no-store' });
           if (check.status !== 404) throw check;
         }
       } else {
-        const response = await fetch(url, { signal, cache: 'no-store' });
+        const response = await practiceFetch(url, { signal, cache: 'no-store' });
         if (response.ok) {
           const result: PracticeSession = await response.json();
           if (!signal.aborted) setDetail(result);
@@ -62,7 +65,7 @@ export function PracticeHistory({ onRemoved, onDeleting }: HistoryProps) {
       if (action !== 'delete') onRemoved(id);
       setDetail(undefined);
       setPage(undefined);
-      const refreshed = await fetch(path, { signal, cache: 'no-store' });
+      const refreshed = await practiceFetch(path, { signal, cache: 'no-store' });
       if (!refreshed.ok) throw refreshed;
       const next: PracticeHistoryPage = await refreshed.json();
       if (!signal.aborted) setPage(next);
@@ -75,7 +78,7 @@ export function PracticeHistory({ onRemoved, onDeleting }: HistoryProps) {
         if (action === 'delete') onDeleting(false);
       }
     }
-  }, [onDeleting, onRemoved]);
+  }, [onDeleting, onRemoved, practiceFetch]);
 
   useEffect(() => {
     void load('list');

@@ -45,6 +45,10 @@ export function SignUpForm({
       });
       if (error) throw error;
       // There is a session only when the project does not require email confirmation.
+      if (data.session && next === "/practice") {
+        window.location.replace(next);
+        return;
+      }
       router.push(data.session ? (next ?? "/auth/landing") : "/auth/sign-up-success");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");

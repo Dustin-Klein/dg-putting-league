@@ -93,3 +93,16 @@ it('rechecks the exact workout after losing both deletion and confirmation respo
   expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   expect(screen.queryByText(/Workout saved/)).toBeNull();
 });
+
+it.each([401, 403])('clears open private details when deletion returns %i', async status => {
+  reply(first);
+  reply(finished);
+  reply(null, status);
+  await openHistory();
+  fireEvent.click(await screen.findByRole('button', { name: /Free practice/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete workout' }));
+  expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
+  expect(screen.queryByText('Set 1 · 20 ft')).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});

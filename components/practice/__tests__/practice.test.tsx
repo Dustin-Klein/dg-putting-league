@@ -142,3 +142,19 @@ it('only discards after confirmation and checks a missing session before startin
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'DELETE', 'GET', 'GET']);
   expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ revision: 1 });
 });
+
+it('recovers the finished summary when a lost finish commits between retry and PATCH', async () => {
+  reply(saved);
+  fetchMock.mockRejectedValueOnce(new Error('offline'));
+  reply(saved);
+  reply(null, 409);
+  reply({ ...saved, revision: 2, finishedAt: '2026-12-25T12:00:00Z' });
+  render(<PracticePage />);
+  await click('Resume');
+  await click('Finish');
+  await click('Finish workout');
+  await click('Retry');
+  expect(await screen.findByText('Workout saved · 80.0% made')).toBeInTheDocument();
+  expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET', 'PATCH', 'GET']);
+  expect(fetchMock.mock.calls[4][0]).toBe('/api/practice/sessions/session-id');
+});

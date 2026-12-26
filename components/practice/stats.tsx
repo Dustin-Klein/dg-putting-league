@@ -1,3 +1,4 @@
+import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PRACTICE_MODES, type PracticeAccuracy, type PracticeStats, type PracticeStatsFilter } from '@/lib/types/practice';
@@ -51,7 +52,8 @@ function AccuracyTable({ stats, compare }: { stats: PracticeStats; compare: bool
   );
 }
 
-export function PracticeStatsView({ filter, onChange }: {
+export function PracticeStatsView({ filter, onChange, practiceFetch }: {
+  practiceFetch: PracticeFetch;
   filter: PracticeStatsFilter;
   onChange: (filter: PracticeStatsFilter) => void;
 }) {
@@ -66,7 +68,7 @@ export function PracticeStatsView({ filter, onChange }: {
     setError(false);
     async function load() {
       try {
-        const response = await fetch('/api/practice/stats?' + new URLSearchParams({ mode, period }), { signal, cache: 'no-store' });
+        const response = await practiceFetch('/api/practice/stats?' + new URLSearchParams({ mode, period }), { signal, cache: 'no-store' });
         if (!response.ok) throw response;
         const result: PracticeStats = await response.json();
         if (!signal.aborted) setStats(result);
@@ -76,7 +78,7 @@ export function PracticeStatsView({ filter, onChange }: {
     }
     void load();
     return () => controller.abort();
-  }, [mode, period, reload]);
+  }, [mode, period, reload, practiceFetch]);
 
   return (
     <div className="space-y-4">

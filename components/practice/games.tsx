@@ -1,3 +1,4 @@
+import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PRACTICE_MODES, type PracticeMode, type PracticeSession, type PracticeSet, type PracticeStats } from '@/lib/types/practice';
@@ -65,7 +66,7 @@ export function GameRecorder({ game, count, save }: {
   );
 }
 
-export function GameResult({ session }: { session: PracticeSession }) {
+export function GameResult({ session, practiceFetch }: { session: PracticeSession; practiceFetch: PracticeFetch }) {
   const { mode, rulesVersion, gamePoints } = session;
   const [best, setBest] = useState<number | null>();
   useEffect(() => {
@@ -73,7 +74,7 @@ export function GameResult({ session }: { session: PracticeSession }) {
     const { signal } = controller;
     async function load() {
       try {
-        const response = await fetch('/api/practice/stats?mode=' + mode + '&period=all', { signal, cache: 'no-store' });
+        const response = await practiceFetch('/api/practice/stats?mode=' + mode + '&period=all', { signal, cache: 'no-store' });
         if (!response.ok) throw response;
         const { bests }: PracticeStats = await response.json();
         const score = bests.find(row => row.mode === mode && row.rulesVersion === rulesVersion);
@@ -84,7 +85,7 @@ export function GameResult({ session }: { session: PracticeSession }) {
     }
     void load();
     return () => controller.abort();
-  }, [mode, rulesVersion]);
+  }, [mode, rulesVersion, practiceFetch]);
 
   return (
     <div role="status" className="rounded-lg bg-muted p-4 text-center">

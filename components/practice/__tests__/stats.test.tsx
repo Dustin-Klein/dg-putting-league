@@ -64,3 +64,12 @@ it('distinguishes a failed read from no attempts and permits retry', async () =>
   await user.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByText(/No completed workouts/)).toBeInTheDocument();
 });
+
+it.each([401, 403])('hides the practice page when a new stats read returns %i', async status => {
+  reply(stats);
+  fetchMock.mockResolvedValueOnce({ ok: false, status });
+  const user = await openStats();
+  await user.selectOptions(screen.getByLabelText('Period'), 'all');
+  expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
+  expect(screen.queryByText(/workouts ·/)).toBeNull();
+});

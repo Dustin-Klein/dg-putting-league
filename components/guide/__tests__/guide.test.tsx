@@ -29,6 +29,7 @@ const ANCHOR_CONTRACT: Record<string, string[]> = {
   'handicaps-night': ['distances-tonight', 'zone-on-the-night', 'dont-count', 'after-an-event'],
   scoring: ['get-in', 'qualification-scoring', 'pick-lane', 'score-a-match', 'resume-scoring', 'overtime', 'review-and-submit', 'david-scoring', 'scoring-problems'],
   players: ['find-yourself', 'claim-profile', 'already-claimed', 'your-stats', 'your-zone', 'watch-live', 'account'],
+  practice: ['start', 'free-practice', 'ladder', 'pressure-18', 'results'],
   troubleshooting: [
     'wrong-score-before-submit', 'wrong-score-after-submit', 'winner-flipped', 'wrong-qualification-score', 'missed-player',
     'player-leaves-early', 'wrong-player-entered', 'lane-problem', 'displaced-match', 'wrong-zone', 'odd-player-count',

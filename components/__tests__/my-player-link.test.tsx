@@ -65,3 +65,12 @@ describe.each([
     expect(screen.queryByRole(role, { name: 'My player' })).not.toBeInTheDocument();
   });
 });
+
+it('lets a signed-out visitor open Practice from the mobile menu without prefetching', async () => {
+  signInAs(null);
+  render(<MobileNav />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }));
+  const link = await screen.findByRole('menuitem', { name: 'Practice' });
+  expect(link).toHaveAttribute('href', '/practice');
+  expect(link).toHaveAttribute('data-prefetch', 'false');
+});
