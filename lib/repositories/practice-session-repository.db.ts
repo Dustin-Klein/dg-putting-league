@@ -29,3 +29,24 @@ export async function findSession(ex: Executor, ownerId: string, id?: string): P
     sets: rows.flatMap(row => row.set ?? []),
   };
 }
+
+function ownedSession(ownerId: string, id: string) {
+  return and(eq(sessions.owner_id, ownerId), eq(sessions.id, id));
+}
+
+export async function lockSession(ex: Executor, ownerId: string, id: string) {
+  const [row] = await ex.select({ revision: sessions.revision }).from(sessions)
+    .where(ownedSession(ownerId, id)).for('update');
+  return row;
+}
+
+export async function updateSession(ex: Executor, ownerId: string, id: string, finish: boolean, points: number | null) {
+  await ex.update(sessions).set({
+    revision: sql`${sessions.revision} + 1`,
+    ...(finish && { finished_at: sql`clock_timestamp()`, game_points: points }),
+  }).where(ownedSession(ownerId, id));
+}
+
+export async function deleteSession(ex: Executor, ownerId: string, id: string) {
+  await ex.delete(sessions).where(ownedSession(ownerId, id));
+}
