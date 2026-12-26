@@ -36,6 +36,7 @@ beforeEach(() => {
   sessionStorage.clear();
   mockChanges.length = 0;
   global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  global.IntersectionObserver = class { observe() {} disconnect() {} } as unknown as typeof IntersectionObserver;
   window.matchMedia = jest.fn().mockImplementation(() => ({
     matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn(),
   }));
