@@ -34,6 +34,11 @@ export function LoginForm({
         password,
       });
       if (error) throw error;
+      // A menu visit can leave the signed-out /practice redirect in the router cache.
+      if (next === "/practice") {
+        window.location.replace(next);
+        return;
+      }
       router.push(next ?? "/auth/landing");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");

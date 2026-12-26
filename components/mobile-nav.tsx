@@ -69,7 +69,7 @@ export function MobileNav() {
       <DropdownMenuContent align="end" className="w-48">
         {PUBLIC_NAV_LINKS.map((link) => (
           <DropdownMenuItem key={link.href} asChild>
-            <Link href={link.href}>{link.label}</Link>
+            <Link href={link.href} prefetch={link.prefetch}>{link.label}</Link>
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem asChild>

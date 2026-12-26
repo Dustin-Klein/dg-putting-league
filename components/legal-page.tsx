@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { LEGAL_CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE } from '@/lib/legal';
 
-export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
+export function LegalPage({ title, children, effectiveDate = LEGAL_EFFECTIVE_DATE }: { title: string; children: ReactNode; effectiveDate?: string }) {
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-8 px-4 pt-10 pb-14 md:px-6">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-score text-5xl leading-none font-bold">{title}</h1>
-        <p className="text-base text-muted-foreground">Effective {LEGAL_EFFECTIVE_DATE}</p>
+        <p className="text-base text-muted-foreground">Effective {effectiveDate}</p>
       </div>
       <div className="flex flex-col gap-7 text-[15px] leading-relaxed">{children}</div>
     </div>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ContactEmail, LegalPage, LegalSection } from '@/components/legal-page';
-import { LEGAL_OPERATOR } from '@/lib/legal';
+import { LEGAL_OPERATOR, PRIVACY_EFFECTIVE_DATE } from '@/lib/legal';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy · DG Putting League',
@@ -11,10 +11,10 @@ const linkClass = 'font-semibold text-info underline-offset-4 hover:underline';
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy">
+    <LegalPage title="Privacy Policy" effectiveDate={PRIVACY_EFFECTIVE_DATE}>
       <p>
         {LEGAL_OPERATOR} (&quot;we&quot;, &quot;us&quot;) runs this site to help disc golf putting leagues run
-        events, keep score and track stats. This policy explains what we collect, what is public and how to
+        events and help players track their practice and results. This policy explains what we collect, what is public and how to
         reach us. By using the site you also agree to our{' '}
         <Link href="/terms" className={linkClass}>
           Terms of Service
@@ -51,6 +51,10 @@ export default function PrivacyPage() {
             calculate from them.
           </li>
           <li>
+            <strong>Practice workouts.</strong> Practice requires an account. We save your workout times,
+            mode, rules version, distances, attempts, makes and game scores, including unfinished workouts.
+          </li>
+          <li>
             <strong>Event entries.</strong> League admins record who entered an event and how each entry was paid
             (for example cash, electronic or waived). Payments happen offline; we never handle card or bank details.
           </li>
@@ -66,7 +70,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Player search, by name, showing each player&apos;s name and player number.</li>
           <li>
-            Player pages: name, nickname, player number, stats, handicap zone history, and the date, league, location,
+            Player pages: name, nickname, player number, league stats, handicap zone history, and the date, league, location,
             pool, teammate and results of each event they played, including events still in progress.
           </li>
           <li>
@@ -78,6 +82,10 @@ export default function PrivacyPage() {
         <p>
           Anyone with an event&apos;s access code can also see that event&apos;s players, teams and matches to enter
           scores.
+        </p>
+        <p>
+          Only your signed-in account can view your practice history and stats in the app. Linking or unlinking
+          a player profile never publishes or transfers them.
         </p>
         <p>
           Email addresses are never shown on public pages. An account&apos;s email is visible only to the admins of
@@ -149,6 +157,11 @@ export default function PrivacyPage() {
           including accounts, is backed up nightly to an encrypted private backup and to encrypted Google Drive
           storage. When an admin deletes an event or league, we keep a copy so it can be restored if it was deleted by
           mistake.
+        </p>
+        <p>
+          We keep practice data until you discard an unfinished workout, delete a workout from History or
+          your account is permanently deleted. Disabling an account does not delete its workouts. As with
+          other account data, copies can remain in backups until those backups rotate out.
         </p>
         <p>
           Your account and your player record are separate. Deleting your account removes your sign-in and the link

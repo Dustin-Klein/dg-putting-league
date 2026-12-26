@@ -20,6 +20,18 @@ export function usePractice() {
   const timer = useRef<number>(undefined);
   const flight = useRef<AbortController | null>(null);
 
+  const practiceFetch = useCallback(async (url: string, init: RequestInit) => {
+    const response = await fetch(url, init);
+    if (!init.signal?.aborted && (response.status === 401 || response.status === 403)) {
+      flight.current?.abort();
+      setSignedOut(true);
+      setSession(undefined);
+      setFailed(undefined);
+      setConflict(undefined);
+    }
+    return response;
+  }, []);
+
   const run = useCallback(async (command: Command, retry = false) => {
     if (flight.current) return;
     const controller = flight.current = new AbortController();
@@ -28,7 +40,7 @@ export function usePractice() {
     setStatus(command.action === 'load' ? 'Loading practice…' : 'Saving…');
     const current = '/api/practice/current';
     async function request(url: string, method = 'GET', body?: object): Promise<PracticeSession | null> {
-      const response = await fetch(url, {
+      const response = await practiceFetch(url, {
         signal, method, cache: 'no-store',
         ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       });
@@ -65,7 +77,13 @@ export function usePractice() {
             message = 'Workout discarded.';
           }
         } else {
-          result = await request(path, 'PATCH', body);
+          result = await request(path, 'PATCH', body).catch(async error => {
+            if (body.action !== 'finish' || error.status !== 409) throw error;
+            // The original finish may commit between the retry read and this PATCH.
+            const latest = await request(path);
+            if (!latest?.finishedAt) throw error;
+            return latest;
+          });
         }
       }
       if (signal.aborted) return;
@@ -76,11 +94,6 @@ export function usePractice() {
     } catch (error) {
       if (signal.aborted) return;
       const response = error as Response;
-      if (response.status === 401 || response.status === 403) {
-        setSignedOut(true);
-        setSession(undefined);
-        return;
-      }
       if (response.status === 429) {
         const delay = Number(response.headers.get('Retry-After')) || 60;
         setWaiting(true);
@@ -101,7 +114,7 @@ export function usePractice() {
         setBusy(false);
       }
     }
-  }, []);
+  }, [practiceFetch]);
 
   useEffect(() => {
     void run({ action: 'load' });
@@ -118,7 +131,7 @@ export function usePractice() {
   }, []);
 
   return {
-    clearRemoved, session, active, signedOut, status, busy, failed, waiting,
+    practiceFetch, clearRemoved, session, active, signedOut, status, busy, failed, waiting,
     conflict,
     dismiss: () => setConflict(undefined),
     retry: () => failed && run(failed, true),
@@ -127,3 +140,5 @@ export function usePractice() {
     record: (action: WorkoutAction) => session && run({ ...action, id: session.id, revision: session.revision }),
   };
 }
+
+export type PracticeFetch = ReturnType<typeof usePractice>['practiceFetch'];
