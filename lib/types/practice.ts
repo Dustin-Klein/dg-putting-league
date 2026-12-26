@@ -21,3 +21,16 @@ export type PracticeAction =
   | ({ action: 'append' } & PracticeSet)
   | { action: 'undo' }
   | { action: 'finish' };
+
+export interface PracticeSummary extends Pick<PracticeSession, 'id' | 'mode' | 'rulesVersion' | 'revision' | 'gamePoints'> {
+  finishedAt: string;
+  makes: number;
+  attempts: number;
+}
+
+export interface PracticeHistoryPage {
+  sessions: PracticeSummary[];
+  nextCursor: string | null;
+}
+
+export type PracticeCursor = Pick<PracticeSummary, 'finishedAt' | 'id'>;
