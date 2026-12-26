@@ -67,6 +67,12 @@ async function handleSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
 
+  if (!user && /^\/api\/practice(?:\/|$)/.test(request.nextUrl.pathname)) {
+    return NextResponse.json({ error: "Unauthorized" }, {
+      status: 401, headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+
   if (
     request.nextUrl.pathname !== "/" &&
     !user &&
@@ -88,6 +94,10 @@ async function handleSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
     if (request.nextUrl.pathname === "/me") url.searchParams.set("next", "/me");
+    if (/^\/practice(?:\/|$)/.test(request.nextUrl.pathname)) {
+      url.search = "";
+      url.searchParams.set("next", "/practice");
+    }
     return NextResponse.redirect(url);
   }
 
