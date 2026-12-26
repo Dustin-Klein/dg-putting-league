@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { SiteLeagueAdmin, SiteLeagueCoverage, SiteLeagueRow } from '@/lib/types/site-admin';
+import type { SiteLeagueCoverage, SiteOwnerRow } from '@/lib/types/site-admin';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { isCoverageCurrent } from '@/lib/utils/coverage';
@@ -33,17 +33,14 @@ function choiceOf(coverage: SiteLeagueCoverage | null): Choice {
   return coverage.through ? 'dated' : 'open';
 }
 
-const leagueIds = (leagues: SiteLeagueRow[]) => leagues.map((league) => league.id).sort().join();
+const leagueIds = (owner: SiteOwnerRow) => owner.leagues.map((league) => league.id).sort().join();
 
-function scopeChange(
-  reviewed: { leagues: SiteLeagueRow[]; coverage: SiteLeagueCoverage | null },
-  leagues: SiteLeagueRow[]
-) {
-  if (leagues.length === 0) return 'This account no longer owns a league.';
-  if (leagueIds(leagues) !== leagueIds(reviewed.leagues)) {
+function scopeChange(reviewed: SiteOwnerRow, latest: SiteOwnerRow | undefined) {
+  if (!latest) return 'This account no longer owns a league.';
+  if (leagueIds(latest) !== leagueIds(reviewed)) {
     return "This owner's leagues changed. Close this and open it again to review them.";
   }
-  const { coverage } = leagues[0];
+  const { coverage } = latest;
   if (choiceOf(coverage) !== choiceOf(reviewed.coverage) || coverage?.through !== reviewed.coverage?.through) {
     return "This owner's coverage changed. Close this and open it again to review it.";
   }
@@ -52,22 +49,20 @@ function scopeChange(
 
 export function CoverageDialog({
   owner,
-  coverage: current,
-  leagues: latest,
+  latest,
   onClose,
   onDone,
   onReload,
   onAccessLost,
   onUpdated,
 }: Omit<LeagueDialogProps, 'league'> & {
-  owner: SiteLeagueAdmin;
-  coverage: SiteLeagueCoverage | null;
-  /** Every league this owner has, whatever the page filters. */
-  leagues: SiteLeagueRow[];
+  /** The row as it was when opened, which is what the admin reviews and confirms. */
+  owner: SiteOwnerRow;
+  /** The row after any refresh, undefined once the account owns no league. */
+  latest: SiteOwnerRow | undefined;
   onUpdated: (coverage: SiteLeagueCoverage | null) => void;
 }) {
-  // What the admin reviews and confirms: a refresh must not change it unnoticed.
-  const [leagues] = useState(latest);
+  const { coverage: current, leagues } = owner;
   const [choice, setChoice] = useState(() => choiceOf(current));
   const [date, setDate] = useState(current?.through ?? '');
 
@@ -86,7 +81,7 @@ export function CoverageDialog({
       submitLabel={choice === 'none' ? 'Remove coverage' : 'Save coverage'}
       destructive={choice === 'none'}
       valid={changed && (choice !== 'dated' || dateValid)}
-      blocked={scopeChange({ leagues, coverage: current }, latest)}
+      blocked={scopeChange(owner, latest)}
       onClose={onClose}
       onDone={onDone}
       onReload={onReload}

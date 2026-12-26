@@ -26,7 +26,7 @@ import { deleteEvent as deleteCoordinatorEvent } from '@/lib/services/event';
 import { deleteLeague as deleteCoordinatorLeague } from '@/lib/services/league';
 import { addSiteLeagueAdmin, changeSiteAdmin, getSiteAdminDashboard, setSiteOwnerCoverage, transferSiteLeagueOwner } from '@/lib/services/site-admin';
 import { createClient } from '@/lib/supabase/server';
-import type { DeletedItem, SiteEventRow, SiteLeagueRow, SiteOwnerList } from '@/lib/types/site-admin';
+import type { DeletedItem, SiteEventRow, SiteLeagueRow, SiteOwnerList, SiteOwnerRow } from '@/lib/types/site-admin';
 import { closeDb, createTestDb, TEST_DATABASE_URL, withRollback } from './db/harness';
 import { playOutBracket } from './db/play';
 import { cleanupLeague, seedBracket, seedEvent, seedLeague } from './db/seed';
@@ -171,7 +171,7 @@ it('lists every league including empty and ownerless ones, with counts independe
       liveEventId: live.eventId, createdAt: expect.any(String),
     });
     expect(ours.find(row => row.id === empty.leagueId)).toMatchObject({
-      owner: null, coverage: null, admins: [], eventCount: 0, activeEventCount: 0,
+      owner: null, admins: [], eventCount: 0, activeEventCount: 0,
       liveEventId: null, nextEventDate: null, lastEventDate: null,
     });
     expect(await history()).toEqual([]);
@@ -656,17 +656,21 @@ it('audits both directions of history verification and skips retries', async () 
   });
 });
 
+async function ownerRow(userId: string) {
+  const { owners }: SiteOwnerList = await response(listOwners(request('GET', '/owners')));
+  return owners.find(row => row.userId === userId);
+}
+
 it('sets, changes and removes coverage, auditing only effective changes', async () => {
   await withRollback(db, async tx => {
     const { leagueId } = await setup(tx);
     const second = await seedLeague(tx);
     await insertLeagueAdmin(tx, second.leagueId, owner.id, 'owner');
-    const set = (coverage: SiteLeagueRow['coverage']) => response(setCoverage(owner.id.toUpperCase(), coverage));
+    const set = (coverage: SiteOwnerRow['coverage']) => response(setCoverage(owner.id.toUpperCase(), coverage));
     const listed = async () => {
-      const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
-      const [first, other] = [leagueId, second.leagueId].map(id => leagues.find(row => row.id === id)!.coverage);
-      expect(other).toEqual(first);
-      return first;
+      const row = (await ownerRow(owner.id))!;
+      expect(row.leagues.map(({ id }) => id).sort()).toEqual([leagueId, second.leagueId].sort());
+      return row.coverage;
     };
     const { eventId } = await seedEvent(tx, { leagueId, players: 0 });
     expect(await listed()).toBeNull();
@@ -717,10 +721,12 @@ it('does not move coverage to the new owner on transfer', async () => {
     const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
     for (const row of [transferred, leagues.find(({ id }) => id === leagueId)]) {
       expect(row).toMatchObject({
-        coverage: null, owner: { userId: member.id },
+        owner: { userId: member.id },
         admins: [{ userId: member.id, role: 'owner' }, { userId: owner.id, role: 'admin' }],
       });
     }
+    expect(await ownerRow(member.id)).toMatchObject({ coverage: null, leagues: [{ id: leagueId }] });
+    expect(await ownerRow(owner.id)).toBeUndefined();
     expect(await tx.select().from(owner_comps).where(eq(owner_comps.owner_id, owner.id))).toHaveLength(1);
     await response(setCoverage(owner.id, null), 404);
   });
@@ -744,8 +750,7 @@ it('keeps coverage through league deletion and restore', async () => {
     await response(api.delete(expected.name));
     const [copy] = await deletedItems([leagueId]);
     await response(restoreApi(copy.id));
-    const { leagues }: { leagues: SiteLeagueRow[] } = await response(listLeagues(request('GET', '/leagues')));
-    expect(leagues.find(row => row.id === leagueId)).toMatchObject({ coverage });
+    expect(await ownerRow(owner.id)).toMatchObject({ coverage, leagues: [{ id: leagueId }] });
   });
 });
 

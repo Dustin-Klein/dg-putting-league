@@ -1,32 +1,31 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { SiteLeagueCoverage, SiteLeagueRow } from '@/lib/types/site-admin';
+import type { SiteLeagueCoverage, SiteOwnerRow } from '@/lib/types/site-admin';
 import { coverageLabel } from '../coverage-dialog';
-import { SiteLeagues } from '../site-leagues';
+import { SiteOwners } from '../site-owners';
 
 const mockToast = jest.fn();
 jest.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
 const mockRouter = { replace: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 
-const owner = { userId: '11111111-1111-4111-8111-111111111111', email: 'owner@example.com', role: 'owner' as const };
-const other = { userId: '22222222-2222-4222-8222-222222222222', email: 'other@example.com', role: 'owner' as const };
-const base: SiteLeagueRow = {
-  id: '33333333-3333-4333-8333-333333333333',
-  name: 'Tuesday Putts',
-  city: null,
-  createdAt: '2026-01-01T00:00:00Z',
-  owner,
-  admins: [owner],
-  eventCount: 0,
-  activeEventCount: 0,
-  liveEventId: null,
-  nextEventDate: null,
-  lastEventDate: null,
-  historyVerified: false,
+const tuesday = { id: '33333333-3333-4333-8333-333333333333', name: 'Tuesday Putts', city: null };
+const wednesday = { id: 'wed', name: 'Wednesday Putts', city: 'Austin' };
+const base: SiteOwnerRow = {
+  userId: '11111111-1111-4111-8111-111111111111',
+  email: 'owner@example.com',
   coverage: null,
+  nightsUsed: 0,
+  leagues: [tuesday],
 };
+const other: SiteOwnerRow = {
+  ...base,
+  userId: '22222222-2222-4222-8222-222222222222',
+  email: 'other@example.com',
+  leagues: [{ id: 'fri', name: 'Friday Putts', city: null }],
+};
+const CHANGE = 'Change coverage for owner@example.com';
 
-let stored: SiteLeagueRow[];
+let stored: SiteOwnerRow[];
 let list: () => Promise<{ status: number; body: unknown }>;
 let writes: unknown[];
 let writeReply: { status: number; body: unknown } | null;
@@ -35,25 +34,25 @@ beforeEach(() => {
   jest.clearAllMocks();
   writes = [];
   writeReply = null;
-  list = async () => ({ status: 200, body: { leagues: stored } });
+  list = async () => ({ status: 200, body: { limitsOn: true, owners: stored } });
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     let reply: { status: number; body: unknown };
-    if (url === '/api/site-admin/leagues') reply = await list();
+    if (url === '/api/site-admin/owners') reply = await list();
     else if (url === '/api/site-admin/access') reply = { status: 200, body: { isSiteAdmin: true, aal2: true } };
-    else if (url === `/api/site-admin/owners/${owner.userId}/coverage` && init?.method === 'PUT') {
+    else if (url === `/api/site-admin/owners/${base.userId}/coverage` && init?.method === 'PUT') {
       const body = JSON.parse(init.body as string);
       writes.push(body);
-      if (!writeReply) stored = stored.map((row) => (row.owner?.userId === owner.userId ? { ...row, coverage: body.coverage } : row));
+      if (!writeReply) stored = stored.map((row) => (row.userId === base.userId ? { ...row, coverage: body.coverage } : row));
       reply = writeReply ?? { status: 200, body: { coverage: body.coverage } };
     } else throw new Error(`unexpected ${url}`);
     return { ok: reply.status < 400, status: reply.status, json: async () => reply.body };
   }) as unknown as typeof fetch;
 });
 
-async function open(coverage: SiteLeagueCoverage | null, more: SiteLeagueRow[] = []) {
-  stored = [{ ...base, coverage }, ...more];
-  render(<SiteLeagues />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Change coverage for the owner of Tuesday Putts' }));
+async function open(coverage: SiteLeagueCoverage | null) {
+  stored = [{ ...base, coverage }];
+  render(<SiteOwners />);
+  fireEvent.click(await screen.findByRole('button', { name: CHANGE }));
   return within(await screen.findByRole('dialog'));
 }
 
@@ -62,7 +61,7 @@ const choose = (dialog: Dialog, name: string) => fireEvent.click(dialog.getByRol
 const pickReason = (dialog: Dialog, value = 'coverage') =>
   fireEvent.change(dialog.getByLabelText('Reason'), { target: { value } });
 const card = (name = 'Tuesday Putts') =>
-  within(screen.getByRole('link', { name, hidden: true }).closest('li') as HTMLElement);
+  within(screen.getByRole('link', { name, hidden: true }).closest('ol > li') as HTMLElement);
 
 it.each([
   [null, 'No coverage'],
@@ -173,12 +172,12 @@ it('ignores a list requested before the save that arrives after it', async () =>
   fireEvent.click(dialog.getByRole('button', { name: 'Save coverage' }));
   const before = stored;
   let release!: () => void;
-  list = () => new Promise((resolve) => (release = () => resolve({ status: 200, body: { leagues: before } })));
+  list = () => new Promise((resolve) => (release = () => resolve({ status: 200, body: { limitsOn: true, owners: before } })));
   fireEvent.click(await dialog.findByRole('button', { name: 'Reload' }));
 
   writeReply = null;
-  list = async () => ({ status: 200, body: { leagues: stored } });
-  fireEvent.click(screen.getByRole('button', { name: 'Change coverage for the owner of Tuesday Putts' }));
+  list = async () => ({ status: 200, body: { limitsOn: true, owners: stored } });
+  fireEvent.click(screen.getByRole('button', { name: CHANGE }));
   const again = within(await screen.findByRole('dialog'));
   choose(again, 'No end date');
   pickReason(again);
@@ -199,8 +198,6 @@ it('keeps the dialog and the choice when the save fails', async () => {
   expect(card().getByText('No coverage')).toBeInTheDocument();
 });
 
-const wednesday = (coverage: SiteLeagueCoverage | null): SiteLeagueRow => ({ ...base, id: 'wed', name: 'Wednesday Putts', city: 'Austin', coverage });
-
 it('names the owner and says one league is covered with any later ones', async () => {
   const dialog = await open(null);
   expect(dialog.getByRole('heading', { name: 'Coverage for owner@example.com' })).toBeInTheDocument();
@@ -208,17 +205,12 @@ it('names the owner and says one league is covered with any later ones', async (
   expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Tuesday Putts']);
 });
 
-it('lists every league of the owner while filtered and updates all their rows before the reload', async () => {
-  const dated = { through: '2999-06-30' };
-  stored = [
-    { ...base, coverage: dated },
-    wednesday(dated),
-    { ...base, id: 'thu', name: 'Thursday Putts', coverage: dated },
-    { ...base, id: 'fri', name: 'Friday Putts', owner: other, admins: [other], coverage: null },
-  ];
-  render(<SiteLeagues />);
-  fireEvent.change(await screen.findByLabelText('Find a league'), { target: { value: 'tuesday' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Change coverage for the owner of Tuesday Putts' }));
+it('lists every league of the owner while filtered and updates only their row before the reload', async () => {
+  const thursday = { id: 'thu', name: 'Thursday Putts', city: null };
+  stored = [{ ...base, coverage: { through: '2999-06-30' }, leagues: [tuesday, wednesday, thursday] }, other];
+  render(<SiteOwners />);
+  fireEvent.change(await screen.findByLabelText('Find an owner'), { target: { value: 'tuesday' } });
+  fireEvent.click(screen.getByRole('button', { name: CHANGE }));
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'Tuesday Putts',
@@ -232,24 +224,21 @@ it('lists every league of the owner while filtered and updates all their rows be
   pickReason(dialog);
 
   let release!: () => void;
-  list = () => new Promise((resolve) => (release = () => resolve({ status: 200, body: { leagues: stored } })));
+  list = () => new Promise((resolve) => (release = () => resolve({ status: 200, body: { limitsOn: true, owners: stored } })));
   fireEvent.click(dialog.getByRole('button', { name: 'Save coverage' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  fireEvent.change(screen.getByLabelText('Find a league'), { target: { value: '' } });
-  for (const name of ['Tuesday Putts', 'Wednesday Putts', 'Thursday Putts']) {
-    expect(card(name).getByText('Complimentary')).toBeInTheDocument();
-  }
+  fireEvent.change(screen.getByLabelText('Find an owner'), { target: { value: '' } });
+  expect(card().getByText('Complimentary')).toBeInTheDocument();
   expect(card('Friday Putts').getByText('No coverage')).toBeInTheDocument();
   await act(async () => release());
-  expect(card('Wednesday Putts').getByText('Complimentary')).toBeInTheDocument();
+  expect(card().getByText('Complimentary')).toBeInTheDocument();
 });
 
-it('disables the change and shows no coverage badge without an owner', async () => {
-  stored = [{ ...base, owner: null, admins: [] }];
-  render(<SiteLeagues />);
-  expect(await screen.findByRole('button', { name: 'Change coverage for the owner of Tuesday Putts' })).toBeDisabled();
-  expect(card().getByText('No owner')).toBeInTheDocument();
-  expect(card().queryByText('No coverage')).not.toBeInTheDocument();
+it('names the account by its ID when it has no email', async () => {
+  stored = [{ ...base, email: null }];
+  render(<SiteOwners />);
+  fireEvent.click(await screen.findByRole('button', { name: `Change coverage for account ${base.userId}` }));
+  expect(await screen.findByRole('heading', { name: 'Coverage for account without email' })).toBeInTheDocument();
 });
 
 /** Opens the dialog while a reload is still running, ready to save "No end date". */
@@ -259,22 +248,22 @@ async function openDuringReload() {
   pickReason(first);
   writeReply = { status: 404, body: { error: 'This account no longer owns a league.' } };
   fireEvent.click(first.getByRole('button', { name: 'Save coverage' }));
-  let release!: (leagues: SiteLeagueRow[]) => void;
-  list = () => new Promise((resolve) => (release = (leagues) => resolve({ status: 200, body: { leagues } })));
+  let release!: (owners: SiteOwnerRow[]) => void;
+  list = () => new Promise((resolve) => (release = (owners) => resolve({ status: 200, body: { limitsOn: true, owners } })));
   fireEvent.click(await first.findByRole('button', { name: 'Reload' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Change coverage for the owner of Tuesday Putts' }));
+  fireEvent.click(screen.getByRole('button', { name: CHANGE }));
   const dialog = within(await screen.findByRole('dialog'));
   choose(dialog, 'No end date');
   pickReason(dialog);
   writeReply = null;
   writes = [];
-  return { dialog, finishReload: (leagues: SiteLeagueRow[]) => act(async () => release((stored = leagues))) };
+  return { dialog, finishReload: (owners: SiteOwnerRow[]) => act(async () => release((stored = owners))) };
 }
 
-it.each<[string, SiteLeagueRow[], string]>([
-  ['a league is added', [base, wednesday(null)], "This owner's leagues changed. Close this and open it again to review them."],
+it.each<[string, SiteOwnerRow[], string]>([
+  ['a league is added', [{ ...base, leagues: [tuesday, wednesday] }], "This owner's leagues changed. Close this and open it again to review them."],
   ['coverage changes', [{ ...base, coverage: { through: '2999-06-30' } }], "This owner's coverage changed. Close this and open it again to review it."],
-  ['the last league goes', [{ ...base, owner: other, admins: [other] }], 'This account no longer owns a league.'],
+  ['the last league goes', [{ ...other, leagues: [tuesday] }], 'This account no longer owns a league.'],
 ])('blocks saving when %s under the open dialog', async (_name, after, message) => {
   const { dialog, finishReload } = await openDuringReload();
   const save = dialog.getByRole('button', { name: 'Save coverage' });
@@ -289,9 +278,9 @@ it.each<[string, SiteLeagueRow[], string]>([
 
 it('allows saving after reopening with the new scope', async () => {
   const { dialog, finishReload } = await openDuringReload();
-  await finishReload([base, wednesday(null)]);
+  await finishReload([{ ...base, leagues: [tuesday, wednesday] }]);
   fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Change coverage for the owner of Tuesday Putts' }));
+  fireEvent.click(screen.getByRole('button', { name: CHANGE }));
   const again = within(await screen.findByRole('dialog'));
   expect(again.getAllByRole('listitem')).toHaveLength(2);
   expect(again.queryByRole('alert')).not.toBeInTheDocument();
@@ -302,7 +291,7 @@ it('allows saving after reopening with the new scope', async () => {
 
 it('keeps saving possible when a reload changes neither leagues nor coverage', async () => {
   const { dialog, finishReload } = await openDuringReload();
-  await finishReload([{ ...base, name: 'Renamed Putts' }]);
+  await finishReload([{ ...base, leagues: [{ ...tuesday, name: 'Renamed Putts' }] }]);
   expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
   expect(dialog.getByRole('button', { name: 'Save coverage' })).toBeEnabled();
 });

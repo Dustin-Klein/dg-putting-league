@@ -31,17 +31,12 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     userId: league_admins.user_id,
     role: league_admins.role,
     email: user_emails.email,
-    compOwnerId: owner_comps.owner_id,
-    through: owner_comps.covered_through,
   }).from(league_admins)
-    .leftJoin(owner_comps, and(eq(league_admins.role, 'owner'), eq(owner_comps.owner_id, league_admins.user_id)))
     .leftJoin(user_emails, eq(user_emails.id, league_admins.user_id))
     .where(leagueId ? eq(league_admins.league_id, leagueId) : undefined)
     .orderBy(asc(league_admins.role), asc(user_emails.email), asc(league_admins.user_id));
   const byLeague = new Map<string, SiteLeagueAdmin[]>();
-  const coverage = new Map<string, SiteLeagueRow['coverage']>();
-  for (const { leagueId, compOwnerId, through, ...admin } of members) {
-    if (compOwnerId) coverage.set(leagueId, { through });
+  for (const { leagueId, ...admin } of members) {
     const admins = byLeague.get(leagueId) ?? [];
     admins.push(admin);
     byLeague.set(leagueId, admins);
@@ -51,7 +46,6 @@ export async function listSiteLeagues(ex: Executor, leagueId?: string): Promise<
     return {
       ...row, createdAt: toIsoTimestamp(row.createdAt),
       admins, owner: admins.find(member => member.role === 'owner') ?? null,
-      coverage: coverage.get(row.id) ?? null,
     };
   });
 }

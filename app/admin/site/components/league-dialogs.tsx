@@ -45,7 +45,7 @@ const NAME_MAX = 255;
 const CITY_MAX = 100;
 
 /** Titles only: the typed confirmation still shows and requires the exact spacing. */
-export function titleName(league: SiteLeagueRow) {
+export function titleName(league: Pick<SiteLeagueRow, 'name'>) {
   return league.name.replace(/\s+/g, ' ').trim();
 }
 

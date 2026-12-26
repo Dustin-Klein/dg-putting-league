@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, RefreshCw } from 'lucide-react';
-import type { SiteOwnerList, SiteOwnerRow } from '@/lib/types/site-admin';
+import { Gift, Loader2, RefreshCw } from 'lucide-react';
+import type { SiteLeagueCoverage, SiteOwnerList, SiteOwnerRow } from '@/lib/types/site-admin';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,7 +11,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { StatusBadge } from '@/components/status-badge';
 import { FREE_NIGHT_LIMIT, isCoverageCurrent } from '@/lib/utils/coverage';
 import { accountEmail, errorMessage, siteAdminFetch } from './site-admin-api';
-import { coverageLabel } from './coverage-dialog';
+import { CoverageDialog, coverageLabel } from './coverage-dialog';
 import { plural, useAccessRecheck } from './oversight-shared';
 import { TargetValue } from './target-value';
 
@@ -29,10 +29,18 @@ export function SiteOwners() {
   const recheck = useAccessRecheck();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [filter, setFilter] = useState('');
+  // The row as clicked: a refresh must not change what the admin is confirming.
+  const [editing, setEditing] = useState<SiteOwnerRow | null>(null);
   // Only the latest load may update the list.
   const generation = useRef(0);
   const shown = useRef(false);
   const { toast } = useToast();
+
+  const leave = useCallback(() => {
+    generation.current += 1;
+    shown.current = false;
+    setState({ kind: 'leaving' });
+  }, []);
 
   const load = useCallback(async () => {
     const run = ++generation.current;
@@ -44,9 +52,7 @@ export function SiteOwners() {
     } catch (error) {
       if (run !== generation.current) return;
       if (await recheck(error)) {
-        generation.current += 1;
-        shown.current = false;
-        setState({ kind: 'leaving' });
+        leave();
         return;
       }
       if (run !== generation.current) return;
@@ -55,11 +61,18 @@ export function SiteOwners() {
       // The banner sits above the list; the toast reaches someone working further down.
       if (shown.current) toast({ title: "Couldn't refresh owners", description: message, variant: 'destructive' });
     }
-  }, [recheck, toast]);
+  }, [recheck, leave, toast]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const replaceCoverage = (userId: string, coverage: SiteLeagueCoverage | null) =>
+    setState((prev) =>
+      prev.kind === 'ready'
+        ? { ...prev, owners: prev.owners.map((owner) => (owner.userId === userId ? { ...owner, coverage } : owner)) }
+        : prev
+    );
 
   if (state.kind === 'leaving') return null;
 
@@ -151,15 +164,28 @@ export function SiteOwners() {
       ) : (
         <ol aria-labelledby="site-owners-heading" className="m-0 flex list-none flex-col gap-3 p-0">
           {visible.map((owner) => (
-            <OwnerRow key={owner.userId} owner={owner} />
+            <OwnerRow key={owner.userId} owner={owner} onChangeCoverage={() => setEditing(owner)} />
           ))}
         </ol>
+      )}
+
+      {editing && (
+        <CoverageDialog
+          key={editing.userId}
+          owner={editing}
+          latest={owners.find((owner) => owner.userId === editing.userId)}
+          onClose={() => setEditing(null)}
+          onDone={load}
+          onReload={load}
+          onAccessLost={leave}
+          onUpdated={(coverage) => replaceCoverage(editing.userId, coverage)}
+        />
       )}
     </section>
   );
 }
 
-function OwnerRow({ owner }: { owner: SiteOwnerRow }) {
+function OwnerRow({ owner, onChangeCoverage }: { owner: SiteOwnerRow; onChangeCoverage: () => void }) {
   const { coverage, leagues, nightsUsed, userId } = owner;
   const email = accountEmail(owner);
   const now = new Date();
@@ -172,9 +198,18 @@ function OwnerRow({ owner }: { owner: SiteOwnerRow }) {
           {!email && <span>Account without email</span>}
           <TargetValue label={email} id={userId} idLabel="account ID" />
         </div>
-        <StatusBadge tone={current ? 'neutral' : 'outline'} className="mt-2">
-          {coverageLabel(coverage, now)}
-        </StatusBadge>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={current ? 'neutral' : 'outline'}>{coverageLabel(coverage, now)}</StatusBadge>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onChangeCoverage}
+            aria-label={`Change coverage for ${email ?? `account ${userId}`}`}
+          >
+            <Gift aria-hidden="true" />
+            Change coverage
+          </Button>
+        </div>
       </div>
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-0.5">

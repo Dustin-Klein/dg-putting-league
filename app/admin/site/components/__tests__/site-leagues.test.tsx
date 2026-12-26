@@ -28,7 +28,6 @@ const tuesday: SiteLeagueRow = {
   nextEventDate: '2026-12-22',
   lastEventDate: '2026-12-15',
   historyVerified: false,
-  coverage: { through: null },
 };
 const chains: SiteLeagueRow = {
   ...tuesday,
@@ -462,11 +461,12 @@ it('publishes nothing when a write finishes after the page was unmounted', async
   expect(calls('GET /api/site-admin/leagues')).toHaveLength(1);
 });
 
-it('lays the card actions out as two rows of three on a phone', async () => {
+it('lays the card actions out as one row of five on a phone, without coverage', async () => {
   await renderList();
   const actions = within(row('Tuesday Putts')).getByTestId('league-actions');
-  expect(actions).toHaveClass('grid', 'grid-cols-3');
-  expect(within(actions).getAllByRole('button')).toHaveLength(6);
+  expect(actions).toHaveClass('grid', 'grid-cols-5');
+  expect(within(actions).getAllByRole('button')).toHaveLength(5);
+  expect(screen.queryByText(/coverage|complimentary/i)).not.toBeInTheDocument();
   expect(within(actions).getByRole('button', { name: 'Delete Tuesday Putts' })).not.toHaveClass('ml-auto');
 });
 

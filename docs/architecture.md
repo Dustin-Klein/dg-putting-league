@@ -76,11 +76,13 @@ Dependencies flow **downward only**. No upward or sideways dependencies.
 
 Site access is an explicit grant to a Supabase Auth UUID. With verified TOTP, operators can manage every league and event, including empty leagues, private events, second chances and completed events. They can use the existing league administrator list and account lookup, add and remove administrators, delete leagues and access admin-only event and handicap data. All normal state, entity and scoring constraints still apply. League roles, signup, account metadata and player identities confer no site access.
 
-**Manage leagues** lists only the viewer's recorded memberships. `getUserAdminLeagues()` always returns a local owner or admin role. Verified operators use **Leagues** and **Events** under `/admin/site` for site-wide oversight. They can still open any coordinator league or event page without joining a league. `checkIsLeagueOwner` reports only recorded ownership. `canManageLeague` includes verified site access. Without current TOTP evidence or after revocation, coordinator requests use ordinary league roles and public visibility.
+**Manage leagues** lists only the viewer's recorded memberships. `getUserAdminLeagues()` always returns a local owner or admin role. Verified operators use **Leagues**, **Owners** and **Events** under `/admin/site` for site-wide oversight. They can still open any coordinator league or event page without joining a league. `checkIsLeagueOwner` reports only recorded ownership. `canManageLeague` includes verified site access. Without current TOTP evidence or after revocation, coordinator requests use ordinary league roles and public visibility.
 
 The oversight API under `/api/site-admin` lists all leagues with owner, administrators and event counts, and all events with optional status, league and inclusive date filters. Match counts use the coordinator's bracket progress rules. League name and city edits and event date and location edits compare both original values under a row lock. Event edits require `created` or `pre-bracket` status. Status transitions stay on the coordinator page. League creation and edits trim names and reject blank values or embedded control characters. Site admins can repair legacy names because the original value is compared exactly. League deletion and ownership transfer require the exact, nonblank stored name. Event deletion requires the exact current event date and applies the coordinator's linked-event, lane return and handicap safeguards. Neither confirmation is trimmed. Both league deletion paths collect hand-entered frames before the cascade and delete only those left without results afterward.
 
 `GET /api/site-admin/deleted` lists the newest copy per event or league with deletion metadata and whether the target exists now. `POST /api/site-admin/deleted/[copyId]/restore` accepts a reason and optional league name and access codes keyed by event ID. It restores only the newest copy and audits the original label and changed field names in the same transaction. A 409 can include conflicts to resolve. Neither endpoint returns saved rows or codes.
+
+`GET /api/site-admin/owners` feeds the **Owners** tab: one row per account that owns a league, with its email, coverage, leagues and `nightsUsed`, plus whether limits are on (`limitsOn`). `nightsUsed` counts unreleased `owner_nights` of every coverage type and isn't capped, so it can exceed the two free nights. Nights created while limits are off are never recorded, so they aren't in the count.
 
 `PUT /api/site-admin/owners/[ownerId]/coverage` takes a reason and sets complimentary coverage for every league the account owns, with an optional end date, or removes it when `coverage` is null. It returns 404 when the account owns no league, and writes no audit row when nothing changes.
 
@@ -400,7 +402,7 @@ chance must be deleted before restoring the original.
 
 At rollout, complimentary coverage includes current owners and owners in the newest
 copy of each deleted league. After restoring an older copy, check who owns the league
-and grant coverage if that owner was meant to be covered.
+and grant coverage on the site admin **Owners** tab if that owner was meant to be covered.
 
 Recovery keeps the copy and original ids. It reconnects only empty zone references.
 Check scores and league ownership afterwards. A second chance restored from an event
