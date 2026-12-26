@@ -70,7 +70,6 @@ export interface SiteLeagueRow {
   liveEventId: string | null;
   nextEventDate: string | null;
   lastEventDate: string | null;
-  coverage: SiteLeagueCoverage | null;
 }
 
 /** One account that owns at least one league. */
