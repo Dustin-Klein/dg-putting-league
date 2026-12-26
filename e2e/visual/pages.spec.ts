@@ -50,6 +50,17 @@ test('bracket', async ({ page }) => {
   await snap(page, 'bracket');
 });
 
+test('lanes', async ({ page }) => {
+  await page.goto(`/event/${seed.eventId}/bracket`);
+  await page.getByRole('button', { name: 'Lanes', exact: true }).click();
+  await expect(page.getByRole('table', { name: /scores$/ }).first()).toBeVisible();
+  // Phones show one lane at a time: pick the one with scores. Wide screens have no lane buttons.
+  const scoredLane = page.getByRole('button', { name: /\d–\d/ });
+  if (await scoredLane.count()) await scoredLane.first().click();
+  await expect(page.getByRole('row', { name: /Frame 1/ }).first()).toBeVisible();
+  await snap(page, 'lanes');
+});
+
 test('event stats', async ({ page }) => {
   await page.goto(`/event/${seed.eventId}/stats`);
   await expect(page.getByRole('heading', { name: 'Players' })).toBeVisible();

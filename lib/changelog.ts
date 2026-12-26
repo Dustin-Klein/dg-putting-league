@@ -13,6 +13,21 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.11.7',
+    date: '2026-12-25',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'See what every lane is playing. During bracket play, open the full or public bracket and tap Lanes for each match’s live scores, player by player and frame by frame.',
+          'Tap Present on TV to put the lanes on the big screen. To switch between Bracket and Lanes there, move the mouse to the top of the screen.',
+          'The main event and its second chance share one lanes screen, with the second chance in blue. When an admin presents it, the TV shows the scoring codes of both.',
+          'On a phone, tap a lane to see its scorecard. On a wide screen with more than 4 lanes, every lane’s score stays on top while the scorecards change every 15 seconds.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.11.6',
     date: '2026-12-25',
     sections: [
