@@ -7,6 +7,8 @@ import { sql } from "drizzle-orm"
 
 export const putting_league = pgSchema("putting_league");
 
+export const putting_practice = pgSchema("putting_practice");
+
 export const bracket_format = putting_league.enum("bracket_format", ['double_elimination', 'single_elimination'])
 
 export const event_link_type = putting_league.enum("event_link_type", ['second_chance', 'side', 'makeup'])
@@ -700,6 +702,53 @@ export const players = pgTable("players", {
 }, (table) => [
 	index("idx_players_full_name").using("gin", table.full_name.asc().nullsLast().op("gin_trgm_ops")),
 	unique("players_player_number_key").on(table.player_number),
+]);
+
+export const practice_sessions = putting_practice.table("practice_sessions", {
+	id: uuid().primaryKey().notNull(),
+	owner_id: uuid().notNull(),
+	mode: text().notNull(),
+	rules_version: integer().notNull(),
+	revision: integer().default(0).notNull(),
+	started_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+	finished_at: timestamp({ withTimezone: true, mode: 'string' }),
+	game_points: integer(),
+}, (table) => [
+	check("practice_sessions_check", sql`finished_at >= started_at`),
+	check("practice_sessions_mode_check", sql`mode = ANY (ARRAY['free'::text, 'ladder'::text, 'pressure_18'::text])`),
+	check("practice_sessions_result", sql`CHECK (
+CASE
+    WHEN ((finished_at IS NULL) OR (mode = 'free'::text)) THEN (game_points IS NULL)
+    ELSE ((game_points IS NOT NULL) AND (game_points >= 0))
+END)`),
+	check("practice_sessions_revision_check", sql`revision >= 0`),
+	check("practice_sessions_rules_version_check", sql`rules_version > 0`),
+	foreignKey({
+			columns: [table.owner_id],
+			foreignColumns: [users.id],
+			name: "practice_sessions_owner_id_fkey"
+		}).onDelete("cascade"),
+	index("practice_sessions_history").using("btree", table.owner_id.asc().nullsLast().op("timestamptz_ops"), table.finished_at.asc().nullsLast().op("timestamptz_ops"), table.id.asc().nullsLast().op("uuid_ops")).where(sql`(finished_at IS NOT NULL)`),
+	uniqueIndex("practice_sessions_one_draft").using("btree", table.owner_id.asc().nullsLast().op("uuid_ops")).where(sql`(finished_at IS NULL)`),
+]);
+
+export const practice_sets = putting_practice.table("practice_sets", {
+	session_id: uuid().notNull(),
+	position: integer().notNull(),
+	distance_ft: integer().notNull(),
+	attempts: integer().notNull(),
+	makes: integer().notNull(),
+}, (table) => [
+	check("practice_sets_attempts_check", sql`(attempts >= 1) AND (attempts <= 20)`),
+	check("practice_sets_check", sql`(makes >= 0) AND (makes <= attempts)`),
+	check("practice_sets_distance_ft_check", sql`(distance_ft >= 1) AND (distance_ft <= 100)`),
+	check("practice_sets_position_check", sql`"position" > 0`),
+	foreignKey({
+			columns: [table.session_id],
+			foreignColumns: [practice_sessions.id],
+			name: "practice_sets_session_id_fkey"
+		}).onDelete("cascade"),
+	primaryKey({ columns: [table.session_id, table.position], name: "practice_sets_pkey"}),
 ]);
 
 export const qualification_frames = putting_league.table("qualification_frames", {

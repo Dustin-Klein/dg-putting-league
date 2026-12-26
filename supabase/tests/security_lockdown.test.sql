@@ -3,7 +3,7 @@
 -- Clients (anon, authenticated) may only read, through RLS. They can't write any
 -- table, read access codes or emails, or execute business functions.
 --
--- Covers both schemas: public (shared player identity) and putting_league (this app).
+-- Covers shared identity, putting league and private putting practice.
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -29,7 +29,7 @@ SELECT is_empty(
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role)
-    WHERE n.nspname IN ('public', 'putting_league')
+    WHERE n.nspname IN ('public', 'putting_league', 'putting_practice')
       AND has_function_privilege(r.role, p.oid, 'EXECUTE')
       AND NOT EXISTS (
         SELECT 1 FROM client_callable c WHERE c.proname = p.proname AND c.role = r.role
@@ -44,7 +44,7 @@ SELECT is_empty(
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     JOIN client_callable c ON c.proname = p.proname
-    WHERE n.nspname IN ('public', 'putting_league')
+    WHERE n.nspname IN ('public', 'putting_league', 'putting_practice')
       AND p.prosecdef
       AND c.proname NOT IN ('is_league_admin', 'is_league_admin_for_event', 'is_tournament_admin')
   $$,
@@ -109,7 +109,7 @@ SELECT is_empty(
     SELECT p.oid::regprocedure::text
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname IN ('public', 'putting_league')
+    WHERE n.nspname IN ('public', 'putting_league', 'putting_practice')
       AND has_function_privilege('app_server', p.oid, 'EXECUTE')
   $$,
   'app_server can execute no functions'
@@ -150,7 +150,7 @@ SELECT is_empty(
     JOIN pg_namespace n ON n.oid = c.relnamespace
     CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role)
     CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS priv
-    WHERE n.nspname IN ('public', 'putting_league')
+    WHERE n.nspname IN ('public', 'putting_league', 'putting_practice')
       AND c.relkind IN ('r', 'p', 'v', 'm')
       AND has_table_privilege(r.role, c.oid, priv)
   $$,
@@ -164,7 +164,7 @@ SELECT is_empty(
     JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
     CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role)
-    WHERE n.nspname IN ('public', 'putting_league')
+    WHERE n.nspname IN ('public', 'putting_league', 'putting_practice')
       AND (has_column_privilege(r.role, c.oid, a.attnum, 'INSERT')
         OR has_column_privilege(r.role, c.oid, a.attnum, 'UPDATE'))
   $$,
@@ -176,7 +176,7 @@ SELECT is_empty(
     SELECT c.relname
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname IN ('public', 'putting_league') AND c.relkind = 'r' AND NOT c.relrowsecurity
+    WHERE n.nspname IN ('public', 'putting_league', 'putting_practice') AND c.relkind = 'r' AND NOT c.relrowsecurity
   $$,
   'every table has RLS enabled'
 );
@@ -190,7 +190,7 @@ SELECT table_privs_are('putting_league', 'rate_limits', 'authenticated', ARRAY[]
 
 SELECT is_empty(
   $$ SELECT schemaname || '.' || tablename || ': ' || policyname FROM pg_policies
-     WHERE schemaname IN ('public', 'putting_league') AND cmd <> 'SELECT' $$,
+     WHERE schemaname IN ('public', 'putting_league', 'putting_practice') AND cmd <> 'SELECT' $$,
   'no write policies remain'
 );
 
