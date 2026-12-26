@@ -139,6 +139,11 @@ export const secondChancePage: GuidePage = {
               lane is free again.
             </li>
           </Steps>
+          <p>
+            While both events are in bracket play, <GuideLink to="bracket-play#lanes-view">Lanes</GuideLink>{' '}
+            shows all their lanes together, whichever event you open it from. Lent lanes are marked{' '}
+            <Ui>Second chance</Ui>.
+          </p>
           <p>Completing or deleting the second chance returns its borrowed lanes automatically.</p>
         </>
       ),

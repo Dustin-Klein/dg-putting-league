@@ -63,6 +63,38 @@ export const bracketPlayPage: GuidePage = {
       ),
     },
     {
+      id: 'lanes-view',
+      title: 'Watch the lanes',
+      body: (
+        <>
+          <p>
+            During bracket play, open <Ui>Full View</Ui> or <Ui>Public bracket</Ui> and tap{' '}
+            <Ui>Lanes</Ui> to see every player’s score, frame by frame. Scores update on their own
+            after each frame. Tap <Ui>Bracket</Ui> to go back.
+          </p>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              Green lanes are playing. Yellow lanes are waiting for the called teams to start. Blue
+              lanes are playing a <GuideLink to="second-chance#lend-lanes">second chance</GuideLink> match.
+            </li>
+            <li>The matches coming up next are listed below the lanes.</li>
+            <li>On a phone or small screen, tap a lane at the top to see its scorecard.</li>
+            <li>
+              On a wide screen with more than 4 lanes, every lane’s score stays on top. Below, the
+              scorecards of lanes with a match take turns, 4 at a time, every 15 seconds.
+            </li>
+          </ul>
+          <p>
+            <strong>On the TV.</strong> Tap <Ui>Present on TV</Ui> while <Ui>Lanes</Ui> is showing.
+            To switch between <Ui>Bracket</Ui> and <Ui>Lanes</Ui> while presenting, move the mouse to
+            the top edge of the screen. From the admin <Ui>Full View</Ui>, the top of the TV shows the
+            scoring code, plus the second chance’s code while both are playing. From{' '}
+            <Ui>Public bracket</Ui>, no codes are shown.
+          </p>
+        </>
+      ),
+    },
+    {
       id: 'lanes',
       title: 'How lanes are assigned',
       body: (
