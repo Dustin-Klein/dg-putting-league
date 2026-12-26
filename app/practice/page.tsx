@@ -1,0 +1,74 @@
+'use client';
+
+import Link from 'next/link';
+import { Target, Undo2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { FreeRecorder } from '@/components/practice/free-recorder';
+import { usePractice } from '@/lib/hooks/use-practice';
+import { FREE_SET_LIMIT } from '@/lib/utils/practice-rules';
+
+export default function PracticePage() {
+  const { session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
+  const pending = failed?.action === 'append' ? failed : conflict;
+  const sets = session?.sets ?? [];
+  const last = sets.at(-1);
+  const makes = sets.reduce((sum, set) => sum + set.makes, 0);
+  const attempts = sets.reduce((sum, set) => sum + set.attempts, 0);
+
+  if (signedOut) return (
+    <div className="mx-auto max-w-xl p-6">
+      <Button asChild><Link href="/auth/login?next=%2Fpractice">Sign in to practice</Link></Button>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-xl space-y-4 px-4 pt-6 pb-14">
+      <h1 className="font-score text-5xl font-bold">Putting practice</h1>
+      {session !== undefined && (
+        <fieldset disabled={busy || !!failed || !!conflict} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> Free practice</h2>
+            {session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
+          </div>
+          {last && (
+            <div className="flex items-center justify-between rounded-lg bg-muted px-3 text-sm">
+              <span>Last set · {last.makes}/{last.attempts} at {last.distanceFt} ft</span>
+              {active && <Button variant="ghost" onClick={() => record({ action: 'undo' })}><Undo2 /> Undo</Button>}
+            </div>
+          )}
+          {active && session ? (
+            sets.length >= FREE_SET_LIMIT ? <p>100 sets recorded. You’ve reached the workout limit.</p> :
+              <FreeRecorder key={session.id} last={last} save={set => record({ action: 'append', ...set })} />
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {session ? 'Your workout is saved. Pick up where you left off.' :
+                  'Choose a distance and record each set. Only you can see your results.'}
+              </p>
+              <Button size="lg" className="w-full" onClick={session ? resume : start}>{session ? 'Resume' : 'Start'}</Button>
+            </>
+          )}
+        </fieldset>
+      )}
+      <div role="status" className="text-sm text-muted-foreground">
+        {status}
+        {pending && <p>Pending set · {pending.makes}/{pending.attempts} at {pending.distanceFt} ft</p>}
+      </div>
+      {conflict && !failed && (
+        <div className="space-y-2">
+          <p className="text-sm">Compare your entry with the saved workout before adding it again.</p>
+          <div className="flex flex-wrap gap-2">
+            {session?.id === conflict.id && sets.length < FREE_SET_LIMIT && (
+              <Button onClick={() => {
+                dismiss();
+                record({ action: 'append', distanceFt: conflict.distanceFt, attempts: conflict.attempts, makes: conflict.makes });
+              }}>Add pending set</Button>
+            )}
+            <Button variant="outline" onClick={dismiss}>Dismiss entry</Button>
+          </div>
+        </div>
+      )}
+      {failed && <Button disabled={busy || waiting} onClick={retry}>{failed.action === 'load' ? 'Reload' : 'Retry'}</Button>}
+    </div>
+  );
+}
