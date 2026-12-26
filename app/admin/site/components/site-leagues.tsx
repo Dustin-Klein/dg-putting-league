@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { StatusBadge } from '@/components/status-badge';
+import { isCoverageCurrent } from '@/lib/utils/coverage';
 import { formatShortDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
 import { errorMessage, siteAdminFetch } from './site-admin-api';
@@ -258,6 +259,7 @@ function LeagueRow({
   const { owner } = league;
   const admins = league.admins.filter((admin) => admin.role === 'admin');
   const live = league.liveEventId !== null;
+  const now = new Date();
 
   return (
     <li className={cn('overflow-hidden rounded-[14px] border bg-card', live && 'border-[1.5px] border-success')}>
@@ -306,8 +308,8 @@ function LeagueRow({
           {owner ? (
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="break-all">{owner.email ?? 'Account without email'}</span>
-              <StatusBadge tone={league.coverage ? 'neutral' : 'outline'} className="whitespace-normal">
-                {coverageLabel(league.coverage)}
+              <StatusBadge tone={league.coverage && isCoverageCurrent(league.coverage, now) ? 'neutral' : 'outline'} className="whitespace-normal">
+                {coverageLabel(league.coverage, now)}
               </StatusBadge>
             </span>
           ) : (

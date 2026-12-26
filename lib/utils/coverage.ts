@@ -1,14 +1,18 @@
 import type { CoverageState, LeaguePlan } from '@/lib/types/billing';
+import type { SiteLeagueCoverage } from '@/lib/types/site-admin';
 import { formatShortDate } from '@/lib/utils/date-utils';
 
-const FREE_NIGHT_LIMIT = 2;
+export const FREE_NIGHT_LIMIT = 2;
 
 const utcDate = (now: Date, days: number) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
 
+/** Yesterday in UTC still counts, because it can still be today somewhere. */
+export function isCoverageCurrent({ through }: SiteLeagueCoverage, now: Date) {
+  return through === null || through >= utcDate(now, -1);
+}
+
 export function decideCoverage({ comp, used }: CoverageState, eventDate: string, now: Date) {
-  // A local evening can already be tomorrow in UTC.
-  const yesterday = utcDate(now, -1);
-  const active = comp && (comp.through === null || comp.through >= yesterday);
+  const active = comp && isCoverageCurrent(comp, now);
   if (active && (comp.through === null || eventDate <= comp.through)) {
     return { kind: 'complimentary' } as const;
   }

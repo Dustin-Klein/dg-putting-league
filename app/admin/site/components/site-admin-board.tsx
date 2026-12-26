@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { AdminBadge } from '@/components/league/league-board';
 import { cn } from '@/lib/utils/utils';
 
-export type SiteAdminSection = 'overview' | 'leagues' | 'events' | 'claims' | 'deleted' | 'access';
+export type SiteAdminSection = 'overview' | 'leagues' | 'owners' | 'events' | 'claims' | 'deleted' | 'access';
 
 const SECTIONS: { id: SiteAdminSection; label: string; href: string }[] = [
   { id: 'overview', label: 'Overview', href: '/admin/site' },
   { id: 'leagues', label: 'Leagues', href: '/admin/site/leagues' },
+  { id: 'owners', label: 'Owners', href: '/admin/site/owners' },
   { id: 'events', label: 'Events', href: '/admin/site/events' },
   { id: 'claims', label: 'Player claims', href: '/admin/site/claims' },
   { id: 'deleted', label: 'Deleted', href: '/admin/site/deleted' },

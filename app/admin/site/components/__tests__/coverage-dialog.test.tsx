@@ -68,8 +68,10 @@ it.each([
   [null, 'No coverage'],
   [{ through: null }, 'Complimentary'],
   [{ through: '2027-06-30' }, 'Complimentary through Jun 30, 2027'],
+  [{ through: '2026-12-31' }, 'Complimentary through Dec 31, 2026'],
+  [{ through: '2026-12-30' }, 'Coverage ended Dec 30, 2026'],
 ])('labels coverage %j', (coverage, label) => {
-  expect(coverageLabel(coverage)).toBe(label);
+  expect(coverageLabel(coverage, new Date('2027-01-01T00:30:00Z'))).toBe(label);
 });
 
 it('sets coverage with no end date and updates the row', async () => {

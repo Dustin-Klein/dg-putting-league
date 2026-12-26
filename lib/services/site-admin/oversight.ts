@@ -7,11 +7,12 @@ import * as eventRepo from '@/lib/repositories/event-repository.db';
 import * as leagueRepo from '@/lib/repositories/league-repository.db';
 import { appendSiteAudit } from '@/lib/repositories/site-admin-repository.db';
 import * as oversight from '@/lib/repositories/site-oversight-repository.db';
+import { billingEnforced } from '@/lib/services/billing/entitlements';
 import { deleteEventTx, eventLabel } from '@/lib/services/event';
 import { deleteLeagueTx, lockLeagueForDelete, parseLeagueName, verifyLeagueAccountTx } from '@/lib/services/league';
 import type {
   SiteAdminAdd, SiteAdminReason, SiteEventDelete, SiteEventFilters, SiteEventRow, SiteEventUpdate,
-  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerCoverageUpdate, SiteOwnerTransfer, SiteRestore,
+  SiteLeagueDelete, SiteLeagueUpdate, SiteLeagueVerification, SiteOwnerCoverageUpdate, SiteOwnerList, SiteOwnerTransfer, SiteRestore,
 } from '@/lib/types/site-admin';
 import { matchProgress } from '@/lib/utils/event-progress';
 import { restoreCopyTx } from './restore';
@@ -19,6 +20,10 @@ import { siteRead, siteWrite } from './transaction';
 
 export function getSiteLeagues() {
   return siteRead(async tx => ({ leagues: await oversight.listSiteLeagues(tx) }));
+}
+
+export function getSiteOwners(): Promise<SiteOwnerList> {
+  return siteRead(async tx => ({ limitsOn: billingEnforced(), owners: await oversight.listSiteOwners(tx) }));
 }
 
 export function getDeletedItems() {

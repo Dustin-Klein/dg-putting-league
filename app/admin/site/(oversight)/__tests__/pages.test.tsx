@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { getSiteAdminAccess } from '@/lib/services/auth/auth-service';
 import SiteLeaguesPage from '../leagues/page';
+import SiteOwnersPage from '../owners/page';
 import SiteEventsPage from '../events/page';
 import SiteClaimsPage from '../claims/page';
 import SiteDeletedPage from '../deleted/page';
@@ -12,6 +13,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('@/lib/services/auth/auth-service', () => ({ getSiteAdminAccess: jest.fn() }));
 jest.mock('../../components/site-leagues', () => ({ SiteLeagues: () => null }));
+jest.mock('../../components/site-owners', () => ({ SiteOwners: () => null }));
 jest.mock('../../components/site-events', () => ({ SiteEvents: () => null }));
 jest.mock('../../components/site-claims', () => ({ SiteClaims: () => null }));
 jest.mock('../../components/site-deleted', () => ({ SiteDeleted: () => null }));
@@ -28,6 +30,7 @@ it.each([
 ])('sends %s back to the gate', async (_label, access) => {
   jest.mocked(getSiteAdminAccess).mockResolvedValue(access);
   await expect(SiteLeaguesPage()).rejects.toThrow('REDIRECT /admin/site');
+  await expect(SiteOwnersPage()).rejects.toThrow('REDIRECT /admin/site');
   await expect(renderEvents()).rejects.toThrow('REDIRECT /admin/site');
   await expect(SiteClaimsPage()).rejects.toThrow('REDIRECT /admin/site');
   await expect(SiteDeletedPage()).rejects.toThrow('REDIRECT /admin/site');
@@ -36,6 +39,7 @@ it.each([
 it('renders every page for a verified site admin', async () => {
   jest.mocked(getSiteAdminAccess).mockResolvedValue({ isSiteAdmin: true, aal2: true });
   await expect(SiteLeaguesPage()).resolves.toBeTruthy();
+  await expect(SiteOwnersPage()).resolves.toBeTruthy();
   await expect(renderEvents()).resolves.toBeTruthy();
   await expect(SiteClaimsPage()).resolves.toBeTruthy();
   await expect(SiteDeletedPage()).resolves.toBeTruthy();

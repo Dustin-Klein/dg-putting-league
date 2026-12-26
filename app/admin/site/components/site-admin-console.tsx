@@ -28,6 +28,7 @@ const CLAIMS_HREF = '/admin/site/claims';
 
 const SHORTCUTS = [
   { href: '/admin/site/leagues', title: 'Leagues', text: 'Owners, admins and events for every league. Edit, transfer or delete.' },
+  { href: '/admin/site/owners', title: 'Owners', text: 'Coverage and free nights for every account that owns a league.' },
   { href: '/admin/site/events', title: 'Events', text: 'Every event on the site. View, fix a date or location, or delete.' },
   { href: CLAIMS_HREF, title: 'Player claims', text: 'Review reports, see which accounts are linked to a player, and remove wrong links.' },
   { href: '/admin/site/deleted', title: 'Deleted', text: 'Every deleted event and league, with when it was deleted and by whom.' },

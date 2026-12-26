@@ -18,7 +18,7 @@ export function TargetValue({ label, id, idLabel }: { label: string | null; id: 
   if (!label) return <UuidText value={id} label={idLabel} />;
   return (
     <details className="group min-w-0 pt-1.5">
-      <summary className="flex cursor-pointer list-none items-baseline gap-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 gap-y-0.5 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 break-words">
           <KeepDates text={label} />
         </span>
