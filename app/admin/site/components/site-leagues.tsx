@@ -11,7 +11,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { StatusBadge } from '@/components/status-badge';
 import { formatShortDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
-import { errorMessage, siteAdminFetch } from './site-admin-api';
+import { accountEmail, errorMessage, siteAdminFetch } from './site-admin-api';
 import { plural, useAccessRecheck } from './oversight-shared';
 import {
   DeleteLeagueDialog,
@@ -262,7 +262,13 @@ function LeagueRow({ league, onAction }: { league: SiteLeagueRow; onAction: (act
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-4 pb-3.5 text-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto_auto] sm:px-[22px]">
         <Fact label="Owner" className="col-span-2 sm:col-span-1">
           {league.owner ? (
-            <span className="break-all">{league.owner.email ?? 'Account without email'}</span>
+            <Link
+              href={`/admin/site/owners?ownerId=${league.owner.userId}`}
+              prefetch={false}
+              className="break-all underline underline-offset-4"
+            >
+              {accountEmail(league.owner) ?? 'Account without email'}
+            </Link>
           ) : (
             <span className="text-destructive">No owner</span>
           )}

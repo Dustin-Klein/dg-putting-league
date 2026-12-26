@@ -165,3 +165,33 @@ it('drops the list and returns to the gate when access is gone', async () => {
   await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/admin/site'));
   await waitFor(() => expect(screen.queryByText('owner@example.com')).not.toBeInTheDocument());
 });
+
+describe('with an owner ID', () => {
+  const showAll = () => screen.queryByRole('link', { name: 'Show all owners' });
+
+  it('shows only that owner until the ID goes', async () => {
+    const { rerender } = render(<SiteOwners ownerId={noEmail.userId} />);
+    expect(await screen.findByText('Showing 1 of 2 owners')).toBeInTheDocument();
+    expect(card('Lakeside').getByRole('button', { name: `Change coverage for account ${noEmail.userId}` })).toBeInTheDocument();
+    expect(screen.queryByText('owner@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Find an owner')).not.toBeInTheDocument();
+    expect(showAll()).toHaveAttribute('href', '/admin/site/owners');
+
+    rerender(<SiteOwners />);
+    expect(screen.getByText('2 owners')).toBeInTheDocument();
+    expect(screen.getByText('owner@example.com')).toBeInTheDocument();
+    expect(screen.getByLabelText('Find an owner')).toHaveValue('');
+    expect(showAll()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['other accounts do', [two]],
+    ['no account does', []],
+  ])('says the account no longer owns a league when %s', async (_label, owners) => {
+    serve(owners);
+    render(<SiteOwners ownerId={noEmail.userId} />);
+    expect(await screen.findByText('This account no longer owns a league.')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(showAll()).toBeInTheDocument();
+  });
+});

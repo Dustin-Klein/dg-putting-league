@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { isCoverageCurrent } from '@/lib/utils/coverage';
 import { formatForDatabase, formatShortDate } from '@/lib/utils/date-utils';
 import { cn } from '@/lib/utils/utils';
-import { siteAdminFetch } from './site-admin-api';
+import { accountEmail, siteAdminFetch } from './site-admin-api';
 import { ActionDialog, plural } from './oversight-shared';
 import { titleName, type LeagueDialogProps } from './league-dialogs';
 
@@ -76,7 +76,7 @@ export function CoverageDialog({
     <ActionDialog
       idPrefix="site-owner-coverage"
       thing="owner"
-      title={`Coverage for ${owner.email ?? 'account without email'}`}
+      title={`Coverage for ${accountEmail(owner) ?? 'account without email'}`}
       description={`${removing ? 'Removing coverage affects' : 'This covers'} ${affected} and any they create later. Nights already created aren't affected.`}
       submitLabel={choice === 'none' ? 'Remove coverage' : 'Save coverage'}
       destructive={choice === 'none'}

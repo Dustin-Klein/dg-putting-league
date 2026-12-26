@@ -234,8 +234,8 @@ it('lists every league of the owner while filtered and updates only their row be
   expect(card().getByText('Complimentary')).toBeInTheDocument();
 });
 
-it('names the account by its ID when it has no email', async () => {
-  stored = [{ ...base, email: null }];
+it.each([null, ' '])('names the account by its ID when its email is %j', async (email) => {
+  stored = [{ ...base, email }];
   render(<SiteOwners />);
   fireEvent.click(await screen.findByRole('button', { name: `Change coverage for account ${base.userId}` }));
   expect(await screen.findByRole('heading', { name: 'Coverage for account without email' })).toBeInTheDocument();
