@@ -16,3 +16,8 @@ export interface PracticeSession {
   gamePoints: number | null;
   sets: PracticeSet[];
 }
+
+export type PracticeAction =
+  | ({ action: 'append' } & PracticeSet)
+  | { action: 'undo' }
+  | { action: 'finish' };
