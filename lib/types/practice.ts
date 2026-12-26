@@ -1,4 +1,5 @@
-export type PracticeMode = 'free' | 'ladder' | 'pressure_18';
+export const PRACTICE_MODES = ['free', 'ladder', 'pressure_18'] as const;
+export type PracticeMode = typeof PRACTICE_MODES[number];
 
 export interface PracticeSet {
   distanceFt: number;

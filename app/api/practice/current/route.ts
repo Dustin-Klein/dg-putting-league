@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { currentPractice, startPractice } from '@/lib/services/practice/current';
+import { PRACTICE_MODES } from '@/lib/types/practice';
 import { practiceResponse, readBody } from '../response';
 
-const start = z.strictObject({ id: z.uuid(), mode: z.literal('free') });
+const start = z.strictObject({ id: z.uuid(), mode: z.enum(PRACTICE_MODES) });
 
 export function GET(request: Request) {
   return practiceResponse(request, currentPractice);
