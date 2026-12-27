@@ -115,3 +115,9 @@ it.each([401, 403])('clears open private details when deletion returns %i', asyn
   expect(screen.queryByText('Set 1 · 20 ft')).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
+
+it('uses the singular for a score of one point', async () => {
+  reply({ sessions: [{ ...finished, mode: 'pressure_18', gamePoints: 1 }], nextCursor: null });
+  await openHistory();
+  expect(await screen.findByText('1 pt')).toBeInTheDocument();
+});

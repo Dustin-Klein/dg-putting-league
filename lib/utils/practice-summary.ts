@@ -1,5 +1,7 @@
 import type { PracticeSet, PracticeUsual } from '@/lib/types/practice';
 
+export const count = (total: number, noun: string) => `${total} ${noun}${total === 1 ? '' : 's'}`;
+
 /** Totals for the session and for each distance, nearest first. */
 export function summarizeSets(sets: PracticeSet[]) {
   const totals = { makes: 0, attempts: 0 };
