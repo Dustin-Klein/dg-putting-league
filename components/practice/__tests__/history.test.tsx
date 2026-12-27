@@ -39,7 +39,13 @@ it('paginates, shows detail and refreshes history after an uncertain deletion', 
   expect(await screen.findByText('12 pts')).toBeInTheDocument();
   expect(fetchMock.mock.calls[2][0]).toBe('/api/practice/sessions?cursor=date%7Csession-id');
   fireEvent.click(screen.getByRole('button', { name: /Putting practice/ }));
-  expect(await screen.findByText('Set 1 · 20 ft')).toBeInTheDocument();
+  expect(await screen.findByText('60%')).toBeInTheDocument();
+  expect(screen.getByText('3 of 5 putts made')).toBeInTheDocument();
+  expect(screen.getByText('1 distance')).toBeInTheDocument();
+  expect(screen.getByText(new Date(finished.finishedAt).toLocaleString())).toBeInTheDocument();
+  expect(screen.getByText('Set 1 · 20 ft')).not.toBeVisible();
+  fireEvent.click(screen.getByText('1 set', { selector: 'summary' }));
+  expect(screen.getByText('Set 1 · 20 ft')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(fetchMock).toHaveBeenCalledTimes(4);

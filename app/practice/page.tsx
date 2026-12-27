@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SessionActions, SessionSets } from '@/components/practice/session-actions';
+import { SessionSummary } from '@/components/practice/session-summary';
 import { FreeRecorder } from '@/components/practice/free-recorder';
 import { usePractice } from '@/lib/hooks/use-practice';
 import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
@@ -53,7 +54,9 @@ export default function PracticePage() {
             <fieldset disabled={busy || !!failed || !!conflict} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> {session ? modeName[session.mode] : 'Choose a mode'}</h2>
-                {session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
+                {session?.finishedAt && session.mode === 'free' ? (
+                  <span className="text-sm text-muted-foreground">Session saved</span>
+                ) : session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
               </div>
               {last && !session?.finishedAt && (
                 <div className="flex items-center justify-between rounded-lg bg-muted px-3 text-sm">
@@ -63,9 +66,13 @@ export default function PracticePage() {
               )}
               {session?.finishedAt ? (
                 <>
-                  <p className="font-semibold">Session saved · {(100 * makes / attempts).toFixed(1)}% made</p>
-                  {session.mode !== 'free' && tab === 'practice' && <GameResult practiceFetch={practiceFetch} key={session.id} session={session} />}
-                  <SessionSets sets={sets} />
+                  {session.mode === 'free' ? <SessionSummary session={session} /> : (
+                    <>
+                      <p className="font-semibold">Session saved · {(100 * makes / attempts).toFixed(1)}% made</p>
+                      {tab === 'practice' && <GameResult practiceFetch={practiceFetch} key={session.id} session={session} />}
+                      <SessionSets sets={sets} />
+                    </>
+                  )}
                   <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
                     {session.mode === 'free' ? 'Practice again' : 'Play again'}
                   </Button>

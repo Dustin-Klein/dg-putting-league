@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import PracticePage from '@/app/practice/page';
 
 const draft = { id: 'session-id', mode: 'free', revision: 0, sets: [], finishedAt: null };
@@ -129,8 +129,16 @@ it('reviews sets and recovers a saved session after a lost finish response', asy
   await click('Finish');
   await click('Finish session');
   await click('Retry');
-  expect(await screen.findByText('Session saved · 57.1% made')).toBeInTheDocument();
-  expect(screen.getByText('4/7')).toBeInTheDocument();
+  expect(await screen.findByText('Session saved')).toBeInTheDocument();
+  expect(screen.getByText('57%')).toBeInTheDocument();
+  expect(screen.getByText('4 of 7 putts made')).toBeInTheDocument();
+  expect(screen.getByText('2 distances')).toBeInTheDocument();
+  expect(screen.queryByText('4/7')).toBeNull();
+  expect(within(screen.getByRole('list', { name: 'Accuracy by distance' })).getAllByRole('listitem').map(item => item.textContent))
+    .toEqual(['15 ft 60% · 3/5', '20 ft 50% · 1/2']);
+  expect(screen.getByText('Set 1 · 15 ft')).not.toBeVisible();
+  fireEvent.click(screen.getByText('All 2 sets'));
+  expect(screen.getByText('Set 1 · 15 ft')).toBeVisible();
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET']);
   await click('Practice again');
   expect(await screen.findByText('0/0')).toBeInTheDocument();
@@ -164,7 +172,7 @@ it('recovers the finished summary when a lost finish commits between retry and P
   await click('Finish');
   await click('Finish session');
   await click('Retry');
-  expect(await screen.findByText('Session saved · 80.0% made')).toBeInTheDocument();
+  expect(await screen.findByText('80%')).toBeInTheDocument();
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET', 'PATCH', 'GET']);
   expect(fetchMock.mock.calls[4][0]).toBe('/api/practice/sessions/session-id');
 });
