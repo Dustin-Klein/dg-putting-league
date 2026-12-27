@@ -1,16 +1,9 @@
 import type { BracketFormat } from '@/lib/brackets/format';
+import type { TeamAssignment } from './team';
 
 export type EventStatus = 'created' | 'pre-bracket' | 'bracket' | 'completed';
 
-export type { BracketFormat };
-
-/**
- * How bracket teams are drawn. Orthogonal to team size.
- * - random_pairing: one Pool A + one Pool B player per team (doubles); one team per player at size 1
- * - random_flat: shuffle every entrant and chunk into teams of team_size; no pools
- * - manual: the organizer builds the teams; no pools
- */
-export type TeamAssignment = 'random_pairing' | 'random_flat' | 'manual';
+export type { BracketFormat, TeamAssignment };
 
 /** How a linked event relates to its parent. Only 'second_chance' is built today. */
 export type EventLinkType = 'second_chance' | 'side' | 'makeup';

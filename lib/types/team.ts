@@ -1,6 +1,14 @@
 import type { EventPlayer } from './player';
 
 /**
+ * How bracket teams are drawn. Orthogonal to team size.
+ * - random_pairing: one Pool A + one Pool B player per team (doubles); one team per player at size 1
+ * - random_flat: shuffle every entrant and chunk into teams of team_size; no pools
+ * - manual: the organizer builds the teams; no pools
+ */
+export type TeamAssignment = 'random_pairing' | 'random_flat' | 'manual';
+
+/**
  * Team member assignment. Members render in `slot` order; a pool label, when the
  * event drew from pools, comes from `event_player.pool`.
  */
@@ -76,7 +84,7 @@ export interface TeamPreviewPlayer {
  */
 export interface TeamPreview {
   teamSize: number;
-  teamAssignment: import('./event').TeamAssignment;
+  teamAssignment: TeamAssignment;
   players: TeamPreviewPlayer[];
   teamPairings: TeamPairing[];
   /** Registration was reopened keeping the announced teams: how many were kept. */

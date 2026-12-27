@@ -1,5 +1,16 @@
 import { type BracketFormat, groupRole } from './format';
-import type { DecidedMatch } from './placements';
+
+/** A completed match with a recorded result, reduced to what placement needs. */
+export interface DecidedMatch {
+  id: number;
+  groupNumber: number;
+  roundNumber: number;
+  /** The highest-numbered round of its group in the generated structure. */
+  isLastRoundOfGroup: boolean;
+  winnerTeamId?: string;
+  loserTeamId?: string;
+  loserSlot?: 'opponent1' | 'opponent2';
+}
 
 /**
  * Teams knocked out of a bracket so far, mirroring brackets-manager's progression:
