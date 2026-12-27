@@ -5,7 +5,6 @@
  * - createBracket()
  * - getBracket()
  * - getBracketWithTeams()
- * - updateMatchResult()
  * - getReadyMatches()
  * - assignLaneToMatch()
  * - bracketExists()

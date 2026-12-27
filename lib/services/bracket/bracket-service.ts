@@ -8,7 +8,6 @@ import { authorizeEventView } from '@/lib/services/auth';
 import { Team } from '@/lib/services/team';
 import { autoAssignLanesTx } from '@/lib/services/lane';
 import { lockEvent, lockMatch, lockMatches, withTransaction, type Tx } from '@/lib/db/tx';
-import { DrizzleBracketStorage } from '@/lib/repositories/bracket-storage.db';
 import * as bracketStorageDb from '@/lib/repositories/bracket-storage.db';
 import { MemoryBracketStorage } from './memory-bracket-storage';
 import * as bracketDb from '@/lib/repositories/bracket-repository.db';
@@ -26,8 +25,6 @@ import { getStoredPlacementsForEvents } from '@/lib/repositories/event-placement
 import { getFrameCountsForMatches, getOvertimeMatchIds } from '@/lib/repositories/frame-repository.db';
 import { getEventAccessCode, getEventBracketConfig, getEventById } from '@/lib/repositories/event-repository.db';
 import { clearScoreOverrides } from '@/lib/repositories/match-scores-repository.db';
-import { setScoreOverride } from '@/lib/repositories/match-scores-repository.db';
-import { syncMatchScores } from '@/lib/services/scoring/match-scores';
 import {
   BadRequestError,
   InternalError,
@@ -37,7 +34,6 @@ import { logger } from '@/lib/utils/logger';
 import type {
   BracketResetContext,
   BracketResetContextMatch,
-  SingleBracketMatchForScoring,
 } from '@/lib/repositories/bracket-repository.db';
 import { getFullTeamsForEvent, getPublicTeamsForEvent } from '@/lib/repositories/team-repository.db';
 import type { EventStatus } from '@/lib/types/event';
@@ -724,88 +720,6 @@ export async function getBracketWithTeams(eventId: string): Promise<{
     progressionSourceMap,
     storedPlacements: storedPlacements.map(({ teamId, placement }) => ({ teamId, placement })),
   };
-}
-
-/**
- * Update match score/result
- */
-export async function updateMatchResult(
-  eventId: string,
-  matchId: number,
-  opponent1Score: number,
-  opponent2Score: number,
-  winnerId?: number | null
-): Promise<SingleBracketMatchForScoring> {
-  const { pg, user } = await requireEventAdmin(eventId);
-
-  await withTransaction(pg, async (tx) => {
-    await lockEvent(tx, eventId);
-    await requireBracketPlay(tx, eventId);
-
-    const match = await lockMatch(tx, matchId, eventId);
-    if (!match) {
-      throw new NotFoundError('Match not found');
-    }
-    // Completed results change only through score correction (same winner) or reset,
-    // which keep downstream progression consistent.
-    if (match.status === Status.Completed || match.status === Status.Archived) {
-      throw new BadRequestError('This match is already completed. Use score correction or "Reset match" instead.');
-    }
-
-    let result1: 'win' | 'loss' | 'draw' | undefined;
-    let result2: 'win' | 'loss' | 'draw' | undefined;
-
-    if (winnerId !== undefined) {
-      const opp1 = match.opponent1 as { id?: number | null } | null;
-      const opp2 = match.opponent2 as { id?: number | null } | null;
-
-      if (winnerId === null) {
-        // Draw
-        result1 = 'draw';
-        result2 = 'draw';
-      } else if (winnerId === opp1?.id) {
-        result1 = 'win';
-        result2 = 'loss';
-      } else if (winnerId === opp2?.id) {
-        result1 = 'loss';
-        result2 = 'win';
-      } else {
-        throw new BadRequestError('Winner ID does not match any opponent in this match');
-      }
-    } else if (opponent1Score !== opponent2Score) {
-      if (opponent1Score > opponent2Score) {
-        result1 = 'win';
-        result2 = 'loss';
-      } else {
-        result1 = 'loss';
-        result2 = 'win';
-      }
-    }
-
-    const manager = new BracketsManager(new DrizzleBracketStorage(tx, eventId));
-    await setScoreOverride(
-      tx,
-      matchId,
-      { team1Score: opponent1Score, team2Score: opponent2Score },
-      'manual match update',
-      user.id
-    );
-    await syncMatchScores(tx, matchId);
-    await manager.update.match({
-      id: matchId,
-      opponent1: { score: opponent1Score, result: result1 },
-      opponent2: { score: opponent2Score, result: result2 },
-    });
-    await syncMatchScores(tx, matchId);
-  });
-
-  const updatedMatch = await bracketDb.getMatchForScoringById(pg, matchId);
-
-  if (!updatedMatch) {
-    throw new InternalError('Failed to fetch updated match');
-  }
-
-  return updatedMatch;
 }
 
 async function requireBracketPlay(tx: Tx, eventId: string) {
