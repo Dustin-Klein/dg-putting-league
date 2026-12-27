@@ -91,17 +91,6 @@ async function readQualificationRound(
 }
 
 /**
- * Validate access code for qualification scoring
- * Returns event info if valid, throws if not
- */
-export async function validateQualificationAccessCode(
-  accessCode: string
-): Promise<PublicQualificationEventInfo> {
-  const { event } = await authorizeQualificationScorer(accessCode);
-  return event;
-}
-
-/**
  * Get paid players for qualification with their completion status
  */
 export async function getPlayersForQualification(

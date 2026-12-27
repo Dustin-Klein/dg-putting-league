@@ -5,7 +5,6 @@
  * - createBracket()
  * - getBracket()
  * - getBracketWithTeams()
- * - getReadyMatches()
  * - assignLaneToMatch()
  * - bracketExists()
  * - resetMatchResult()
@@ -37,10 +36,8 @@ jest.mock('@/lib/services/auth/require-event-admin', () => ({
 
 jest.mock('@/lib/repositories/bracket-repository.db', () => ({
   bracketStageExists: jest.fn(),
-  getStageForEvent: jest.fn(),
   fetchBracketStructure: jest.fn(),
   getParticipantsForEvent: jest.fn(),
-  getReadyMatchesByStageId: jest.fn(),
   getMatchForScoringById: jest.fn(),
 }));
 
@@ -91,8 +88,6 @@ import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import {
   bracketStageExists,
   fetchBracketStructure,
-  getStageForEvent as getBracketStage,
-  getReadyMatchesByStageId,
 } from '@/lib/repositories/bracket-repository.db';
 import { getEventById } from '@/lib/repositories/event-repository.db';
 import { authorizeEventView } from '@/lib/services/auth';
@@ -100,7 +95,6 @@ import {
   getBracket,
   getBracketWithTeams,
   getPublicBracket,
-  getReadyMatches,
   bracketExists,
   buildProgressionSourceMap,
   buildTaintedSlotPlan,
@@ -260,36 +254,6 @@ describe('Bracket Service', () => {
       expect(result.bracket.matches).toHaveLength(1);
       expect(result.bracket.matches[0].id).toBe(1);
       expect(getOvertimeMatchIds).toHaveBeenLastCalledWith(mockSupabase, [1]);
-    });
-  });
-
-  describe('getReadyMatches', () => {
-    const eventId = 'event-123';
-
-    it('does not query matches when admin authorization fails', async () => {
-      (requireEventAdmin as jest.Mock).mockRejectedValueOnce(new Error('Not authorized'));
-      await expect(getReadyMatches(eventId)).rejects.toThrow('Not authorized');
-      expect(getBracketStage).not.toHaveBeenCalled();
-      expect(getReadyMatchesByStageId).not.toHaveBeenCalled();
-    });
-
-    it('should throw NotFoundError when bracket not found', async () => {
-      (getBracketStage as jest.Mock).mockResolvedValue(null);
-
-      await expect(getReadyMatches(eventId)).rejects.toThrow(NotFoundError);
-      await expect(getReadyMatches(eventId)).rejects.toThrow('Bracket not found');
-    });
-
-    it('should return ready matches when bracket exists', async () => {
-      (getBracketStage as jest.Mock).mockResolvedValue({ id: 1 });
-      const mockMatches = [{ id: 1, status: 2 }, { id: 2, status: 2 }];
-      (getReadyMatchesByStageId as jest.Mock).mockResolvedValue(mockMatches);
-
-      const result = await getReadyMatches(eventId);
-
-      expect(result).toEqual(mockMatches);
-      expect(getBracketStage).toHaveBeenCalledWith(mockSupabase, eventId);
-      expect(getReadyMatchesByStageId).toHaveBeenCalledWith(mockSupabase, 1);
     });
   });
 

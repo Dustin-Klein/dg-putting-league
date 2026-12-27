@@ -1,16 +1,3 @@
-/**
- * Scoring Service Tests
- *
- * Tests for scoring functions:
- * - calculatePoints()
- * - validateAccessCode()
- * - getMatchesForScoring()
- * - getMatchForScoring()
- * - recordScore()
- * - recordScoreAndGetMatch()
- * - completeMatchPublic()
- */
-
 import {
   BadRequestError,
   NotFoundError,
@@ -84,8 +71,6 @@ import {
 } from '@/lib/services/qualification';
 import { calculatePoints } from '../scoring/points-calculator';
 import {
-  validateAccessCode,
-  getMatchesForScoring,
   getMatchForScoring,
   getEventScoringContext,
   getPublicMatchDetails,
@@ -248,27 +233,12 @@ describe('Scoring Service', () => {
     });
   });
 
-  describe('validateAccessCode', () => {
-    it('should return event info for valid access code', async () => {
-      const mockEvent = createMockEvent({
-        id: 'event-123',
-        status: 'bracket',
-        access_code: 'ABC123',
-      });
-      (getEventByAccessCode as jest.Mock).mockResolvedValue(mockEvent);
-
-      const result = await validateAccessCode('ABC123');
-
-      expect(result).toMatchObject({ id: mockEvent.id, status: 'bracket' });
-      expect(result).not.toHaveProperty('access_code');
-      expect(getEventByAccessCode).toHaveBeenCalledWith(mockPg, 'abc123');
-    });
-
+  describe('getMatchForScoring access code', () => {
     it('should throw NotFoundError for invalid access code', async () => {
       (getEventByAccessCode as jest.Mock).mockResolvedValue(null);
 
-      await expect(validateAccessCode('INVALID')).rejects.toThrow(NotFoundError);
-      await expect(validateAccessCode('INVALID')).rejects.toThrow(
+      await expect(getMatchForScoring('INVALID', 1)).rejects.toThrow(NotFoundError);
+      await expect(getMatchForScoring('INVALID', 1)).rejects.toThrow(
         'Invalid access code or event is not in bracket play'
       );
     });
@@ -278,23 +248,14 @@ describe('Scoring Service', () => {
         new InternalError('Failed to fetch event by access code: DB error')
       );
 
-      await expect(validateAccessCode('ABC123')).rejects.toThrow(InternalError);
-      await expect(validateAccessCode('ABC123')).rejects.toThrow(
+      await expect(getMatchForScoring('ABC123', 1)).rejects.toThrow(InternalError);
+      await expect(getMatchForScoring('ABC123', 1)).rejects.toThrow(
         'Failed to fetch event by access code'
       );
     });
-
-    it('should trim whitespace from access code', async () => {
-      const mockEvent = createMockEvent({ status: 'bracket' });
-      (getEventByAccessCode as jest.Mock).mockResolvedValue(mockEvent);
-
-      await validateAccessCode('  ABC123  ');
-
-      expect(getEventByAccessCode).toHaveBeenCalledWith(mockPg, 'abc123');
-    });
   });
 
-  describe('getMatchesForScoring', () => {
+  describe('getEventScoringContext bracket matches', () => {
     const accessCode = 'ABC123';
 
     beforeEach(() => {
@@ -303,6 +264,7 @@ describe('Scoring Service', () => {
       (getEventByAccessCode as jest.Mock).mockResolvedValue(mockEvent);
 
       // Mock lanes query
+      (getLanesForEvent as jest.Mock).mockResolvedValue([]);
       (getLaneLabelsForEvent as jest.Mock).mockResolvedValue({ 'lane-1': 'Lane 1' });
 
       // Mock bracket matches query - empty by default
@@ -310,9 +272,10 @@ describe('Scoring Service', () => {
     });
 
     it('should return empty array when no matches found', async () => {
-      const result = await getMatchesForScoring(accessCode);
+      const result = await getEventScoringContext(accessCode);
 
-      expect(result).toEqual([]);
+      expect(result).toMatchObject({ mode: 'bracket', matches: [] });
+      expect(result.event).not.toHaveProperty('access_code');
     });
 
     it('should return matches with team info', async () => {
@@ -331,12 +294,12 @@ describe('Scoring Service', () => {
 
       (getPublicTeamsByParticipantIds as jest.Mock).mockResolvedValue(new Map([[1, mockTeam1], [2, mockTeam2]]));
 
-      const result = await getMatchesForScoring(accessCode);
+      const result = await getEventScoringContext(accessCode);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].team_one).toEqual(mockTeam1);
-      expect(result[0].team_two).toEqual(mockTeam2);
-      expect(result[0].lane_label).toBe('Lane 1');
+      expect(result).toMatchObject({
+        mode: 'bracket',
+        matches: [{ team_one: mockTeam1, team_two: mockTeam2, lane_label: 'Lane 1' }],
+      });
     });
 
     it('should throw InternalError on database error', async () => {
@@ -344,7 +307,7 @@ describe('Scoring Service', () => {
         new InternalError('Failed to fetch matches for scoring: DB error')
       );
 
-      await expect(getMatchesForScoring(accessCode)).rejects.toThrow(InternalError);
+      await expect(getEventScoringContext(accessCode)).rejects.toThrow(InternalError);
     });
   });
 

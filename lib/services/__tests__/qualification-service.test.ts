@@ -2,7 +2,6 @@
  * Qualification Service Tests
  *
  * Tests for qualification scoring functions:
- * - validateQualificationAccessCode()
  * - getPlayersForQualification()
  * - getPlayerQualificationData()
  * - recordQualificationScore()
@@ -80,7 +79,6 @@ import * as eventRepo from '@/lib/repositories/event-repository.db';
 import * as qualificationRepo from '@/lib/repositories/qualification-repository.db';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import {
-  validateQualificationAccessCode,
   getPlayersForQualification,
   getPlayerQualificationData,
   recordQualificationScore,
@@ -97,35 +95,6 @@ describe('Qualification Service', () => {
     (createClient as jest.Mock).mockResolvedValue(mockSupabase);
   });
 
-  describe('validateQualificationAccessCode', () => {
-    it('should return event info for valid access code', async () => {
-      const mockEvent = createMockEvent({
-        id: 'event-123',
-        status: 'pre-bracket',
-        qualification_round_enabled: true,
-      });
-
-      (eventRepo.getEventByAccessCode as jest.Mock).mockResolvedValue(
-        mockEvent
-      );
-
-      const result = await validateQualificationAccessCode('ABC123');
-
-      expect(result).toMatchObject({ id: 'event-123', status: 'pre-bracket' });
-      expect(result).not.toHaveProperty('access_code');
-    });
-
-    it('should throw NotFoundError for invalid access code', async () => {
-      (eventRepo.getEventByAccessCode as jest.Mock).mockResolvedValue(null);
-
-      await expect(validateQualificationAccessCode('INVALID')).rejects.toThrow(
-        NotFoundError
-      );
-      await expect(validateQualificationAccessCode('INVALID')).rejects.toThrow(
-        'Invalid access code or event is not accepting qualification scores'
-      );
-    });
-  });
 
   describe('getPlayersForQualification', () => {
     const accessCode = 'ABC123';
@@ -240,7 +209,7 @@ describe('Qualification Service', () => {
     const eventPlayerId = 'ep-123';
 
     it('should return player qualification data', async () => {
-      const mockEvent = createMockEvent({ id: 'event-123' });
+      const mockEvent = createMockEvent({ id: 'event-123', status: 'pre-bracket', qualification_round_enabled: true });
       const mockEventPlayer = createMockEventPlayer({
         id: eventPlayerId,
         event_id: 'event-123',
@@ -271,7 +240,8 @@ describe('Qualification Service', () => {
         mockEvent.qualification_frame_count
       );
 
-      expect(result.event).toMatchObject({ id: mockEvent.id, event_date: mockEvent.event_date });
+      expect(result.event).toMatchObject({ id: mockEvent.id, event_date: mockEvent.event_date, status: 'pre-bracket' });
+      expect(result.event).not.toHaveProperty('access_code');
       expect(result.player.frames_completed).toBe(2);
       expect(result.player.total_points).toBe(5);
       expect(result.player.is_complete).toBe(false);
@@ -324,7 +294,9 @@ describe('Qualification Service', () => {
     it('does not query an event player when the access code is unauthorized', async () => {
       (eventRepo.getEventByAccessCode as jest.Mock).mockResolvedValue(null);
 
-      await expect(getPlayerQualificationData(accessCode, eventPlayerId)).rejects.toThrow(NotFoundError);
+      const result = getPlayerQualificationData('INVALID', eventPlayerId);
+      await expect(result).rejects.toThrow(NotFoundError);
+      await expect(result).rejects.toThrow('Invalid access code or event is not accepting qualification scores');
       expect(eventPlayerRepo.getEventPlayer).not.toHaveBeenCalled();
     });
   });

@@ -14,31 +14,6 @@ import type { Lane, LaneWithMatch } from '@/lib/types/bracket';
 export type { Lane, LaneWithMatch } from '@/lib/types/bracket';
 
 /**
- * Create lanes for an event based on lane_count
- */
-export async function createEventLanes(
-  eventId: string,
-  laneCount: number
-): Promise<Lane[]> {
-  const { pg } = await requireEventAdmin(eventId);
-  return withTransaction(pg, async (tx) => {
-    await lockEvent(tx, eventId);
-    await getEventBracketConfig(tx, eventId, { lock: 'share' });
-    await laneDb.lockEventLanes(tx, eventId);
-    if (await laneDb.hasLanes(tx, eventId)) return laneDb.getLanesForEvent(tx, eventId);
-    return laneDb.insertLanes(tx, eventId, laneCount);
-  });
-}
-
-/**
- * Get all lanes for an event
- */
-export async function getEventLanes(eventId: string): Promise<Lane[]> {
-  const { pg } = await authorizeEventView(eventId, 'lanes');
-  return laneDb.getLanesForEvent(pg, eventId);
-}
-
-/**
  * Bidirectional map between match database IDs and display numbers (the same numbering
  * as the bracket view: see buildMatchNumbers).
  */
