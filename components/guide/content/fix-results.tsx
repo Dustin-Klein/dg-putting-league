@@ -122,10 +122,8 @@ export const fixResultsPage: GuidePage = {
           <Callout kind="warning">
             <p>
               <Ui>Clear Placements</Ui> empties both slots in every match, sets every match to
-              waiting and removes all lane assignments and manual scores. The app keeps recorded
-              frames. If you put the same two teams back in the same match, their old frames
-              reappear in the scoring dialog even though the totals show 0–0. You may also see
-              an extra OT1 column.
+              waiting and removes all lane assignments. It also permanently deletes every score
+              recorded in the bracket, including frame scores and manual totals.
             </p>
           </Callout>
           <p>

@@ -106,7 +106,7 @@ export function BracketSection({
   };
 
   const handleClearPlacements = async () => {
-    if (!confirm('Clear all bracket placements? This will empty every match slot. You can then manually place teams using the Advance Team dialog.')) return;
+    if (!confirm('Clear all bracket placements? This empties every match slot and permanently deletes every score recorded in this bracket. You will then have to place each team by hand with Advance Team.')) return;
 
     try {
       setIsClearing(true);

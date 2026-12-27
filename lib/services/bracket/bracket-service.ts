@@ -882,7 +882,7 @@ export async function removeTeamFromMatch(
 }
 
 /**
- * Clear all bracket placements (reset match opponents to null)
+ * Clear all bracket placements (reset match opponents to null) and delete every score.
  * Preserves the bracket structure and participants
  */
 export async function clearBracketPlacements(eventId: string): Promise<BracketData> {
@@ -890,12 +890,17 @@ export async function clearBracketPlacements(eventId: string): Promise<BracketDa
 
   const stage = await withTransaction(pg, async (tx) => {
     await lockEvent(tx, eventId);
+    await requireBracketPlay(tx, eventId);
 
     const stage = await bracketDb.getStageForEvent(tx, eventId);
     if (!stage) {
       throw new NotFoundError('Bracket not found for this event');
     }
 
+    // Lock before deleting, so a score being saved commits first and is deleted too.
+    const matchIds = await bracketDb.getMatchIdsForEvent(tx, eventId);
+    await lockMatches(tx, matchIds, eventId);
+    await bracketDb.deleteMatchFrames(tx, matchIds);
     await bracketDb.clearAllMatchOpponents(tx, stage.id);
     await lockEventLanes(tx, eventId);
     await resetOccupiedLanesToIdle(tx, eventId);
