@@ -104,11 +104,11 @@ it('retains a conflicting set across reload and only adds it with explicit appro
   expect(screen.queryByText(/Pending set/)).toBeNull();
 });
 
-it('reviews sets and recovers a saved workout after a lost finish response', async () => {
-  const workout = { ...saved, sets: [{ ...set, makes: 3 }, { attempts: 2, makes: 1, distanceFt: 20 }] };
-  reply(workout);
+it('reviews sets and recovers a saved session after a lost finish response', async () => {
+  const session = { ...saved, sets: [{ ...set, makes: 3 }, { attempts: 2, makes: 1, distanceFt: 20 }] };
+  reply(session);
   fetchMock.mockRejectedValueOnce(new Error('offline'));
-  reply({ ...workout, finishedAt: '2026-12-25T12:00:00Z', revision: 2 });
+  reply({ ...session, finishedAt: '2026-12-25T12:00:00Z', revision: 2 });
   reply(draft);
   render(<PracticePage />);
   await click('Resume');
@@ -117,9 +117,9 @@ it('reviews sets and recovers a saved workout after a lost finish response', asy
   await click('Cancel');
   expect(fetchMock).toHaveBeenCalledTimes(1);
   await click('Finish');
-  await click('Finish workout');
+  await click('Finish session');
   await click('Retry');
-  expect(await screen.findByText('Workout saved · 57.1% made')).toBeInTheDocument();
+  expect(await screen.findByText('Session saved · 57.1% made')).toBeInTheDocument();
   expect(screen.getByText('4/7')).toBeInTheDocument();
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET']);
   await click('Practice again');
@@ -136,7 +136,7 @@ it('only discards after confirmation and checks a missing session before startin
   await click('Cancel');
   expect(fetchMock).toHaveBeenCalledTimes(1);
   await click('Discard');
-  await click('Discard workout');
+  await click('Discard session');
   await click('Retry');
   expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled();
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'DELETE', 'GET', 'GET']);
@@ -152,9 +152,9 @@ it('recovers the finished summary when a lost finish commits between retry and P
   render(<PracticePage />);
   await click('Resume');
   await click('Finish');
-  await click('Finish workout');
+  await click('Finish session');
   await click('Retry');
-  expect(await screen.findByText('Workout saved · 80.0% made')).toBeInTheDocument();
+  expect(await screen.findByText('Session saved · 80.0% made')).toBeInTheDocument();
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET', 'PATCH', 'GET']);
   expect(fetchMock.mock.calls[4][0]).toBe('/api/practice/sessions/session-id');
 });

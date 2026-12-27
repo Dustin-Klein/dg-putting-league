@@ -62,7 +62,7 @@ it('undoes the last pressure putt, checks a tied best for the matching version a
   await click('Made');
   expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toMatchObject({ attempts: 1, distanceFt: 20, makes: 1 });
   await click('Finish');
-  await click('Finish workout');
+  await click('Finish session');
   expect(await screen.findByText('Personal best · 18 pts · Rules v1')).toBeInTheDocument();
   await click('Play again');
   expect(JSON.parse(fetchMock.mock.calls[5][1].body).mode).toBe('pressure_18');

@@ -33,7 +33,7 @@ it('defaults to recent free practice and shows counts, precision and changes', a
   reply(stats);
   await openStats();
   expect(fetchMock.mock.calls[1][0]).toBe('/api/practice/stats?mode=free&period=30d');
-  expect(await screen.findByText('2 workouts · 15 attempts')).toBeInTheDocument();
+  expect(await screen.findByText('2 sessions · 15 attempts')).toBeInTheDocument();
   expect(screen.getByRole('row', { name: /20 ft/ })).toHaveTextContent('5/1533.3%+13.3 ppvs 2/10');
 });
 
@@ -45,7 +45,7 @@ it('cancels stale requests, shows bests per version and refreshes on tab entry',
   const user = await openStats();
   await user.selectOptions(screen.getByLabelText('Mode'), 'ladder');
   expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true);
-  expect(await screen.findByText(/No completed workouts/)).toBeInTheDocument();
+  expect(await screen.findByText(/No completed sessions/)).toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Period'), 'all');
   expect(await screen.findByText('74 pts')).toBeInTheDocument();
   expect(screen.getByText(/Ladder · Rules v1/)).toBeInTheDocument();
@@ -53,7 +53,7 @@ it('cancels stale requests, shows bests per version and refreshes on tab entry',
   await user.click(screen.getByRole('tab', { name: 'Practice' }));
   await user.click(screen.getByRole('tab', { name: 'Stats' }));
   expect(fetchMock.mock.calls[4][0]).toBe('/api/practice/stats?mode=ladder&period=all');
-  expect(await screen.findByText(/No completed workouts/)).toBeInTheDocument();
+  expect(await screen.findByText(/No completed sessions/)).toBeInTheDocument();
   expect(screen.queryByText('74 pts')).toBeNull();
 });
 
@@ -62,7 +62,7 @@ it('distinguishes a failed read from no attempts and permits retry', async () =>
   reply(empty);
   const user = await openStats();
   await user.click(await screen.findByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText(/No completed workouts/)).toBeInTheDocument();
+  expect(await screen.findByText(/No completed sessions/)).toBeInTheDocument();
 });
 
 it.each([401, 403])('hides the practice page when a new stats read returns %i', async status => {
@@ -71,5 +71,5 @@ it.each([401, 403])('hides the practice page when a new stats read returns %i', 
   const user = await openStats();
   await user.selectOptions(screen.getByLabelText('Period'), 'all');
   expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
-  expect(screen.queryByText(/workouts ·/)).toBeNull();
+  expect(screen.queryByText(/sessions ·/)).toBeNull();
 });

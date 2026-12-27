@@ -10,7 +10,7 @@ import { PracticeHistory, modeName } from '@/components/practice/history';
 import Link from 'next/link';
 import { Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { WorkoutActions, WorkoutSets } from '@/components/practice/workout-actions';
+import { SessionActions, SessionSets } from '@/components/practice/session-actions';
 import { FreeRecorder } from '@/components/practice/free-recorder';
 import { usePractice } from '@/lib/hooks/use-practice';
 import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
@@ -63,9 +63,9 @@ export default function PracticePage() {
               )}
               {session?.finishedAt ? (
                 <>
-                  <p className="font-semibold">Workout saved · {(100 * makes / attempts).toFixed(1)}% made</p>
+                  <p className="font-semibold">Session saved · {(100 * makes / attempts).toFixed(1)}% made</p>
                   {session.mode !== 'free' && tab === 'practice' && <GameResult practiceFetch={practiceFetch} key={session.id} session={session} />}
-                  <WorkoutSets sets={sets} />
+                  <SessionSets sets={sets} />
                   <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
                     {session.mode === 'free' ? 'Practice again' : 'Play again'}
                   </Button>
@@ -75,7 +75,7 @@ export default function PracticePage() {
                 <ModePicker start={start} />
               ) : !active ? (
                 <>
-                  <p className="text-sm text-muted-foreground">Your workout is saved. Pick up where you left off.</p>
+                  <p className="text-sm text-muted-foreground">Your session is saved. Pick up where you left off.</p>
                   <Button size="lg" className="w-full" onClick={resume}>Resume</Button>
                 </>
               ) : game ? (
@@ -83,12 +83,12 @@ export default function PracticePage() {
               ) : session.mode !== 'free' ? (
                 <p>These game rules are unavailable.</p>
               ) : sets.length >= FREE_SET_LIMIT ? (
-                <p>100 sets recorded. You’ve reached the workout limit.</p>
+                <p>100 sets recorded. You’ve reached the session limit.</p>
               ) : (
                 <FreeRecorder key={session.id} last={last} save={set => record({ action: 'append', ...set })} />
               )}
               {session && !session.finishedAt && (
-                <WorkoutActions sets={sets} canFinish={active && !!last && (session.mode === 'free' || game?.next === null)} confirm={action => record({ action })} />
+                <SessionActions sets={sets} canFinish={active && !!last && (session.mode === 'free' || game?.next === null)} confirm={action => record({ action })} />
               )}
             </fieldset>
           )}
@@ -98,7 +98,7 @@ export default function PracticePage() {
           </div>
           {conflict && !failed && (
             <div className="space-y-2">
-              <p className="text-sm">Compare your entry with the saved workout before adding it again.</p>
+              <p className="text-sm">Compare your entry with the saved session before adding it again.</p>
               <div className="flex flex-wrap gap-2">
                 {session?.mode === 'free' && session.id === conflict.id && !session.finishedAt && sets.length < FREE_SET_LIMIT && (
                   <Button onClick={() => {

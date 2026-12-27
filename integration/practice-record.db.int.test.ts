@@ -49,7 +49,7 @@ it('can undo to empty, recover a lost finish response and permanently delete', a
   expect(await admin`select 1 from putting_practice.practice_sets where session_id = ${id}`).toHaveLength(0);
 });
 
-it('hides even the existence of foreign workouts from a site admin', async () => {
+it('hides even the existence of foreign practice sessions from a site admin', async () => {
   (authorizeAuthenticated as jest.Mock).mockResolvedValue({ pg: db, user: { id: randomUUID() }, isSiteAdmin: true });
   for (const target of [id, randomUUID()]) {
     await expect(practiceDetail(target)).rejects.toThrow(NotFoundError);

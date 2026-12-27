@@ -9,7 +9,7 @@ import { practiceAccount } from './account';
 
 async function requireSession(ex: Executor, ownerId: string, id: string) {
   const session = await sessions.findSession(ex, ownerId, id);
-  if (!session) throw new NotFoundError('Workout not found.');
+  if (!session) throw new NotFoundError('Practice session not found.');
   return session;
 }
 
@@ -22,8 +22,8 @@ async function withRevision<T>(id: string, revision: number, write: (tx: Tx, own
   const { pg, ownerId } = await practiceAccount();
   return withTransaction(pg, async tx => {
     const row = await sessions.lockSession(tx, ownerId, id);
-    if (!row) throw new NotFoundError('Workout not found.');
-    if (row.revision !== revision) throw new ConflictError('Workout changed. Reload before trying again.');
+    if (!row) throw new NotFoundError('Practice session not found.');
+    if (row.revision !== revision) throw new ConflictError('Practice session changed. Reload before trying again.');
     return write(tx, ownerId);
   });
 }
@@ -38,16 +38,16 @@ export function deletePractice(id: string, revision: number) {
 export function recordPractice(id: string, change: PracticeAction & { revision: number }) {
   return withRevision(id, change.revision, async (tx, ownerId) => {
     const session = await requireSession(tx, ownerId, id);
-    if (session.finishedAt) throw new ConflictError('This workout has already finished.');
+    if (session.finishedAt) throw new ConflictError('This practice session has already finished.');
     const game = gameProgress(session);
     if (!game && (session.mode !== 'free' || session.rulesVersion !== 1)) {
-      throw new ConflictError('Unsupported workout rules.');
+      throw new ConflictError('Unsupported practice rules.');
     }
     if (change.action === 'append') {
       if (game && (!game.next || change.distanceFt !== game.next.distanceFt || change.attempts !== game.next.attempts)) {
         throw new BadRequestError('Record only the next scheduled station.');
       }
-      if (!game && session.sets.length >= FREE_SET_LIMIT) throw new BadRequestError('This workout is full.');
+      if (!game && session.sets.length >= FREE_SET_LIMIT) throw new BadRequestError('This practice session is full.');
       await appendSet(tx, session, change);
     } else {
       if (!session.sets.length) throw new BadRequestError('Record a set first.');

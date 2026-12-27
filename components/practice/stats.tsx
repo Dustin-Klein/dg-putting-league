@@ -101,11 +101,11 @@ export function PracticeStatsView({ filter, onChange, practiceFetch }: {
       {error ? (
         <div role="alert">Could not load stats. <Button onClick={() => setReload(value => value + 1)}>Retry</Button></div>
       ) : !stats ? <p role="status">Loading stats…</p> : !stats.overall.attempts ? (
-        <p role="status">No completed workouts for this mode and period.</p>
+        <p role="status">No completed sessions for this mode and period.</p>
       ) : (
         <>
           <p className="text-sm text-muted-foreground" role="status">
-            {stats.overall.sessions} {stats.overall.sessions === 1 ? 'workout' : 'workouts'} · {stats.overall.attempts} attempts
+            {stats.overall.sessions} {stats.overall.sessions === 1 ? 'session' : 'sessions'} · {stats.overall.attempts} attempts
           </p>
           <AccuracyTable stats={stats} compare={period === '30d'} />
           {!!stats.bests.length && (

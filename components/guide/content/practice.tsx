@@ -5,16 +5,16 @@ export const practicePage: GuidePage = {
   slug: 'practice',
   title: 'Putting practice',
   audience: 'Players',
-  summary: 'Log a workout, play two solo putting games and compare accuracy by distance.',
+  summary: 'Log practice sessions, play two solo putting games and compare accuracy by distance.',
   sections: [
     {
       id: 'start',
-      title: 'Start or resume a workout',
+      title: 'Start or resume a session',
       body: (
         <>
           <p>
             Open <Ui>Practice</Ui> and sign in. Choose a mode and tap <Ui>Start</Ui>. You can have one
-            unfinished workout at a time. Tap <Ui>Resume</Ui> to continue it or <Ui>Discard</Ui> to remove it.
+            unfinished session at a time. Tap <Ui>Resume</Ui> to continue it or <Ui>Discard</Ui> to remove it.
             You need an internet connection to save each entry.
           </p>
           <p>
@@ -66,11 +66,11 @@ export const practicePage: GuidePage = {
         <>
           <p>
             Tap <Ui>Undo</Ui> to correct the last entry. Tap <Ui>Finish</Ui> to review your sets,
-            then <Ui>Finish workout</Ui> to save the result. Finished workouts cannot be edited.
+            then <Ui>Finish session</Ui> to save the result. Finished sessions cannot be edited.
             Open <Ui>History</Ui> to review or permanently delete one.
           </p>
           <p>
-            <Ui>Stats</Ui> counts only finished workouts. Accuracy is total makes divided by attempts.
+            <Ui>Stats</Ui> counts only finished sessions. Accuracy is total makes divided by attempts.
             The 30-day view compares the last 30 days with the 30 days before that. Going from 50% to 60%
             means you improved by 10 percentage points. Personal bests compare scores under the same game rules.
           </p>

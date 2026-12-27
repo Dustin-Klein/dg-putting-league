@@ -6,7 +6,7 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
 import type { PracticeHistoryPage, PracticeSession } from '@/lib/types/practice';
-import { WorkoutSets } from './workout-actions';
+import { SessionSets } from './session-actions';
 
 export const modeName = { free: 'Free practice', ladder: 'Ladder', pressure_18: 'Pressure 18' };
 const path = '/api/practice/sessions';
@@ -92,20 +92,20 @@ export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: Histor
           <h2 className="text-lg font-semibold">{modeName[detail.mode]}</h2>
           <p className="text-sm">{new Date(detail.finishedAt!).toLocaleString()}</p>
           {detail.gamePoints !== null && <p>{detail.gamePoints} points · Rules v{detail.rulesVersion}</p>}
-          <WorkoutSets sets={detail.sets} />
+          <SessionSets sets={detail.sets} />
           <div className="flex justify-between gap-2">
             <Button variant="outline" disabled={busy || !!error} onClick={() => setDetail(undefined)}>Back to history</Button>
             <Dialog>
               <DialogTrigger asChild><Button variant="ghost" disabled={busy || !!error}>Delete</Button></DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Delete workout?</DialogTitle>
+                  <DialogTitle>Delete session?</DialogTitle>
                   <DialogDescription>This permanently removes its sets and updates your stats.</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                   <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
                   <DialogClose asChild>
-                    <Button variant="destructive" onClick={() => load('delete', detail.id, detail.revision)}>Delete workout</Button>
+                    <Button variant="destructive" onClick={() => load('delete', detail.id, detail.revision)}>Delete session</Button>
                   </DialogClose>
                 </DialogFooter>
               </DialogContent>
@@ -114,7 +114,7 @@ export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: Histor
         </div>
       ) : page && (
         <>
-          {!page.sessions.length && <p>Finish a workout to see it here.</p>}
+          {!page.sessions.length && <p>Finish a session to see it here.</p>}
           <ul className="divide-y rounded-2xl bg-card">
             {page.sessions.map(row => (
               <li key={row.id}>
