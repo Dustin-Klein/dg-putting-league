@@ -11,7 +11,7 @@ import { getFrameCountsForMatches } from '@/lib/repositories/frame-repository.db
 import { lockEventLanes, resetOccupiedLanesToIdle } from '@/lib/repositories/lane-repository.db';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/utils/logger';
-import { requireEventAdmin } from './event-service';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 
 export interface ReopenOptions {
   keepTeams: boolean;

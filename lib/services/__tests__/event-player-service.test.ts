@@ -32,8 +32,9 @@ jest.mock('@/lib/services/auth', () => ({
   requireAuthenticatedUser: jest.fn(),
 }));
 
+jest.mock('@/lib/services/auth/require-event-admin', () => ({ requireEventAdmin: jest.fn() }));
+
 jest.mock('@/lib/services/event', () => ({
-  requireEventAdmin: jest.fn(),
   getEventWithPlayers: jest.fn(),
 }));
 
@@ -68,7 +69,8 @@ jest.mock('@/lib/repositories/event-player-repository.db', () => ({
 
 // Import after mocking
 import { createClient } from '@/lib/supabase/server';
-import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
+import { getEventWithPlayers } from '@/lib/services/event';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';

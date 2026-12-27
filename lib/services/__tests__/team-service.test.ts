@@ -23,7 +23,7 @@ jest.mock('@/lib/services/auth', () => ({
   requireAuthenticatedUser: jest.fn(),
 }));
 
-jest.mock('@/lib/services/event', () => ({
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
   requireEventAdmin: jest.fn(),
 }));
 
@@ -33,7 +33,7 @@ jest.mock('@/lib/repositories/team-repository.db', () => ({
 
 // Import after mocking
 import { createClient } from '@/lib/supabase/server';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import * as teamRepo from '@/lib/repositories/team-repository.db';
 import { getEventTeams, computeTeamPairings, shuffle, cryptoRandomInt, type DrawEntrant } from '../team/team-service';
 

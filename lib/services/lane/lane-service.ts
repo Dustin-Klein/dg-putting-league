@@ -1,5 +1,5 @@
 import 'server-only';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { authorizeEventView, type Db } from '@/lib/services/auth';
 import { lockEvent, lockMatch, tryLockEvent, withTransaction, type Tx } from '@/lib/db/tx';
 import * as laneDb from '@/lib/repositories/lane-repository.db';

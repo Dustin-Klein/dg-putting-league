@@ -5,7 +5,7 @@ import {
   setLaneIdle,
   deleteLane,
 } from '@/lib/services/lane';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { handleError, BadRequestError } from '@/lib/errors';
 
 export const updateLaneSchema = z.object({

@@ -1,6 +1,6 @@
 import 'server-only';
 import { getEventAccessCode, getEventLink } from '@/lib/repositories/event-repository.db';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { loanPair } from '@/lib/services/lane';
 
 /** The scoring code of this event's main event or second chance, for the TV; null unless that one is in bracket play. */

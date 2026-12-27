@@ -3,7 +3,7 @@ import { slotViolations } from '@/lib/brackets/slot-integrity';
 import { BracketsManager, helpers } from 'brackets-manager';
 import type { Match, Participant, Stage, Group, Round } from 'brackets-model';
 import { Status } from 'brackets-model';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { authorizeEventView } from '@/lib/services/auth';
 import { Team } from '@/lib/services/team';
 import { autoAssignLanesTx } from '@/lib/services/lane';

@@ -6,7 +6,7 @@ import {
   resolveMatchDisplayNumber,
 } from '@/lib/services/lane';
 import { assignLaneToMatch } from '@/lib/services/bracket';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { handleError, BadRequestError } from '@/lib/errors';
 
 /**

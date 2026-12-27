@@ -3,8 +3,8 @@ import { z } from 'zod';
 import {
   getEventPayouts,
   updateEventPayouts,
-  requireEventAdmin,
 } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { handleError, BadRequestError } from '@/lib/errors';
 
 export async function GET(

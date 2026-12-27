@@ -61,8 +61,9 @@ import { lockEvents, lockLeagueHandicap } from '@/lib/db/tx';
 import { returnAllLanesTx } from '@/lib/services/lane';
 import {
   createEvent, deleteEvent, getEventForViewer, getEventPayouts, getEventsByLeagueId, getEventWithPlayers,
-  previewTeams, requireEventAdmin, updateEvent, updateEventSettings, validateEventStatusTransition,
+  previewTeams, updateEvent, updateEventSettings, validateEventStatusTransition,
 } from '../event/event-service';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 
 describe('event service Drizzle port', () => {
   const pg = { kind: 'pg' };
