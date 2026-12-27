@@ -21,6 +21,7 @@ export const changelog: ChangelogRelease[] = [
         items: [
           'Sign in and open Practice to log sets in Putting practice, play Ladder or Pressure 18 and track accuracy by distance.',
           'After a Putting practice session, see your accuracy from each distance and how it compares with your previous 30 days.',
+          'After a Ladder game, see how you climbed set by set, your best set and how your score compares with your best.',
           'Your practice sessions stay private, even if you link a player profile. The Privacy Policy explains what we save and how to delete it.',
         ],
       },

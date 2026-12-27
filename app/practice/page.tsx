@@ -54,7 +54,7 @@ export default function PracticePage() {
             <fieldset disabled={busy || !!failed || !!conflict} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> {session ? modeName[session.mode] : 'Choose a mode'}</h2>
-                {session?.finishedAt && session.mode === 'free' ? (
+                {session?.finishedAt && session.mode !== 'pressure_18' ? (
                   <span className="text-sm text-muted-foreground">Session saved</span>
                 ) : session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
               </div>
@@ -66,7 +66,7 @@ export default function PracticePage() {
               )}
               {session?.finishedAt ? (
                 <>
-                  {session.mode === 'free' ? tab === 'practice' && (
+                  {session.mode !== 'pressure_18' ? tab === 'practice' && (
                     <SessionSummary practiceFetch={practiceFetch} key={session.id} session={session} />
                   ) : (
                     <>

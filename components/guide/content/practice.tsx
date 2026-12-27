@@ -40,12 +40,18 @@ export const practicePage: GuidePage = {
       id: 'ladder',
       title: 'Ladder',
       body: (
-        <p>
-          Start at 10 ft and throw six sets of five. Make four or five to move 5 ft farther away,
-          three to stay or two or fewer to move 5 ft closer. Stay between 10 and 30 ft.
-          Each make earns 1 point at 10 ft, 2 at 15 ft, 3 at 20 ft, 4 at 25 ft and 5 at 30 ft.
-          A perfect game earns 100 points.
-        </p>
+        <>
+          <p>
+            Start at 10 ft and throw six sets of five. Make four or five to move 5 ft farther away,
+            three to stay or two or fewer to move 5 ft closer. Stay between 10 and 30 ft.
+            Each make earns 1 point at 10 ft, 2 at 15 ft, 3 at 20 ft, 4 at 25 ft and 5 at 30 ft.
+            A perfect game earns 100 points.
+          </p>
+          <p>
+            When you finish, a grid shows the distance, makes and points of each set. Below it are your best set
+            by points and the farthest distance you reached. Your score appears next to your best Ladder score.
+          </p>
+        </>
       ),
     },
     {

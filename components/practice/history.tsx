@@ -92,8 +92,8 @@ export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: Histor
         <div className="space-y-3 rounded-2xl border bg-card p-4">
           <h2 className="text-lg font-semibold">{modeName[detail.mode]}</h2>
           <p className="text-sm">{new Date(detail.finishedAt!).toLocaleString()}</p>
-          {detail.gamePoints !== null && <p>{detail.gamePoints} points · Rules v{detail.rulesVersion}</p>}
-          {detail.mode === 'free' ? (
+          {detail.mode === 'pressure_18' && <p>{detail.gamePoints} points · Rules v{detail.rulesVersion}</p>}
+          {detail.mode !== 'pressure_18' ? (
             <SessionSummary practiceFetch={practiceFetch} key={detail.id} session={detail} />
           ) : <SessionSets sets={detail.sets} />}
           <div className="flex justify-between gap-2">

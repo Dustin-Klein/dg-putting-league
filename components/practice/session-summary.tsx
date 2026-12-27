@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { PracticeFetch } from '@/lib/hooks/use-practice';
-import type { PracticeSession, PracticeUsual } from '@/lib/types/practice';
+import type { PracticeSession, PracticeStats, PracticeUsual } from '@/lib/types/practice';
+import { ladderSummary } from '@/lib/utils/practice-games';
+import { gameProgress } from '@/lib/utils/practice-rules';
 import { compareWithUsual, makeRate } from '@/lib/utils/practice-summary';
+import { LadderGrid } from './ladder-grid';
 import { SessionSets } from './session-actions';
 
 type Comparison = ReturnType<typeof compareWithUsual>;
+type SummaryProps = { session: PracticeSession; practiceFetch: PracticeFetch };
 
 const verdictText = { better: 'Better than usual', about: 'About your usual', below: 'Below your usual' };
 const count = (total: number, noun: string) => `${total} ${noun}${total === 1 ? '' : 's'}`;
@@ -85,7 +89,7 @@ function DistanceBars({ rows }: { rows: Comparison['distances'] }) {
   );
 }
 
-export function SessionSummary({ session: { id, sets }, practiceFetch }: { session: PracticeSession; practiceFetch: PracticeFetch }) {
+function FreeSummary({ session: { id, sets }, practiceFetch }: SummaryProps) {
   const [usual, setUsual] = useState<PracticeUsual | null>();
   useEffect(() => {
     const controller = new AbortController();
@@ -138,4 +142,62 @@ export function SessionSummary({ session: { id, sets }, practiceFetch }: { sessi
       </details>
     </div>
   );
+}
+
+/** Undefined while loading, null when unavailable. */
+export function useBestScore({ session: { mode, rulesVersion }, practiceFetch }: SummaryProps) {
+  const [best, setBest] = useState<number | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const response = await practiceFetch('/api/practice/stats?mode=' + mode + '&period=all', { signal, cache: 'no-store' });
+        if (!response.ok) throw response;
+        const { bests }: PracticeStats = await response.json();
+        const score = bests.find(row => row.mode === mode && row.rulesVersion === rulesVersion);
+        if (!signal.aborted) setBest(score?.gamePoints ?? null);
+      } catch {
+        if (!signal.aborted) setBest(null);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [mode, rulesVersion, practiceFetch]);
+  return best;
+}
+
+function bestText(best: number | null | undefined, points: number) {
+  if (best === undefined) return 'Checking best…';
+  if (best === null) return 'Best unavailable';
+  return best > points ? `Best ${count(best, 'pt')}` : 'Your best score';
+}
+
+function GameSummary({ session, practiceFetch }: SummaryProps) {
+  const { sets } = session;
+  const best = useBestScore({ session, practiceFetch });
+  const game = gameProgress(session);
+  const complete = game?.totalSets === sets.length;
+  const points = session.gamePoints!;
+  const makes = sets.reduce((sum, set) => sum + set.makes, 0);
+  const attempts = sets.reduce((sum, set) => sum + set.attempts, 0);
+  return (
+    <div className="space-y-5 tabular-nums">
+      <div role="status" className="flex items-end justify-between gap-3 text-sm text-muted-foreground">
+        <div>
+          <p className="font-score text-6xl leading-none font-bold text-foreground">{count(points, 'pt')}</p>
+          <p className="mt-1">{makes} of {attempts} made</p>
+        </div>
+        <div className="text-right">
+          <p className="font-bold text-foreground">{bestText(best, points)}</p>
+          {complete && <p>Reached {ladderSummary(sets).farthestFt} ft</p>}
+        </div>
+      </div>
+      {complete ? <LadderGrid sets={sets} /> : <SessionSets sets={sets} />}
+    </div>
+  );
+}
+
+export function SessionSummary(props: SummaryProps) {
+  return props.session.mode === 'free' ? <FreeSummary {...props} /> : <GameSummary {...props} />;
 }
