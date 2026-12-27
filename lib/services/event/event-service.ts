@@ -1059,15 +1059,6 @@ export async function updateEventPayouts(
 ): Promise<void> {
   const { pg } = await requireEventAdmin(eventId);
 
-  const event = await eventDb.getEventById(pg, eventId);
-  if (!event) {
-    throw new BadRequestError('Event not found');
-  }
-
-  if (event.status !== 'bracket') {
-    throw new BadRequestError('Payout structure can only be edited during bracket play');
-  }
-
   if (payoutStructure !== null) {
     const sum = payoutStructure.reduce((acc, p) => acc + p.percentage, 0);
     if (Math.abs(sum - 100) > 0.01) {
@@ -1081,5 +1072,15 @@ export async function updateEventPayouts(
     }
   }
 
-  await eventDb.updateEventPayouts(pg, eventId, payoutStructure, payoutPoolOverride);
+  await withTransaction(pg, async (tx) => {
+    await lockEvent(tx, eventId);
+    const [event] = await eventDb.lockEventRows(tx, [eventId]);
+    if (!event) {
+      throw new NotFoundError('Event not found');
+    }
+    if (event.status !== 'bracket') {
+      throw new BadRequestError('Payout structure can only be edited during bracket play');
+    }
+    await eventDb.updateEventPayouts(tx, eventId, payoutStructure, payoutPoolOverride);
+  });
 }
