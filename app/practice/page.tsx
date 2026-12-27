@@ -3,7 +3,7 @@
 import { HelpLink } from '@/components/guide/help-link';
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { PracticeStatsFilter } from '@/lib/types/practice';
+import type { PracticeStatsMode } from '@/lib/types/practice';
 import { PracticeStatsView } from '@/components/practice/stats';
 import { GameRecorder, ModePicker } from '@/components/practice/games';
 import { PracticeHistory, modeName } from '@/components/practice/history';
@@ -17,7 +17,7 @@ import { usePractice } from '@/lib/hooks/use-practice';
 import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
 
 export default function PracticePage() {
-  const [filter, setFilter] = useState<PracticeStatsFilter>({ mode: 'free', period: '30d' });
+  const [statsMode, setStatsMode] = useState<PracticeStatsMode>('free');
   const [deleting, setDeleting] = useState(false);
   const { practiceFetch, clearRemoved, session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
   const [tab, setTab] = useState('practice');
@@ -44,7 +44,7 @@ export default function PracticePage() {
           <TabsTrigger value="stats" disabled={deleting || busy || !!failed || !!conflict}>Stats</TabsTrigger>
         </TabsList>
         <TabsContent value="stats">
-          <PracticeStatsView practiceFetch={practiceFetch} filter={filter} onChange={setFilter} />
+          <PracticeStatsView practiceFetch={practiceFetch} mode={statsMode} onChange={setStatsMode} />
         </TabsContent>
         <TabsContent value="history">
           <PracticeHistory practiceFetch={practiceFetch} onRemoved={clearRemoved} onDeleting={setDeleting} />

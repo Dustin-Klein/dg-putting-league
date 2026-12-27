@@ -2,10 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PracticePage from '@/app/practice/page';
 
-const overall = {
-  sessions: 2, attempts: 15, makes: 5, accuracy: 100 / 3,
-  previous: { attempts: 10, makes: 2, accuracy: 20 }, change: 100 / 3 - 20,
-};
+const overall = { sessions: 2, attempts: 15, makes: 5, accuracy: 100 / 3 };
 const stats = { overall, distances: [{ ...overall, distanceFt: 20 }], bests: [] };
 const empty = { overall: { attempts: 0 }, distances: [], bests: [] };
 const fetchMock = jest.fn();
@@ -29,12 +26,12 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-it('defaults to recent putting practice and shows counts, precision and changes', async () => {
+it('defaults to putting practice and shows counts and precision', async () => {
   reply(stats);
   await openStats();
-  expect(fetchMock.mock.calls[1][0]).toBe('/api/practice/stats?mode=free&period=30d');
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/practice/stats?mode=free');
   expect(await screen.findByText('2 sessions · 15 attempts')).toBeInTheDocument();
-  expect(screen.getByRole('row', { name: /20 ft/ })).toHaveTextContent('5/1533.3%+13.3 ppvs 2/10');
+  expect(screen.getByRole('row', { name: /20 ft/ })).toHaveTextContent(/^20 ft5\/1533\.3%$/);
 });
 
 it('cancels stale requests, shows bests per version and refreshes on tab entry', async () => {
@@ -46,13 +43,12 @@ it('cancels stale requests, shows bests per version and refreshes on tab entry',
   await user.selectOptions(screen.getByLabelText('Mode'), 'ladder');
   expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true);
   expect(await screen.findByText(/No completed sessions/)).toBeInTheDocument();
-  await user.selectOptions(screen.getByLabelText('Period'), 'all');
+  await user.selectOptions(screen.getByLabelText('Mode'), 'all');
   expect(await screen.findByText('74 pts')).toBeInTheDocument();
   expect(screen.getByText(/Ladder · Rules v1/)).toBeInTheDocument();
-  expect(screen.queryByText('Change')).toBeNull();
   await user.click(screen.getByRole('tab', { name: 'Practice' }));
   await user.click(screen.getByRole('tab', { name: 'Stats' }));
-  expect(fetchMock.mock.calls[4][0]).toBe('/api/practice/stats?mode=ladder&period=all');
+  expect(fetchMock.mock.calls[4][0]).toBe('/api/practice/stats?mode=all');
   expect(await screen.findByText(/No completed sessions/)).toBeInTheDocument();
   expect(screen.queryByText('74 pts')).toBeNull();
 });
@@ -69,7 +65,7 @@ it.each([401, 403])('hides the practice page when a new stats read returns %i', 
   reply(stats);
   fetchMock.mockResolvedValueOnce({ ok: false, status });
   const user = await openStats();
-  await user.selectOptions(screen.getByLabelText('Period'), 'all');
+  await user.selectOptions(screen.getByLabelText('Mode'), 'all');
   expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
   expect(screen.queryByText(/sessions ·/)).toBeNull();
 });

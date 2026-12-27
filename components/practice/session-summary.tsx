@@ -152,7 +152,7 @@ function useBestScore({ session: { mode, rulesVersion }, practiceFetch }: Summar
     const { signal } = controller;
     async function load() {
       try {
-        const response = await practiceFetch('/api/practice/stats?mode=' + mode + '&period=all', { signal, cache: 'no-store' });
+        const response = await practiceFetch('/api/practice/stats?mode=' + mode, { signal, cache: 'no-store' });
         if (!response.ok) throw response;
         const { bests }: PracticeStats = await response.json();
         const score = bests.find(row => row.mode === mode && row.rulesVersion === rulesVersion);
