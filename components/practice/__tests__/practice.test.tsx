@@ -117,7 +117,7 @@ it('retains a conflicting set across reload and only adds it with explicit appro
   expect(screen.queryByText(/Pending set/)).toBeNull();
 });
 
-it('reviews sets and recovers a saved session after a lost finish response', async () => {
+it('finishes with one tap and recovers the saved session after a lost finish response', async () => {
   const session = { ...saved, sets: [{ ...set, makes: 3 }, { attempts: 2, makes: 1, distanceFt: 20 }] };
   reply(session);
   fetchMock.mockRejectedValueOnce(new Error('offline'));
@@ -125,11 +125,6 @@ it('reviews sets and recovers a saved session after a lost finish response', asy
   reply(draft);
   render(<PracticePage />);
   await click('Resume');
-  await click('Finish');
-  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Set 1 · 15 ft3/5 made', 'Set 2 · 20 ft1/2 made']);
-  await click('Cancel');
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  await click('Finish');
   await click('Finish session');
   await click('Retry');
   expect(await screen.findByText('Session saved')).toBeInTheDocument();
@@ -139,12 +134,38 @@ it('reviews sets and recovers a saved session after a lost finish response', asy
   expect(screen.queryByText('4/7')).toBeNull();
   expect(within(screen.getByRole('list', { name: 'Accuracy by distance' })).getAllByRole('listitem').map(item => item.textContent))
     .toEqual(['15 ft 60% · 3/5', '20 ft 50% · 1/2']);
-  expect(screen.getByText('Set 1 · 15 ft')).not.toBeVisible();
-  fireEvent.click(screen.getByText('All 2 sets'));
-  expect(screen.getByText('Set 1 · 15 ft')).toBeVisible();
+  expect(screen.getByText('2 sets')).toBeInTheDocument();
+  expect(screen.queryByText(/Set 1/)).toBeNull();
   expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH', 'GET']);
   await click('Practice again');
   expect(await screen.findByText('0/0')).toBeInTheDocument();
+});
+
+it('sends one request when finish is tapped twice', async () => {
+  let respond: (response: unknown) => void;
+  reply(saved);
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+  render(<PracticePage />);
+  await click('Resume');
+  const finish = screen.getByRole('button', { name: 'Finish session' });
+  act(() => {
+    finish.click();
+    finish.click();
+  });
+  expect(finish).toBeDisabled();
+  finish.click();
+  await act(async () => respond({ ok: true, status: 200, json: async () => ({ ...saved, revision: 2, finishedAt: '2026-12-25T12:00:00Z' }) }));
+  expect(await screen.findByText('Session saved')).toBeInTheDocument();
+  expect(fetchMock.mock.calls.map(call => call[1].method)).toEqual(['GET', 'PATCH']);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ action: 'finish', revision: 1 });
+});
+
+it.each([['Finish session', saved], ['Practice again', { ...saved, finishedAt: '2026-12-25T12:00:00Z' }]])('ignores a stray tap on a new "%s"', async (name, session) => {
+  reply(session);
+  render(<PracticePage />);
+  if (!session.finishedAt) await click('Resume');
+  fireEvent.click(await screen.findByRole('button', { name }), { detail: 2 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 it('only discards after confirmation and checks a missing session before starting again', async () => {
@@ -172,7 +193,6 @@ it('recovers the finished summary when a lost finish commits between retry and P
   reply({ ...saved, revision: 2, finishedAt: '2026-12-25T12:00:00Z' });
   render(<PracticePage />);
   await click('Resume');
-  await click('Finish');
   await click('Finish session');
   await click('Retry');
   expect(await screen.findByText('80%')).toBeInTheDocument();

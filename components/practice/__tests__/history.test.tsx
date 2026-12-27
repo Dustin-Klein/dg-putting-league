@@ -46,9 +46,8 @@ it('paginates, shows detail and refreshes history after an uncertain deletion', 
   expect(screen.getByText('3 of 5 putts made')).toBeInTheDocument();
   expect(screen.getByText('1 distance')).toBeInTheDocument();
   expect(screen.getByText(new Date(finished.finishedAt).toLocaleString())).toBeInTheDocument();
-  expect(screen.getByText('Set 1 · 20 ft')).not.toBeVisible();
-  fireEvent.click(screen.getByText('1 set', { selector: 'summary' }));
-  expect(screen.getByText('Set 1 · 20 ft')).toBeVisible();
+  expect(screen.getByText('1 set')).toBeInTheDocument();
+  expect(screen.queryByText(/Set 1/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(fetchMock).toHaveBeenCalledTimes(4);
@@ -87,8 +86,7 @@ it('rechecks the exact session after losing both deletion and confirmation respo
   render(<PracticePage />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Resume' }));
-  await user.click(screen.getByRole('button', { name: 'Finish' }));
-  await user.click(screen.getByRole('button', { name: 'Finish session' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Finish session' }));
   expect(await screen.findByText(/Session saved/)).toBeInTheDocument();
   await user.click(screen.getByRole('tab', { name: 'History' }));
   await user.click(await screen.findByRole('button', { name: /Putting practice/ }));
@@ -112,7 +110,7 @@ it.each([401, 403])('clears open private details when deletion returns %i', asyn
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete session' }));
   expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
-  expect(screen.queryByText('Set 1 · 20 ft')).toBeNull();
+  expect(screen.queryByText('3 of 5 putts made')).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
 

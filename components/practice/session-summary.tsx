@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import type { PracticeSession, PracticeStats, PracticeUsual } from '@/lib/types/practice';
 import { ladderSummary } from '@/lib/utils/practice-games';
@@ -7,7 +6,6 @@ import { gameProgress } from '@/lib/utils/practice-rules';
 import { compareWithUsual, count, makeRate } from '@/lib/utils/practice-summary';
 import { LadderGrid } from './ladder-grid';
 import { PressureGrid } from './pressure-grid';
-import { SessionSets } from './session-actions';
 
 type Comparison = ReturnType<typeof compareWithUsual>;
 type SummaryProps = { session: PracticeSession; practiceFetch: PracticeFetch };
@@ -133,13 +131,6 @@ function FreeSummary({ session: { id, sets }, practiceFetch }: SummaryProps) {
         )}
       </div>
       <DistanceBars rows={result.distances} />
-      <details className="group border-t text-sm">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden">
-          {sets.length === 1 ? '1 set' : `All ${sets.length} sets`}
-          <ChevronDown aria-hidden="true" className="size-4.5 group-open:rotate-180" />
-        </summary>
-        <SessionSets sets={sets} />
-      </details>
     </div>
   );
 }
@@ -194,8 +185,7 @@ function GameSummary({ session, practiceFetch }: SummaryProps) {
             complete && <p>Reached {ladderSummary(sets).farthestFt} ft</p>}
         </div>
       </div>
-      {!complete ? <SessionSets sets={sets} /> :
-        mode === 'pressure_18' ? <PressureGrid sets={sets} /> : <LadderGrid sets={sets} />}
+      {complete && (mode === 'pressure_18' ? <PressureGrid sets={sets} /> : <LadderGrid sets={sets} />)}
     </div>
   );
 }

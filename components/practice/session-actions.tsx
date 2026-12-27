@@ -2,24 +2,11 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
-import type { PracticeSet } from '@/lib/types/practice';
+import { TapGuard } from './tap-guard';
 
-export function SessionSets({ sets }: { sets: PracticeSet[] }) {
-  return (
-    <ol aria-label="Recorded sets" className="max-h-[40dvh] divide-y overflow-auto text-sm tabular-nums">
-      {sets.map((set, index) => (
-        <li key={index} className="flex justify-between py-2">
-          <span>Set {index + 1} · {set.distanceFt} ft</span>
-          <strong>{set.makes}/{set.attempts} made</strong>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export function SessionActions({ sets, canFinish, confirm }: {
-  sets: PracticeSet[];
+export function SessionActions({ canFinish, complete, confirm }: {
   canFinish: boolean;
+  complete: boolean;
   confirm: (action: 'discard' | 'finish') => void;
 }) {
   return (
@@ -40,22 +27,9 @@ export function SessionActions({ sets, canFinish, confirm }: {
         </DialogContent>
       </Dialog>
       {canFinish && (
-        <Dialog>
-          <DialogTrigger asChild><Button variant="outline">Finish</Button></DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Review session</DialogTitle>
-              <DialogDescription>Check your sets. You can’t edit them after finishing.</DialogDescription>
-            </DialogHeader>
-            <SessionSets sets={sets} />
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-              <DialogClose asChild>
-                <Button onClick={() => confirm('finish')}>Finish session</Button>
-              </DialogClose>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <TapGuard>
+          <Button variant={complete ? 'default' : 'outline'} onClick={() => confirm('finish')}>Finish session</Button>
+        </TapGuard>
       )}
     </div>
   );
