@@ -15,6 +15,13 @@ export interface Player {
   display_identifier?: string;
 }
 
+export interface SiteAdminPlayer {
+  id: string;
+  player_number: number;
+  full_name: string;
+  nickname: string | null;
+}
+
 /**
  * Player enrolled in a specific event
  */

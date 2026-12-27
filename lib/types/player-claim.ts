@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { SiteAdminPlayer } from './site-admin';
+import type { SiteAdminPlayer } from './player';
 
 export interface MyPlayerClaim {
   id: string;

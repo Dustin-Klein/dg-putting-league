@@ -9,12 +9,7 @@ export interface SiteAdminAccess {
   aal2: boolean;
 }
 
-export interface SiteAdminPlayer {
-  id: string;
-  player_number: number;
-  full_name: string;
-  nickname: string | null;
-}
+export type { SiteAdminPlayer } from './player';
 
 export const siteAdminChangeSchema = z.strictObject({
   action: z.enum(['grant', 'revoke']),

@@ -1,5 +1,7 @@
-import { eliminatedTeamIds } from './elimination';
+import { type DecidedMatch, eliminatedTeamIds } from './elimination';
 import { type BracketFormat, groupRole } from './format';
+
+export type { DecidedMatch };
 
 export interface PlacementGroup {
   id: number;
@@ -44,18 +46,6 @@ export interface EventPlacementInput {
   rounds: PlacementRound[];
   matches: PlacementMatch[];
   participants: PlacementParticipant[];
-}
-
-/** A completed match with a recorded result, reduced to what placement needs. */
-export interface DecidedMatch {
-  id: number;
-  groupNumber: number;
-  roundNumber: number;
-  /** The highest-numbered round of its group in the generated structure. */
-  isLastRoundOfGroup: boolean;
-  winnerTeamId?: string;
-  loserTeamId?: string;
-  loserSlot?: 'opponent1' | 'opponent2';
 }
 
 /**
