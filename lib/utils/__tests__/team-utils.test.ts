@@ -65,10 +65,10 @@ describe('toStartBracketRequest', () => {
   ];
   const teamPairings = [{ seed: 1, poolCombo: 'A & B', combinedScore: 3, members: [{ eventPlayerId: 'a', slot: 1 }, { eventPlayerId: 'b', slot: 2 }] }];
 
-  it('sends pool choice only for the random doubles draw', () => {
+  it('sends pools and their scores only for the random doubles draw', () => {
     const pooled: TeamPreview = { teamSize: 2, teamAssignment: 'random_pairing', players, teamPairings };
     expect(toStartBracketRequest(pooled)).toEqual({
-      poolAssignments: [{ eventPlayerId: 'a', pool: 'A' }, { eventPlayerId: 'b', pool: 'B' }],
+      poolAssignments: [{ eventPlayerId: 'a', pool: 'A', pfaScore: 1 }, { eventPlayerId: 'b', pool: 'B', pfaScore: 2 }],
       teamPairings: [{ members: teamPairings[0].members }],
     });
     const manual: TeamPreview = { ...pooled, teamAssignment: 'manual', teamPairings: [] };

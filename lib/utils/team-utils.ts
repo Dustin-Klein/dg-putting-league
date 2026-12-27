@@ -15,14 +15,15 @@ export function poolLabel(pool: 'A' | 'B' | null | undefined): string | null {
 }
 
 /**
- * Body for POST /api/event/[eventId]/start-bracket. Pool choice is sent only
- * for the random doubles draw; every other format leaves pools unset.
+ * Body for POST /api/event/[eventId]/start-bracket. Pools, with the
+ * score each was drawn from, are sent only for the random doubles draw; every other
+ * format leaves them unset.
  */
 export function toStartBracketRequest(preview: TeamPreview, teamPairings: TeamPairing[] = preview.teamPairings) {
   const pooled = preview.teamSize === 2 && preview.teamAssignment === 'random_pairing';
   return {
     ...(pooled
-      ? { poolAssignments: preview.players.map((p) => ({ eventPlayerId: p.eventPlayerId, pool: p.pool })) }
+      ? { poolAssignments: preview.players.map((p) => ({ eventPlayerId: p.eventPlayerId, pool: p.pool, pfaScore: p.pfaScore })) }
       : {}),
     teamPairings: teamPairings.map((team) => ({
       members: team.members.map((m) => ({ eventPlayerId: m.eventPlayerId, slot: m.slot })),
