@@ -161,6 +161,8 @@ export async function correctMatchScores(
   await withTransaction(pg, async (tx) => {
     await lockEvent(tx, eventId);
     const event = await getEventBracketConfig(tx, eventId, { lock: 'share' });
+    if (!event) throw new NotFoundError('Event not found');
+    if (event.status !== 'bracket') throw new BadRequestError('Event is not in bracket play');
 
     const match = await lockMatch(tx, bracketMatchId, eventId);
     if (!match) {
@@ -183,7 +185,7 @@ export async function correctMatchScores(
       throw new BadRequestError(WINNER_CHANGE_MESSAGE);
     }
 
-    const doubleGrandFinal = event?.double_grand_final ?? true;
+    const doubleGrandFinal = event.double_grand_final ?? true;
 
     await setScoreOverride(
       tx,
@@ -211,6 +213,7 @@ export async function clearScoreOverride(
   await withTransaction(pg, async (tx) => {
     const event = await getEventBracketConfig(tx, eventId, { lock: 'share' });
     if (!event) throw new NotFoundError('Event not found');
+    if (event.status !== 'bracket') throw new BadRequestError('Event is not in bracket play');
 
     const match = await lockMatch(tx, bracketMatchId, eventId);
     if (!match) throw new NotFoundError('Bracket match not found');
