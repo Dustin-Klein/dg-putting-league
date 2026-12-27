@@ -61,8 +61,8 @@ export const practicePage: GuidePage = {
         <>
           <p>
             Take one putter. Throw once from 15 ft, once from 25 ft and once from 20 ft.
-            Tap <Ui>Made</Ui> or <Ui>Missed</Ui> after each throw. Change your angle to the basket
-            after each group of three. Play six groups for a maximum of 18 points, one per make.
+            Tap <Ui>Made</Ui> or <Ui>Missed</Ui> after each throw. After all three, move to a
+            new spot around the basket and repeat. Play six spots for a maximum of 18 points, one per make.
           </p>
           <p>
             When you finish, a table shows every putt by distance and round, with totals for each. Below it are
