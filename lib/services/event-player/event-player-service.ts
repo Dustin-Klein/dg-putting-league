@@ -5,13 +5,12 @@ import {
   BadRequestError,
 } from '@/lib/errors';
 import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
-import { getEventWithPlayers } from '@/lib/services/event';
 import { PaymentType } from '@/lib/types/player';
 import { EventWithDetails } from '@/lib/types/event';
 import { lockEvent, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';
-import { getEventBracketConfig, getNewEventPlayerIds } from '@/lib/repositories/event-repository.db';
+import { getEventBracketConfig, getNewEventPlayerIds, type EventBracketConfig } from '@/lib/repositories/event-repository.db';
 import { previewEntryZones, refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 
 /** Number of months of historical frame data used for PFA scoring */
@@ -44,19 +43,24 @@ export interface PoolAssignment extends PlayerScore {
   pool: 'A' | 'B';
 }
 
-/** Authorize an event admin and require that the event still takes entries. */
-async function requireOpenEntry(eventId: string) {
-  const { pg } = await requireEventAdmin(eventId);
+/** Take the event lock, then the event row, so the status read here holds until the transaction ends. */
+async function lockEventForRosterChange(tx: Tx, eventId: string): Promise<EventBracketConfig> {
+  await lockEvent(tx, eventId);
+  // Qualification scoring holds the event row FOR SHARE without the event lock; FOR UPDATE waits for it.
+  const event = await getEventBracketConfig(tx, eventId, { lock: 'update' });
+  if (!event) throw new NotFoundError('Event not found');
+  return event;
+}
 
-  // Check event status - players can only be added when event is in pre-bracket status
-  const event = await getEventWithPlayers(eventId);
+async function lockOpenEntry(tx: Tx, eventId: string): Promise<EventBracketConfig> {
+  const event = await lockEventForRosterChange(tx, eventId);
   if (event.status !== 'pre-bracket') {
     throw new BadRequestError('Players can only be added to events in pre-bracket status');
   }
-  return { pg, event };
+  return event;
 }
 
-async function enterPlayer(tx: Tx, event: EventWithDetails, playerId: string) {
+async function enterPlayer(tx: Tx, event: EventBracketConfig, playerId: string) {
   const insertedId = await eventPlayerRepo.insertEventPlayer(tx, event.id, playerId, event.putt_distance_ft);
   // A handicap entry gets the player's zone (opening their first period if needed).
   await refreshEntrySnapshots(tx, event.id, { entryIds: [insertedId] });
@@ -71,9 +75,10 @@ async function enterPlayer(tx: Tx, event: EventWithDetails, playerId: string) {
  * Add a player to an event
  */
 export async function addPlayerToEvent(eventId: string, playerId: string) {
-  const { pg, event } = await requireOpenEntry(eventId);
+  const { pg } = await requireEventAdmin(eventId);
 
   return withTransaction(pg, async (tx) => {
+    const event = await lockOpenEntry(tx, eventId);
     const existingPlayer = await eventPlayerRepo.getEventPlayerByPlayerAndEvent(tx, eventId, playerId);
     if (existingPlayer) throw new BadRequestError('Player is already in this event');
     return enterPlayer(tx, event, playerId);
@@ -88,9 +93,10 @@ export async function createPlayerInEvent(
   eventId: string,
   input: { name: string; email: string; nickname?: string; defaultPool?: 'A' | 'B' }
 ) {
-  const { pg, event } = await requireOpenEntry(eventId);
+  const { pg } = await requireEventAdmin(eventId);
 
   return withTransaction(pg, async (tx) => {
+    const event = await lockOpenEntry(tx, eventId);
     const player = await insertPlayer(tx, {
       full_name: input.name,
       email: input.email,
@@ -127,13 +133,13 @@ export async function removePlayerFromEvent(
 
   const { pg } = await requireEventAdmin(eventId);
 
-  // Check event status - players can only be removed when event is in pre-bracket status
-  const event = await getEventWithPlayers(eventId);
-  if (event.status !== 'pre-bracket') {
-    throw new BadRequestError('Players can only be removed from events in pre-bracket status');
-  }
-
-  await eventPlayerRepo.deleteEventPlayer(pg, eventId, eventPlayerId);
+  await withTransaction(pg, async (tx) => {
+    const event = await lockEventForRosterChange(tx, eventId);
+    if (event.status !== 'pre-bracket') {
+      throw new BadRequestError('Players can only be removed from events in pre-bracket status');
+    }
+    await eventPlayerRepo.deleteEventPlayer(tx, eventId, eventPlayerId);
+  });
 
   return { success: true };
 }
@@ -146,10 +152,7 @@ export async function removeUnpaidPlayers(eventId: string, eventPlayerIds: strin
   const { pg } = await requireEventAdmin(eventId);
 
   return withTransaction(pg, async (tx) => {
-    await lockEvent(tx, eventId);
-    // Qualification scoring holds the event row FOR SHARE without the event lock; FOR UPDATE waits for it.
-    const event = await getEventBracketConfig(tx, eventId, { lock: 'update' });
-    if (!event) throw new NotFoundError('Event not found');
+    const event = await lockEventForRosterChange(tx, eventId);
     if (event.status !== 'pre-bracket') {
       throw new BadRequestError(event.status === 'created'
         ? 'Registration isn’t open for this event yet'
