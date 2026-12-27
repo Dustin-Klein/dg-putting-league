@@ -70,6 +70,83 @@ it('has no comparison without history', async () => {
   expect(screen.queryByText(/usual|history|previous|unavailable/i)).toBeNull();
 });
 
+describe('games', () => {
+  const ladder: PracticeSession = {
+    ...session([at(10, 5, 5), at(15, 4, 5), at(20, 4, 5), at(25, 2, 5), at(20, 3, 5), at(20, 4, 5)]), mode: 'ladder', gamePoints: 54,
+  };
+  const showGame = (game: PracticeSession, reply: Promise<Response>) =>
+    render(<SessionSummary session={game} practiceFetch={jest.fn().mockReturnValue(reply)} />);
+  const bests = (...rows: [PracticeSession['mode'], number, number][]) =>
+    Promise.resolve(response({ bests: rows.map(([mode, rulesVersion, gamePoints]) => ({ mode, rulesVersion, gamePoints })) }));
+
+  it('shows a Ladder score with the best for the same mode and rules', async () => {
+    showGame(ladder, bests(['pressure_18', 1, 18], ['ladder', 2, 90], ['ladder', 1, 61]));
+    expect(screen.getByText('Checking best…')).toBeInTheDocument();
+    expect(await screen.findByText('Best 61 pts')).toBeInTheDocument();
+    expect(screen.getByText('54 pts')).toBeInTheDocument();
+    expect(screen.getByText('22 of 30 made')).toBeInTheDocument();
+    expect(screen.getByText('Reached 25 ft')).toBeInTheDocument();
+    expect(screen.getByText('Set 4: 25 ft, 2 of 5, 8 points')).toBeInTheDocument();
+  });
+
+  it('celebrates a best score, ties included', async () => {
+    showGame(ladder, bests(['ladder', 1, 54]));
+    expect(await screen.findByText('Your best score')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['fails', Promise.resolve(response(null, 500))],
+    ['has no matching score', bests(['ladder', 2, 90])],
+  ])('keeps the score and grid when the best lookup %s', async (_, reply) => {
+    showGame(ladder, reply);
+    expect(await screen.findByText('Best unavailable')).toBeInTheDocument();
+    expect(screen.getByText('54 pts')).toBeInTheDocument();
+    expect(screen.getByText('Your climb')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['unknown rules', { rulesVersion: 2 }],
+    ['an incomplete set list', { sets: ladder.sets.slice(0, 5) }],
+  ])('shows the score and plain rows for %s', async (_, change) => {
+    showGame({ ...ladder, ...change }, bests(['ladder', 1, 61], ['ladder', 2, 61]));
+    expect(await screen.findByText('Best 61 pts')).toBeInTheDocument();
+    expect(screen.getByText('54 pts')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Recorded sets' })).toBeInTheDocument();
+    expect(screen.queryByText('Your climb')).toBeNull();
+    expect(screen.queryByText(/^Reached/)).toBeNull();
+  });
+
+  it.each([
+    ['Ladder', ladder, 'Reached 25 ft'],
+  ])('shows a finished %s on the practice page and in History', async (name, game, detail) => {
+    const originalFetch = global.fetch;
+    const { sets, ...row } = game;
+    global.fetch = (async (url: string, init: RequestInit) => {
+      if (url.startsWith('/api/practice/stats')) return bests([game.mode, 1, game.gamePoints! + 2]);
+      if (url === '/api/practice/sessions') return response({ sessions: [{ ...row, makes: 0, attempts: 0 }], nextCursor: null });
+      if (url === '/api/practice/current') return response({ ...game, finishedAt: null, gamePoints: null });
+      return response(init.method === 'PATCH' || url.endsWith(game.id) ? { ...row, sets } : null);
+    }) as typeof fetch;
+    try {
+      const user = userEvent.setup();
+      render(<PracticePage />);
+      for (const button of ['Resume', 'Finish', 'Finish session']) await user.click(await screen.findByRole('button', { name: button }));
+      expect(await screen.findByText(detail)).toBeInTheDocument();
+      expect(screen.getByText('Session saved')).toBeInTheDocument();
+      expect(screen.queryByRole('list', { name: 'Recorded sets' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled();
+      await user.click(screen.getByRole('tab', { name: 'History' }));
+      expect(screen.queryByText(detail)).toBeNull();
+      await user.click(await screen.findByRole('button', { name: new RegExp(name) }));
+      expect(await screen.findByText(detail)).toBeInTheDocument();
+      expect(screen.getByText(`${game.gamePoints} pts`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+});
+
 describe('on the practice page', () => {
   const originalFetch = global.fetch;
   const usual = jest.fn();

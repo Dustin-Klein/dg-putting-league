@@ -1,9 +1,10 @@
 import type { PracticeFetch } from '@/lib/hooks/use-practice';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { PRACTICE_MODES, type PracticeMode, type PracticeSession, type PracticeSet, type PracticeStats } from '@/lib/types/practice';
+import { PRACTICE_MODES, type PracticeMode, type PracticeSession, type PracticeSet } from '@/lib/types/practice';
 import type { GameProgress } from '@/lib/utils/practice-rules';
 import { modeName } from './history';
+import { useBestScore } from './session-summary';
 
 const instructions = {
   free: 'Choose a distance and record each set. Only you can see your results.',
@@ -67,25 +68,8 @@ export function GameRecorder({ game, count, save }: {
 }
 
 export function GameResult({ session, practiceFetch }: { session: PracticeSession; practiceFetch: PracticeFetch }) {
-  const { mode, rulesVersion, gamePoints } = session;
-  const [best, setBest] = useState<number | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    async function load() {
-      try {
-        const response = await practiceFetch('/api/practice/stats?mode=' + mode + '&period=all', { signal, cache: 'no-store' });
-        if (!response.ok) throw response;
-        const { bests }: PracticeStats = await response.json();
-        const score = bests.find(row => row.mode === mode && row.rulesVersion === rulesVersion);
-        if (!signal.aborted) setBest(score?.gamePoints ?? null);
-      } catch {
-        if (!signal.aborted) setBest(null);
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [mode, rulesVersion, practiceFetch]);
+  const { rulesVersion, gamePoints } = session;
+  const best = useBestScore({ session, practiceFetch });
 
   return (
     <div role="status" className="rounded-lg bg-muted p-4 text-center">
