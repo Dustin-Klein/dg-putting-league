@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, count, eq, inArray, isNull, lte, notExists, sql, type SQL } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
-import { bracket_match, event_players, events, frame_results, match_frames } from '@/lib/db/schema';
+import { bracket_match, event_players, events, frame_results, match_frames, team_members } from '@/lib/db/schema';
 
 export interface FrameResultForMatch {
   id: string;
@@ -92,28 +92,29 @@ export async function getScoredFrameNumbers(ex: Executor, bracketMatchId: number
   return rows.map((row) => row.frame_number);
 }
 
-export async function getRegulationFrameResults(
+export async function getTeamFrameResultsThrough(
   ex: Executor,
   bracketMatchId: number,
   throughFrame: number,
-  eventPlayerIds: string[]
-): Promise<Array<{ frame_number: number; event_player_id: string }>> {
-  if (eventPlayerIds.length === 0) return [];
+  teamIds: string[]
+) {
   return ex
     .select({
       frame_number: match_frames.frame_number,
       event_player_id: frame_results.event_player_id,
+      team_id: team_members.team_id,
+      points_earned: frame_results.points_earned,
     })
     .from(match_frames)
     .innerJoin(frame_results, eq(frame_results.match_frame_id, match_frames.id))
+    .innerJoin(team_members, eq(team_members.event_player_id, frame_results.event_player_id))
     .where(
       and(
         eq(match_frames.bracket_match_id, bracketMatchId),
         lte(match_frames.frame_number, throughFrame),
-        inArray(frame_results.event_player_id, eventPlayerIds)
+        inArray(team_members.team_id, teamIds)
       )
-    )
-    .orderBy(asc(match_frames.frame_number), asc(frame_results.event_player_id));
+    );
 }
 
 /**

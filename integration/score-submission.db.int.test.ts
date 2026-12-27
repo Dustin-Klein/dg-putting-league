@@ -114,14 +114,14 @@ describe('recordFrameScores', () => {
   it('marks frames beyond the regulation count as overtime', async () => {
     await withRollback(db, async (tx) => {
       const event = await seedBracket(tx, { teams: 4, bracketFrameCount: 5 });
-      const { match, team1 } = await firstReadyMatch(tx, event.eventId);
+      const { match, team1, team2 } = await firstReadyMatch(tx, event.eventId);
       for (let frameNumber = 1; frameNumber <= 6; frameNumber++) {
         await recordFrameScores(tx, {
           eventId: event.eventId,
           matchId: match.id,
           frameNumber,
           scorer: 'public',
-          scores: [{ event_player_id: team1[0], putts_made: 2 }],
+          scores: [...team1, ...team2].map((event_player_id) => ({ event_player_id, putts_made: 2 })),
         });
       }
       const frames = await tx.select().from(match_frames).where(eq(match_frames.bracket_match_id, match.id));
@@ -152,7 +152,7 @@ describe('recordFrameScores', () => {
 
   it('rejects filling past a historical gap but allows re-scoring frames beyond it', async () => {
     await withRollback(db, async (tx) => {
-      const event = await seedBracket(tx, { teams: 4 });
+      const event = await seedBracket(tx, { teams: 4, bracketFrameCount: 10 });
       const { match, team1 } = await firstReadyMatch(tx, event.eventId);
       const input = {
         eventId: event.eventId,
@@ -164,7 +164,7 @@ describe('recordFrameScores', () => {
       // Legacy data: frame 10 scored while 2–9 are missing.
       const [frame10] = await tx
         .insert(match_frames)
-        .values({ bracket_match_id: match.id, frame_number: 10, is_overtime: true })
+        .values({ bracket_match_id: match.id, frame_number: 10, is_overtime: false })
         .returning({ id: match_frames.id });
       await tx.insert(frame_results).values({
         match_frame_id: frame10.id,
