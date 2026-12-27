@@ -4,6 +4,8 @@
  * Tests connect as `app_server`, the role the app uses, so missing grants fail here
  * too. Override with TEST_DATABASE_URL.
  */
+import { setTimeout as delay } from 'node:timers/promises';
+import { sql } from 'drizzle-orm';
 import { _createDbForTests, closeDb, type Db } from '@/lib/db/client';
 import type { Tx } from '@/lib/db/tx';
 
@@ -15,6 +17,20 @@ export function createTestDb(max = 10): Db {
 }
 
 export { closeDb };
+
+export async function waitForBlockedBy(tx: Tx): Promise<void> {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const waiting = await tx.execute(sql`
+      select 1 from pg_locks
+      where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))
+      limit 1
+    `);
+    if (waiting.length) return;
+    await delay(10);
+  }
+  throw new Error('Expected a blocked connection');
+}
 
 class Rollback extends Error {}
 

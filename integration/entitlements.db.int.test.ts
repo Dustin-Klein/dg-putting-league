@@ -20,7 +20,7 @@ import { reopenRegistrationDb } from '@/lib/services/event/reopen-registration';
 import { deleteSiteLeague } from '@/lib/services/site-admin/oversight';
 import { deleteLeague, deleteLeagueTx, lockLeagueForDelete } from '@/lib/services/league/league-service';
 import { restoreCopyTx } from '@/lib/services/site-admin/restore';
-import { closeDb, createTestDb, withRollback } from './db/harness';
+import { closeDb, createTestDb, waitForBlockedBy, withRollback } from './db/harness';
 import { buildDeterministicPairings, cleanupLeague, seedBracket, seedEvent, seedLeague } from './db/seed';
 import { playOutBracket } from './db/play';
 import { testUsers } from './db/users';
@@ -376,6 +376,11 @@ it('returns and reclaims a transferred night only for the original owner', () =>
     expect(await countOwnerNights(tx, coAdmin)).toBe(0);
   }));
 
+it('times out when no connection is waiting on the transaction', () =>
+  withRollback(db, async tx => {
+    await expect(waitForBlockedBy(tx)).rejects.toThrow('Expected a blocked connection');
+  }));
+
 describe('concurrent ownership and deletion', () => {
   const admin = postgres(process.env.TEST_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres');
   let third: string;
@@ -396,15 +401,6 @@ describe('concurrent ownership and deletion', () => {
     for (const id of [leagueId, other]) await cleanupLeague(db, { leagueId: id });
   });
   afterAll(() => admin.end());
-
-  async function waitForBlock(tx: Tx) {
-    const deadline = Date.now() + 3000;
-    while (Date.now() < deadline) {
-      if ((await tx.execute(sql`select 1 from pg_locks where not granted
-        and pg_backend_pid() = any(pg_blocking_pids(pid))`)).length) return;
-    }
-    throw new Error('Expected a blocked connection');
-  }
 
   it('records concurrent nights across leagues under open-ended coverage beyond the limit', async () => {
     await db.insert(owner_comps).values({ owner_id: owner });
@@ -454,7 +450,7 @@ describe('concurrent ownership and deletion', () => {
     await mockOtherDb.transaction(async tx => {
       await transferOwner(tx, leagueId.toUpperCase(), coAdmin);
       create = main(leagueId);
-      await waitForBlock(tx);
+      await waitForBlockedBy(tx);
     });
     await create;
     expect(await countOwnerNights(db, coAdmin)).toBe(1);
@@ -465,7 +461,7 @@ describe('concurrent ownership and deletion', () => {
     await db.transaction(async blocker => {
       await lockLeagueHandicap(blocker, leagueId);
       create = main(leagueId);
-      await waitForBlock(blocker);
+      await waitForBlockedBy(blocker);
       await mockOtherDb.transaction(tx => transferOwner(tx, leagueId, coAdmin));
       await mockOtherDb.transaction(tx => transferOwner(tx, leagueId, third));
     });
@@ -481,11 +477,11 @@ describe('concurrent ownership and deletion', () => {
       await mockOtherDb.transaction(async tx => {
         await transferOwner(tx, leagueId, coAdmin);
         create = main(leagueId);
-        await waitForBlock(tx);
+        await waitForBlockedBy(tx);
       });
       back = mockOtherDb.transaction(tx => transferOwner(tx, leagueId, owner));
       await create;
-      await waitForBlock(creator);
+      await waitForBlockedBy(creator);
     });
     await back;
     expect(await countOwnerNights(db, coAdmin)).toBe(1);
@@ -498,7 +494,7 @@ describe('concurrent ownership and deletion', () => {
       mockPg = tx;
       await main(leagueId);
       transfer = mockOtherDb.transaction(otherTx => transferOwner(otherTx, leagueId, coAdmin));
-      await waitForBlock(tx);
+      await waitForBlockedBy(tx);
     });
     await transfer;
     expect(await countOwnerNights(db, owner)).toBe(1);
@@ -514,7 +510,7 @@ describe('concurrent ownership and deletion', () => {
       const id = deleted?.id ?? (await main(leagueId)).id;
       mockPg = mockOtherDb;
       deletion = deleteLeague(leagueId);
-      await waitForBlock(tx);
+      await waitForBlockedBy(tx);
       return id;
     });
     await expect(deletion).rejects.toMatchObject({ name: 'ConflictError', message: expect.stringMatching(/League events changed/) });
@@ -531,7 +527,7 @@ describe('concurrent ownership and deletion', () => {
       await deleteLeague(leagueId);
       mockPg = mockOtherDb;
       pending = deleted ? mockOtherDb.transaction(t => restore(t, deleted.id)) : main(leagueId);
-      await waitForBlock(tx);
+      await waitForBlockedBy(tx);
     });
     if (deleted) await expect(pending).rejects.toMatchObject({ name: 'ConflictError' });
     else await expect(pending).rejects.toMatchObject({ cause: { code: '23503' } });
