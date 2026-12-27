@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PracticePage from '@/app/practice/page';
 
@@ -37,7 +37,7 @@ it('starts Ladder with fixed stations and prevents replay onto another station',
   await click('Resume');
   expect(screen.getByText('15 ft')).toBeInTheDocument();
   expect(screen.getByText('4 pts')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Finish session' })).toBeNull();
 });
 
 it('undoes the last pressure putt, checks a tied best for the matching version and replays', async () => {
@@ -58,13 +58,13 @@ it('undoes the last pressure putt, checks a tied best for the matching version a
   await click('Resume');
   await click('Undo');
   expect(screen.getByText('20 ft')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Finish session' })).toBeNull();
   await click('Made');
   expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toMatchObject({ attempts: 1, distanceFt: 20, makes: 1 });
-  await click('Finish');
-  await click('Finish session');
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish session' }));
   expect(await screen.findByText('Your best score')).toBeInTheDocument();
-  await click('Play again');
+  fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+  await screen.findByText('0 pts');
   expect(JSON.parse(fetchMock.mock.calls[5][1].body).mode).toBe('pressure_18');
   expect(screen.getByText('15 ft')).toBeInTheDocument();
   expect(screen.getByText('0 pts')).toBeInTheDocument();

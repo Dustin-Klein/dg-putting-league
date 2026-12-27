@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PracticePage from '@/app/practice/page';
 import type { PracticeSession, PracticeSet } from '@/lib/types/practice';
@@ -128,11 +128,12 @@ describe('games', () => {
   it.each([
     ['unknown rules', { rulesVersion: 2 }],
     ['an incomplete set list', { sets: ladder.sets.slice(0, 5) }],
-  ])('shows the score and plain rows for %s', async (_, change) => {
+  ])('shows only the score and makes for %s', async (_, change) => {
     showGame({ ...ladder, ...change }, bests(['ladder', 1, 61], ['ladder', 2, 61]));
     expect(await screen.findByText('Best 61 pts')).toBeInTheDocument();
     expect(screen.getByText('54 pts')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Recorded sets' })).toBeInTheDocument();
+    expect(screen.getByText(/of (25|30) made$/)).toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).toBeNull();
     expect(screen.queryByText('Your climb')).toBeNull();
     expect(screen.queryByText(/^Reached/)).toBeNull();
   });
@@ -152,10 +153,9 @@ describe('games', () => {
     try {
       const user = userEvent.setup();
       render(<PracticePage />);
-      for (const button of ['Resume', 'Finish', 'Finish session']) await user.click(await screen.findByRole('button', { name: button }));
+      for (const button of ['Resume', 'Finish session']) fireEvent.click(await screen.findByRole('button', { name: button }));
       expect(await screen.findByText(detail)).toBeInTheDocument();
       expect(screen.getByText('Session saved')).toBeInTheDocument();
-      expect(screen.queryByRole('list', { name: 'Recorded sets' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled();
       await user.click(screen.getByRole('tab', { name: 'History' }));
       expect(screen.queryByText(detail)).toBeNull();
@@ -187,7 +187,7 @@ describe('on the practice page', () => {
   async function finish() {
     const user = userEvent.setup();
     render(<PracticePage />);
-    for (const name of ['Resume', 'Finish', 'Finish session']) await user.click(await screen.findByRole('button', { name }));
+    for (const name of ['Resume', 'Finish session']) fireEvent.click(await screen.findByRole('button', { name }));
     return user;
   }
 

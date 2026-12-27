@@ -12,6 +12,7 @@ import { Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SessionActions } from '@/components/practice/session-actions';
 import { SessionSummary } from '@/components/practice/session-summary';
+import { TapGuard } from '@/components/practice/tap-guard';
 import { FreeRecorder } from '@/components/practice/free-recorder';
 import { usePractice } from '@/lib/hooks/use-practice';
 import { FREE_SET_LIMIT, gameProgress } from '@/lib/utils/practice-rules';
@@ -22,6 +23,7 @@ export default function PracticePage() {
   const { practiceFetch, clearRemoved, session, active, signedOut, status, busy, failed, waiting, conflict, dismiss, retry, start, resume, record } = usePractice();
   const [tab, setTab] = useState('practice');
   const game = session && gameProgress(session);
+  const complete = game?.next === null;
   const pending = failed?.action === 'append' ? failed : conflict;
   const sets = session?.sets ?? [];
   const last = sets.at(-1);
@@ -67,10 +69,12 @@ export default function PracticePage() {
               {session?.finishedAt ? (
                 <>
                   {tab === 'practice' && <SessionSummary practiceFetch={practiceFetch} key={session.id} session={session} />}
-                  <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
-                    {session.mode === 'free' ? 'Practice again' : 'Play again'}
-                  </Button>
-                  <Button className="w-full" variant="outline" onClick={() => clearRemoved(session.id)}>Choose another mode</Button>
+                  <TapGuard>
+                    <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
+                      {session.mode === 'free' ? 'Practice again' : 'Play again'}
+                    </Button>
+                    <Button className="w-full" variant="outline" onClick={() => clearRemoved(session.id)}>Choose another mode</Button>
+                  </TapGuard>
                 </>
               ) : !session ? (
                 <ModePicker start={start} />
@@ -89,7 +93,8 @@ export default function PracticePage() {
                 <FreeRecorder key={session.id} last={last} save={set => record({ action: 'append', ...set })} />
               )}
               {session && !session.finishedAt && (
-                <SessionActions sets={sets} canFinish={active && !!last && (session.mode === 'free' || game?.next === null)} confirm={action => record({ action })} />
+                <SessionActions canFinish={active && !!last && (session.mode === 'free' || complete)} complete={complete}
+                  confirm={action => record({ action })} />
               )}
             </fieldset>
           )}

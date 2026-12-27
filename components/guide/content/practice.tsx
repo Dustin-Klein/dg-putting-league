@@ -77,8 +77,8 @@ export const practicePage: GuidePage = {
       body: (
         <>
           <p>
-            Tap <Ui>Undo</Ui> to correct the last entry. Tap <Ui>Finish</Ui> to review your sets,
-            then <Ui>Finish session</Ui> to save the result. Finished sessions cannot be edited.
+            Tap <Ui>Undo</Ui> to correct the last entry. Tap <Ui>Finish session</Ui> to save
+            the session and see your results. Finished sessions cannot be edited.
             Open <Ui>History</Ui> to review or permanently delete one.
           </p>
           <p>
