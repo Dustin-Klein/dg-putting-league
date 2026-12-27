@@ -73,7 +73,7 @@ export type DrawEntrant = TeamEntrant & { pool?: 'A' | 'B' | null };
 
 /**
  * Compute team pairings for an event's format without persisting.
- * Used by the team preview and by transitionEventToBracket.
+ * Used by the team preview and by startBracketPlay.
  *
  * - random_pairing, size 2: randomly pairs Pool A players with Pool B players.
  * - random_pairing, size 1: one team per player.
