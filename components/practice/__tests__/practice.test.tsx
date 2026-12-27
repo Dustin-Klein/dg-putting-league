@@ -5,6 +5,7 @@ const draft = { id: 'session-id', mode: 'free', revision: 0, sets: [], finishedA
 const set = { attempts: 5, makes: 4, distanceFt: 15 };
 const saved = { ...draft, revision: 1, sets: [set] };
 const fetchMock = jest.fn();
+const usualMock = jest.fn();
 const originalFetch = global.fetch;
 function reply(body: unknown, status = 200) {
   fetchMock.mockResolvedValueOnce({ ok: status === 200, status, json: async () => body, headers: new Headers({ 'Retry-After': '2' }) });
@@ -14,7 +15,9 @@ async function click(name: string) {
 }
 
 beforeEach(() => {
-  global.fetch = fetchMock.mockReset();
+  fetchMock.mockReset();
+  usualMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ distances: [] }) });
+  global.fetch = ((url: string, init: RequestInit) => (url.endsWith('/usual') ? usualMock : fetchMock)(url, init)) as typeof fetch;
 });
 afterEach(() => {
   global.fetch = originalFetch;

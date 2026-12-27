@@ -70,6 +70,13 @@ export const practicePage: GuidePage = {
             Open <Ui>History</Ui> to review or permanently delete one.
           </p>
           <p>
+            A finished Putting practice shows your accuracy from each distance and compares it with your usual:
+            your other Putting practice sessions from the 30 days before you finished. A distance needs at least
+            10 earlier putts to have a usual rate. The overall result uses only those distances and appears when
+            they cover at least half of the session. <Ui>About your usual</Ui> means the difference is under
+            3 percentage points or less than one putt.
+          </p>
+          <p>
             <Ui>Stats</Ui> counts only finished sessions. Accuracy is total makes divided by attempts.
             The 30-day view compares the last 30 days with the 30 days before that. Going from 50% to 60%
             means you improved by 10 percentage points. Personal bests compare scores under the same game rules.

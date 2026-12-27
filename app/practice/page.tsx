@@ -66,7 +66,9 @@ export default function PracticePage() {
               )}
               {session?.finishedAt ? (
                 <>
-                  {session.mode === 'free' ? <SessionSummary session={session} /> : (
+                  {session.mode === 'free' ? tab === 'practice' && (
+                    <SessionSummary practiceFetch={practiceFetch} key={session.id} session={session} />
+                  ) : (
                     <>
                       <p className="font-semibold">Session saved · {(100 * makes / attempts).toFixed(1)}% made</p>
                       {tab === 'practice' && <GameResult practiceFetch={practiceFetch} key={session.id} session={session} />}
