@@ -19,7 +19,7 @@ export const changelog: ChangelogRelease[] = [
       {
         title: 'New',
         items: [
-          'Sign in and open Practice to record putting sets, play Ladder or Pressure 18 and track accuracy by distance.',
+          'Sign in and open Practice to log sets in Putting practice, play Ladder or Pressure 18 and track accuracy by distance.',
           'Your practice sessions stay private, even if you link a player profile. The Privacy Policy explains what we save and how to delete it.',
         ],
       },

@@ -21,6 +21,16 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+it('names the default mode apart from the page', async () => {
+  reply(null);
+  reply(draft);
+  render(<PracticePage />);
+  expect(screen.getByRole('heading', { level: 1, name: 'Practice' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Putting practice', pressed: true })).toBeInTheDocument();
+  await click('Start');
+  expect(await screen.findByRole('heading', { level: 2, name: 'Putting practice' })).toBeInTheDocument();
+});
+
 it('starts, saves at the default station, undoes, and records custom sets', async () => {
   reply(null);
   reply(draft);

@@ -29,7 +29,7 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-it('defaults to recent free practice and shows counts, precision and changes', async () => {
+it('defaults to recent putting practice and shows counts, precision and changes', async () => {
   reply(stats);
   await openStats();
   expect(fetchMock.mock.calls[1][0]).toBe('/api/practice/stats?mode=free&period=30d');

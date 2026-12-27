@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // Keep a real clock for Supabase's short-lived session, independent of pages.spec.ts.
-test('private free practice recorder', async ({ page, request, isMobile }) => {
+test('private putting practice recorder', async ({ page, request, isMobile }) => {
   test.skip(!isMobile, 'Phone recorder');
   const auth = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
   expect(['127.0.0.1', 'localhost']).toContain(auth.hostname);

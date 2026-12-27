@@ -8,7 +8,7 @@ import {
 import type { PracticeHistoryPage, PracticeSession } from '@/lib/types/practice';
 import { SessionSets } from './session-actions';
 
-export const modeName = { free: 'Free practice', ladder: 'Ladder', pressure_18: 'Pressure 18' };
+export const modeName = { free: 'Putting practice', ladder: 'Ladder', pressure_18: 'Pressure 18' };
 const path = '/api/practice/sessions';
 
 type HistoryProps = {

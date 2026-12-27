@@ -38,7 +38,7 @@ it('paginates, shows detail and refreshes history after an uncertain deletion', 
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
   expect(await screen.findByText('12 pts')).toBeInTheDocument();
   expect(fetchMock.mock.calls[2][0]).toBe('/api/practice/sessions?cursor=date%7Csession-id');
-  fireEvent.click(screen.getByRole('button', { name: /Free practice/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Putting practice/ }));
   expect(await screen.findByText('Set 1 · 20 ft')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -82,7 +82,7 @@ it('rechecks the exact session after losing both deletion and confirmation respo
   await user.click(screen.getByRole('button', { name: 'Finish session' }));
   expect(await screen.findByText(/Session saved/)).toBeInTheDocument();
   await user.click(screen.getByRole('tab', { name: 'History' }));
-  await user.click(await screen.findByRole('button', { name: /Free practice/ }));
+  await user.click(await screen.findByRole('button', { name: /Putting practice/ }));
   await user.click(await screen.findByRole('button', { name: 'Delete' }));
   await user.click(screen.getByRole('button', { name: 'Delete session' }));
   await user.click(await screen.findByRole('button', { name: 'Reload' }));
@@ -99,7 +99,7 @@ it.each([401, 403])('clears open private details when deletion returns %i', asyn
   reply(finished);
   reply(null, status);
   await openHistory();
-  fireEvent.click(await screen.findByRole('button', { name: /Free practice/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Putting practice/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete session' }));
   expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
