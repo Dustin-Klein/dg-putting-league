@@ -150,10 +150,6 @@ export async function getEventHandicapContext(ex: Executor, eventId: string): Pr
   return row ? { ...row, putt_distance_ft: toNumber(row.putt_distance_ft) } : null;
 }
 
-export async function setEventHandicapEnabled(ex: Executor, eventId: string, enabled: boolean): Promise<void> {
-  await ex.update(events).set({ handicap_enabled: enabled }).where(eq(events.id, eventId));
-}
-
 export async function getEventZoneDistances(ex: Executor, eventId: string): Promise<ZoneDefinition[]> {
   const rows = await ex.select({ zone: event_zone_distances.zone, distance_ft: event_zone_distances.distance_ft })
     .from(event_zone_distances)

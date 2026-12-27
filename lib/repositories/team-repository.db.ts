@@ -158,24 +158,6 @@ export async function getPublicTeamsByParticipantIds(
   return result;
 }
 
-export async function getTeamFromParticipant(
-  ex: Executor,
-  eventId: string,
-  participantId: number | null
-): Promise<TeamWithPlayers | null> {
-  if (!participantId) return null;
-  return (await getTeamsByParticipantIds(ex, eventId, [participantId])).get(participantId) ?? null;
-}
-
-export async function getPublicTeamFromParticipant(
-  ex: Executor,
-  eventId: string,
-  participantId: number | null
-): Promise<PublicTeamWithPlayers | null> {
-  if (!participantId) return null;
-  return (await getPublicTeamsByParticipantIds(ex, eventId, [participantId])).get(participantId) ?? null;
-}
-
 export async function getFullTeamsForEvent(ex: Executor, eventId: string, includePaymentType = true): Promise<Team[]> {
   const rows = await ex
     .select({

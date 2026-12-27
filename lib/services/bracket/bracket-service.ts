@@ -1247,17 +1247,8 @@ export async function resetMatchResult(
 /**
  * Archive the grand final reset match and release its lane.
  * Called when double_grand_final is toggled off to reconcile bracket state.
+ * Caller must hold the event advisory lock.
  */
-export async function archiveGrandFinalResetMatch(eventId: string): Promise<void> {
-  const { pg } = await requireEventAdmin(eventId);
-
-  await withTransaction(pg, async (tx) => {
-    await lockEvent(tx, eventId);
-    await archiveGrandFinalResetMatchTx(tx, eventId);
-  });
-}
-
-/** Transactional core. Caller must hold the event advisory lock. */
 export async function archiveGrandFinalResetMatchTx(tx: Tx, eventId: string): Promise<void> {
   const gfGroupId = await bracketDb.getGrandFinalGroupId(tx, eventId, GRAND_FINAL_GROUP_NUMBER);
   if (gfGroupId == null) return;
@@ -1303,17 +1294,8 @@ function getReenabledResetStatus(
 
 /**
  * Restore/reconcile the grand final reset match when double_grand_final is toggled on.
+ * Caller must hold the event advisory lock.
  */
-export async function restoreGrandFinalResetMatch(eventId: string): Promise<void> {
-  const { pg } = await requireEventAdmin(eventId);
-
-  await withTransaction(pg, async (tx) => {
-    await lockEvent(tx, eventId);
-    await restoreGrandFinalResetMatchTx(tx, eventId);
-  });
-}
-
-/** Transactional core. Caller must hold the event advisory lock. */
 export async function restoreGrandFinalResetMatchTx(tx: Tx, eventId: string): Promise<void> {
   const context = await bracketDb.getBracketResetContext(tx, eventId);
   if (!context) return;

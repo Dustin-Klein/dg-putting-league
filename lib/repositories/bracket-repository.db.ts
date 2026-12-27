@@ -266,40 +266,6 @@ export async function getMatchForScoringById(
   };
 }
 
-export interface MatchByIdAndEvent {
-  id: number;
-  status: number;
-  event_id: string;
-  lane_id: string | null;
-  opponent1: { id: number | null } | null;
-  opponent2: { id: number | null } | null;
-}
-
-export async function getMatchByIdAndEvent(
-  ex: Executor,
-  matchId: number,
-  eventId: string
-): Promise<MatchByIdAndEvent | null> {
-  const [match] = await ex
-    .select({
-      id: bracket_match.id,
-      status: bracket_match.status,
-      event_id: bracket_match.event_id,
-      lane_id: bracket_match.lane_id,
-      opponent1: bracket_match.opponent1,
-      opponent2: bracket_match.opponent2,
-    })
-    .from(bracket_match)
-    .where(and(eq(bracket_match.id, matchId), eq(bracket_match.event_id, eventId)));
-  if (!match || !match.event_id) return null;
-  return {
-    ...match,
-    event_id: match.event_id,
-    opponent1: match.opponent1 as MatchByIdAndEvent['opponent1'],
-    opponent2: match.opponent2 as MatchByIdAndEvent['opponent2'],
-  };
-}
-
 export async function startReadyMatch(ex: Executor, matchId: number, eventId: string): Promise<boolean> {
   const updated = await ex
     .update(bracket_match)
@@ -514,18 +480,6 @@ export async function getBracketResetContext(
 export async function deleteMatchFrames(ex: Executor, matchIds: number[]): Promise<void> {
   if (matchIds.length === 0) return;
   await ex.delete(match_frames).where(inArray(match_frames.bracket_match_id, matchIds));
-}
-
-export async function getMatchesWithLanes(
-  ex: Executor,
-  matchIds: number[]
-): Promise<Array<{ id: number; lane_id: string }>> {
-  if (matchIds.length === 0) return [];
-  const rows = await ex
-    .select({ id: bracket_match.id, lane_id: bracket_match.lane_id })
-    .from(bracket_match)
-    .where(and(inArray(bracket_match.id, matchIds), isNotNull(bracket_match.lane_id)));
-  return rows as Array<{ id: number; lane_id: string }>;
 }
 
 /**
