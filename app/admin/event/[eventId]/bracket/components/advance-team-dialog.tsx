@@ -111,9 +111,7 @@ export function AdvanceTeamDialog({
         throw new Error(advanceErrorResponse.error || 'Failed to advance team');
       }
 
-      setSelectedParticipant('');
-      setSelectedSlot('');
-      onOpenChange(false);
+      closeDialog();
       onAdvanceComplete();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to advance team');
@@ -141,7 +139,7 @@ export function AdvanceTeamDialog({
         throw new Error(removeErrorResponse.error || 'Failed to remove team');
       }
 
-      onOpenChange(false);
+      closeDialog();
       onAdvanceComplete();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove team');
@@ -195,8 +193,7 @@ export function AdvanceTeamDialog({
         throw new Error(resetErrorMessage);
       }
 
-      setShowResetConfirm(false);
-      onOpenChange(false);
+      closeDialog();
       onAdvanceComplete();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reset match');
@@ -205,19 +202,27 @@ export function AdvanceTeamDialog({
     }
   };
 
+  const closeDialog = () => {
+    setSelectedParticipant('');
+    setSelectedSlot('');
+    setShowResetConfirm(false);
+    setWinnerChangeVerified(false);
+    setTeamsNotified(false);
+    setCorrectionReason('');
+    setError(null);
+    onOpenChange(false);
+  };
+
+  // A pending request's result would otherwise land in the next match's dialog.
+  const isPending = isSubmitting || removingSlot !== null || isResetting;
+
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) {
-      setShowResetConfirm(false);
-      setWinnerChangeVerified(false);
-      setTeamsNotified(false);
-      setCorrectionReason('');
-      setError(null);
-    }
-    onOpenChange(nextOpen);
+    if (nextOpen) onOpenChange(true);
+    else if (!isPending) closeDialog();
   };
 
   const handleEditScores = () => {
-    onOpenChange(false);
+    closeDialog();
     onEditScores(match);
   };
 
@@ -279,7 +284,7 @@ export function AdvanceTeamDialog({
 
               {!showResetConfirm ? (
                 <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => handleOpenChange(false)}>
+                  <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isPending}>
                     Cancel
                   </Button>
                   <Button variant="secondary" onClick={handleEditScores}>
@@ -407,6 +412,7 @@ export function AdvanceTeamDialog({
                   <SelectContent>
                     {participants
                       .filter((p) => participantTeamMap[p.id as number])
+                      .filter((p) => !occupiedSlots.some((o) => o.participantId === p.id))
                       .map((p) => (
                         <SelectItem key={p.id} value={String(p.id)}>
                           {getTeamLabel(p.id as number)}
@@ -417,7 +423,7 @@ export function AdvanceTeamDialog({
               </div>
 
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => handleOpenChange(false)}>
+                <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isPending}>
                   Cancel
                 </Button>
                 <Button
@@ -433,7 +439,7 @@ export function AdvanceTeamDialog({
 
           {!isCompletedOrArchived && !hasEmptySlots && (
             <div className="flex justify-end">
-              <Button variant="outline" onClick={() => handleOpenChange(false)}>
+              <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isPending}>
                 Close
               </Button>
             </div>

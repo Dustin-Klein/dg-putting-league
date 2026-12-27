@@ -813,6 +813,11 @@ export async function manuallyAdvanceTeam(
       throw new BadRequestError('Bottom slot is already occupied');
     }
 
+    const otherOpponent = slot === 'opponent1' ? match.opponent2 : match.opponent1;
+    if ((otherOpponent as { id?: number | null } | null)?.id === participantId) {
+      throw new BadRequestError('This team is already in the other slot of this match');
+    }
+
     // Verify participant exists for this event
     const participants = await bracketDb.getParticipantsForEvent(tx, eventId);
     if (!participants.some((p) => p.id === participantId)) {
