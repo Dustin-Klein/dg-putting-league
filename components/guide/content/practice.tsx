@@ -89,9 +89,8 @@ export const practicePage: GuidePage = {
             3 percentage points or less than one putt.
           </p>
           <p>
-            <Ui>Stats</Ui> counts only finished sessions. Accuracy is total makes divided by attempts.
-            The 30-day view compares the last 30 days with the 30 days before that. Going from 50% to 60%
-            means you improved by 10 percentage points. Personal bests compare scores under the same game rules.
+            <Ui>Stats</Ui> covers all your finished sessions. Choose a mode to see its results or combine them all.
+            Accuracy is total makes divided by attempts. Personal bests compare scores under the same game rules.
           </p>
         </>
       ),

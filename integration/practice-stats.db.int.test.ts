@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { authorizeAuthenticated } from '@/lib/services/auth';
 import { practiceStats } from '@/lib/services/practice/stats';
@@ -23,59 +22,55 @@ afterAll(async () => {
   }
 });
 
-it('weights attempts, counts distinct sessions and compares adjacent 30-day windows', async () => {
+it('weights attempts and counts distinct finished sessions of any age for the owner', async () => {
   await withRollback(db, async tx => {
     (authorizeAuthenticated as jest.Mock).mockResolvedValue({ pg: tx, user: { id: owner }, isSiteAdmin: true });
-    const [{ anchor }] = await tx.execute<{ anchor: string }>(sql`select now()::text as anchor`);
-    const recent = { mode: 'free', period: '30d' } as const;
-    const empty = await practiceStats(recent);
-    expect(empty.overall).toMatchObject({ sessions: 0, makes: 0, attempts: 0, accuracy: null, change: null });
-    expect(empty.distances).toEqual([]);
+    expect(await practiceStats('all')).toEqual({
+      overall: { sessions: 0, makes: 0, attempts: 0, accuracy: null }, distances: [], bests: [],
+    });
 
     async function seed(age: string | null, points: number | null = null, version = 1, user = owner) {
       const id = randomUUID();
       const mode = points === null ? 'free' : 'ladder';
       await admin`insert into putting_practice.practice_sessions
         (id, owner_id, mode, rules_version, started_at, finished_at, game_points)
-        values (${id}, ${user}, ${mode}, ${version}, ${anchor}::timestamptz - interval '1 year',
-          ${anchor}::timestamptz - ${age}::interval, ${points})`;
+        values (${id}, ${user}, ${mode}, ${version}, now() - interval '3 years',
+          now() - ${age}::interval, ${points})`;
       await admin`insert into putting_practice.practice_sets values (${id}, 1, 20, 5, 4)`;
       return id;
     }
 
-    const active = await seed('720 hours');
+    const first = await seed('1 hour');
     await admin`insert into putting_practice.practice_sets values
-      (${active}, 2, 20, 10, 1), (${active}, 3, 15, 5, 5)`;
-    await seed('720 hours 1 microsecond');
-    await seed('1440 hours');
-    await seed('1440 hours 1 microsecond');
+      (${first}, 2, 20, 10, 1), (${first}, 3, 15, 5, 5)`;
+    await seed('2 years');
     await seed(null);
     await seed('1 hour', null, 1, other);
-    const best = await seed('1 hour', 51);
+    const best = await seed('2 years', 88);
+    await seed('1 hour', 51);
     await seed('1 hour', 0);
     await seed('1 hour', 31, 2);
     await seed('1 hour', 99, 1, other);
-    await seed('721 hours', 88);
 
-    const stats = await practiceStats(recent);
-    expect(stats.overall).toEqual({
-      sessions: 1, attempts: 20, makes: 10, accuracy: 50, change: -30,
-      previous: { sessions: 2, attempts: 10, makes: 8, accuracy: 80 },
+    expect(await practiceStats('free')).toEqual({
+      overall: { sessions: 2, attempts: 25, makes: 14, accuracy: 56 },
+      distances: [
+        { distanceFt: 15, sessions: 1, attempts: 5, makes: 5, accuracy: 100 },
+        { distanceFt: 20, sessions: 2, attempts: 20, makes: 9, accuracy: 45 },
+      ],
+      bests: [],
     });
-    expect(stats.distances).toMatchObject([
-      { distanceFt: 15, sessions: 1, accuracy: 100, change: null },
-      { distanceFt: 20, sessions: 1, attempts: 15, makes: 5, accuracy: expect.closeTo(33.3333) },
-    ]);
-    expect(stats.bests).toEqual([]);
-    const all = await practiceStats({ mode: 'all', period: 'all' });
-    expect(all.overall).toMatchObject({ sessions: 8, change: null, previous: null });
+    const all = await practiceStats('all');
+    expect(all.overall).toMatchObject({ sessions: 6, attempts: 45, makes: 30 });
     expect(all.bests).toEqual([
       { mode: 'ladder', rulesVersion: 1, gamePoints: 88 },
       { mode: 'ladder', rulesVersion: 2, gamePoints: 31 },
     ]);
-    const games = { mode: 'ladder', period: '30d' } as const;
-    expect((await practiceStats(games)).bests[0].gamePoints).toBe(51);
     await admin`delete from putting_practice.practice_sessions where id = ${best}`;
-    expect((await practiceStats(games)).bests[0].gamePoints).toBe(0);
+    expect(await practiceStats('ladder')).toMatchObject({
+      overall: { sessions: 3 },
+      bests: [{ rulesVersion: 1, gamePoints: 51 }, { rulesVersion: 2, gamePoints: 31 }],
+    });
+    expect((await practiceStats('pressure_18')).bests).toEqual([]);
   });
 });
