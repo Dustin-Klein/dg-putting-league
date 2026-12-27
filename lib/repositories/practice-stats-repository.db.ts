@@ -1,4 +1,5 @@
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, sql, sum } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { practice_sessions as sessions, practice_sets as sets } from '@/lib/db/schema';
 import type { Executor } from '@/lib/db/tx';
 import type { PracticeStats, PracticeStatsFilter } from '@/lib/types/practice';
@@ -42,4 +43,26 @@ export async function bestScores(ex: Executor, ownerId: string, filter: Practice
       filter.period === '30d' ? current : undefined))
     .groupBy(sessions.mode, sessions.rules_version)
     .orderBy(sessions.mode, sessions.rules_version);
+}
+
+export async function aggregateUsual(ex: Executor, ownerId: string, id: string) {
+  const target = alias(sessions, 'target');
+  const used = ex.select({ distance: sets.distance_ft }).from(sets).where(eq(sets.session_id, id));
+
+  // Keep the owned session even when it has no matching history.
+  return ex.select({
+    finishedAt: target.finished_at,
+    distanceFt: sets.distance_ft,
+    attempts: sum(sets.attempts).mapWith(Number),
+    makes: sum(sets.makes).mapWith(Number),
+  }).from(target)
+    .leftJoin(sessions, and(
+      eq(sessions.owner_id, target.owner_id), eq(sessions.mode, target.mode),
+      sql`${sessions.finished_at} >= ${target.finished_at} - interval '720 hours'`,
+      lt(sessions.finished_at, target.finished_at),
+    ))
+    .leftJoin(sets, and(eq(sets.session_id, sessions.id), inArray(sets.distance_ft, used)))
+    .where(and(eq(target.id, id), eq(target.owner_id, ownerId)))
+    .groupBy(target.finished_at, sets.distance_ft)
+    .orderBy(sets.distance_ft);
 }

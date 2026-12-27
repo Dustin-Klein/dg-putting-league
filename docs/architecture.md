@@ -130,8 +130,11 @@ Visibility:
   message and the SQLSTATE.
 - `players.email` is compared in SQL and never selected.
 
-Future practice stats and games should belong to the account that recorded them, not to the
-player, so that moving a link never moves them. Neither is built.
+Practice stats and games belong to the account that recorded them. Moving a player link leaves them in place.
+For a finished session, the usual rate at each distance uses makes and attempts from the same account
+and mode in the preceding 720 hours. Compare stored finish timestamps in SQL, including the start of
+the window and excluding the session's finish time. The API returns totals only for distances used in
+the session. The summary requires at least 10 earlier attempts at a distance to show a usual rate.
 
 Sign-in and sign-up with an immediate session honor a safe internal `next` path first.
 Otherwise `/auth/landing` sends linked accounts with no league owner or admin role to
