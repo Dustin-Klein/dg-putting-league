@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PRACTICE_MODES, type PracticeMode, type PracticeSet } from '@/lib/types/practice';
 import type { GameProgress } from '@/lib/utils/practice-rules';
+import { count as countText } from '@/lib/utils/practice-summary';
 import { modeName } from './history';
 
 const instructions = {
@@ -38,7 +39,7 @@ export function GameRecorder({ game, count, save }: {
       <div aria-live="polite" className="space-y-2">
         <p className="flex items-center justify-between text-sm font-semibold">
           {count} of {totalSets} {pressure ? 'putts' : 'sets'} complete
-          <strong className="font-score text-2xl">{points} pts</strong>
+          <strong className="font-score text-2xl">{countText(points, 'pt')}</strong>
         </p>
         <progress className="block h-2 w-full accent-primary" aria-label="Game progress" value={count} max={totalSets} />
         {next ? (

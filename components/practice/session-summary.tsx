@@ -4,7 +4,7 @@ import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import type { PracticeSession, PracticeStats, PracticeUsual } from '@/lib/types/practice';
 import { ladderSummary } from '@/lib/utils/practice-games';
 import { gameProgress } from '@/lib/utils/practice-rules';
-import { compareWithUsual, makeRate } from '@/lib/utils/practice-summary';
+import { compareWithUsual, count, makeRate } from '@/lib/utils/practice-summary';
 import { LadderGrid } from './ladder-grid';
 import { PressureGrid } from './pressure-grid';
 import { SessionSets } from './session-actions';
@@ -13,7 +13,6 @@ type Comparison = ReturnType<typeof compareWithUsual>;
 type SummaryProps = { session: PracticeSession; practiceFetch: PracticeFetch };
 
 const verdictText = { better: 'Better than usual', about: 'About your usual', below: 'Below your usual' };
-const count = (total: number, noun: string) => `${total} ${noun}${total === 1 ? '' : 's'}`;
 const percent = (rate: number) => Math.round(rate) + '%';
 
 function changeText(change: number) {
@@ -118,7 +117,7 @@ function FreeSummary({ session: { id, sets }, practiceFetch }: SummaryProps) {
             <div className="flex items-end justify-between gap-3 text-sm text-muted-foreground">
               <div>
                 <p className="font-score text-6xl leading-none font-bold text-foreground">{percent(makeRate(result))}</p>
-                <p className="mt-1">{result.makes} of {result.attempts} putts made</p>
+                <p className="mt-1">{result.makes} of {count(result.attempts, 'putt')} made</p>
               </div>
               <div className="shrink-0 text-right">
                 <p className="font-bold text-foreground">{count(sets.length, 'set')}</p>

@@ -62,6 +62,11 @@ it('keeps the plain result when under half the putts can be compared', async () 
   expect(screen.queryByText(/usual$|pp$/, { selector: '[role=status] *' })).toBeNull();
 });
 
+it('uses the singular for a session of one putt', () => {
+  show([at(15, 1, 1)]);
+  expect(screen.getByText('1 of 1 putt made')).toBeInTheDocument();
+});
+
 it('has no comparison without history', async () => {
   show([at(15, 5, 5)], at(15, 9, 9));
   expect(screen.getByText('Comparing with your usual…')).toBeInTheDocument();

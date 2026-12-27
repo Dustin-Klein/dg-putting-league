@@ -69,3 +69,10 @@ it('undoes the last pressure putt, checks a tied best for the matching version a
   expect(screen.getByText('15 ft')).toBeInTheDocument();
   expect(screen.getByText('0 pts')).toBeInTheDocument();
 });
+
+it('uses the singular for a score of one point', async () => {
+  reply({ ...game, mode: 'pressure_18', revision: 1, sets: [{ distanceFt: 15, attempts: 1, makes: 1 }] });
+  render(<PracticePage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+  expect(screen.getByText('1 pt')).toBeInTheDocument();
+});

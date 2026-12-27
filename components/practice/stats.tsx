@@ -2,6 +2,7 @@ import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PRACTICE_MODES, type PracticeAccuracy, type PracticeStats, type PracticeStatsFilter } from '@/lib/types/practice';
+import { count } from '@/lib/utils/practice-summary';
 import { modeName } from './history';
 
 function Comparison({ row }: { row: PracticeAccuracy }) {
@@ -114,7 +115,7 @@ export function PracticeStatsView({ filter, onChange, practiceFetch }: {
               {stats.bests.map(best => (
                 <p className="flex justify-between text-sm" key={best.mode + best.rulesVersion}>
                   {modeName[best.mode]} · Rules v{best.rulesVersion}
-                  <strong>{best.gamePoints} pts</strong>
+                  <strong>{count(best.gamePoints, 'pt')}</strong>
                 </p>
               ))}
             </section>

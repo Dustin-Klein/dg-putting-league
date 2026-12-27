@@ -6,6 +6,7 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
 import type { PracticeHistoryPage, PracticeSession } from '@/lib/types/practice';
+import { count } from '@/lib/utils/practice-summary';
 import { SessionSummary } from './session-summary';
 
 export const modeName = { free: 'Putting practice', ladder: 'Ladder', pressure_18: 'Pressure 18' };
@@ -125,7 +126,7 @@ export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: Histor
                     </time>
                   </span>
                   <span className="ml-auto text-right tabular-nums">
-                    {row.gamePoints !== null && <span className="block">{row.gamePoints} pts</span>}
+                    {row.gamePoints !== null && <span className="block">{count(row.gamePoints, 'pt')}</span>}
                     {row.makes}/{row.attempts}
                   </span>
                   <ChevronRight />

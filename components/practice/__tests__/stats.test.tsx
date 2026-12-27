@@ -73,3 +73,9 @@ it.each([401, 403])('hides the practice page when a new stats read returns %i', 
   expect(await screen.findByRole('link', { name: 'Sign in to practice' })).toBeInTheDocument();
   expect(screen.queryByText(/sessions ·/)).toBeNull();
 });
+
+it('uses the singular for a best of one point', async () => {
+  reply({ ...stats, bests: [{ mode: 'pressure_18', rulesVersion: 1, gamePoints: 1 }] });
+  await openStats();
+  expect(await screen.findByText('1 pt')).toBeInTheDocument();
+});
