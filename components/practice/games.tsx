@@ -8,7 +8,7 @@ import { modeName } from './history';
 const instructions = {
   free: 'Choose a distance and record each set. Only you can see your results.',
   ladder: 'Throw six sets of five putts (30 total). Start at 10 ft. Make 4–5 to move back 5 ft, 3 to stay or 0–2 to move closer. Stay between 10 and 30 ft. Each make earns 1 point at 10 ft, increasing by 1 every 5 ft up to 5 points.',
-  pressure_18: 'Use one putter for 18 throws. Putt once each from 15, 25 and 20 ft. Change angle after each trio for six rounds. Each make earns 1 point.',
+  pressure_18: 'Use one putter for 18 putts. Putt once each from 15, 25 and 20 ft, then move to a new spot around the basket. Do that six times. Each make earns 1 point.',
 };
 
 export function ModePicker({ start }: { start: (mode: PracticeMode) => void }) {
@@ -46,7 +46,7 @@ export function GameRecorder({ game, count, save }: {
           <div className="py-2 text-center">
             <p className="font-score text-5xl font-bold">{next.distanceFt} ft</p>
             <p className="text-sm text-muted-foreground">
-              {pressure ? (count && count % 3 === 0 ? 'Change angle · One putt' : 'One putt') :
+              {pressure ? (count && count % 3 === 0 ? 'New spot · One putt' : 'One putt') :
                 'Five putts · Tap the number made'}
             </p>
           </div>

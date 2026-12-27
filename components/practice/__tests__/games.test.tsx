@@ -76,3 +76,15 @@ it('uses the singular for a score of one point', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Resume' }));
   expect(screen.getByText('1 pt')).toBeInTheDocument();
 });
+
+it.each([
+  [2, 'One putt'],
+  [3, 'New spot · One putt'],
+  [4, 'One putt'],
+])('after %i Pressure 18 putts shows "%s"', async (count, reminder) => {
+  const sets = [15, 25, 20, 15].slice(0, count).map(distanceFt => ({ distanceFt, attempts: 1, makes: 1 }));
+  reply({ ...game, mode: 'pressure_18', revision: count, sets });
+  render(<PracticePage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+  expect(screen.getByText(reminder)).toBeInTheDocument();
+});

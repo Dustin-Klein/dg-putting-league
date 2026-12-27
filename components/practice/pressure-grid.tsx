@@ -14,7 +14,7 @@ export function PressureGrid({ sets }: { sets: PracticeSet[] }) {
           <caption className="px-1 pb-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-sm font-semibold">Round by round</h3>
-              <span className="text-xs text-muted-foreground">Six angles</span>
+              <span className="text-xs text-muted-foreground">Six spots</span>
             </div>
           </caption>
           <thead>
