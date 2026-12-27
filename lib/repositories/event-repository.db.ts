@@ -563,6 +563,7 @@ export async function getEventByAccessCode(ex: Executor, accessCode: string): Pr
 
 export interface EventBracketConfig {
   id: string;
+  league_id: string;
   status: EventStatus;
   bonus_point_enabled: boolean;
   bracket_frame_count: number;
@@ -573,6 +574,7 @@ export interface EventBracketConfig {
   team_size: number;
   team_assignment: TeamAssignment;
   link_type: EventLinkType | null;
+  putt_distance_ft: number;
 }
 
 export async function getEventBracketConfig(
@@ -582,6 +584,7 @@ export async function getEventBracketConfig(
 ): Promise<EventBracketConfig | null> {
   const query = ex.select({
     id: events.id,
+    league_id: events.league_id,
     status: events.status,
     bonus_point_enabled: events.bonus_point_enabled,
     bracket_frame_count: events.bracket_frame_count,
@@ -592,9 +595,10 @@ export async function getEventBracketConfig(
     team_size: events.team_size,
     team_assignment: events.team_assignment,
     link_type: events.link_type,
+    putt_distance_ft: events.putt_distance_ft,
   }).from(events).where(eq(events.id, eventId));
   const rows = opts.lock ? await query.for(opts.lock) : await query;
-  return rows[0] ?? null;
+  return rows[0] ? { ...rows[0], putt_distance_ft: toNumber(rows[0].putt_distance_ft) } : null;
 }
 
 /** Set the status; `clearReopenedTeamDraft` drops the kept teams in the same statement. */

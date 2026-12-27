@@ -34,10 +34,6 @@ jest.mock('@/lib/services/auth', () => ({
 
 jest.mock('@/lib/services/auth/require-event-admin', () => ({ requireEventAdmin: jest.fn() }));
 
-jest.mock('@/lib/services/event', () => ({
-  getEventWithPlayers: jest.fn(),
-}));
-
 jest.mock('@/lib/db/tx', () => ({
   withTransaction: jest.fn(async (ex, fn) => fn(ex)),
   lockEvent: jest.fn(),
@@ -70,7 +66,6 @@ jest.mock('@/lib/repositories/event-player-repository.db', () => ({
 // Import after mocking
 import { createClient } from '@/lib/supabase/server';
 import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
-import { getEventWithPlayers } from '@/lib/services/event';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';
@@ -104,7 +99,7 @@ describe('Event Player Service', () => {
 
     it('should add player to event successfully', async () => {
       const event = createMockEventWithDetails({ id: eventId, status: 'pre-bracket' });
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(event);
 
       (eventPlayerRepo.getEventPlayerByPlayerAndEvent as jest.Mock).mockResolvedValue(null);
       (eventPlayerRepo.insertEventPlayer as jest.Mock).mockResolvedValue('ep-123');
@@ -132,17 +127,18 @@ describe('Event Player Service', () => {
 
     it('should throw BadRequestError when event is not in pre-bracket status', async () => {
       const event = createMockEventWithDetails({ id: eventId, status: 'bracket' });
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(event);
 
       await expect(addPlayerToEvent(eventId, playerId)).rejects.toThrow(BadRequestError);
       await expect(addPlayerToEvent(eventId, playerId)).rejects.toThrow(
         'Players can only be added to events in pre-bracket status'
       );
+      expect(eventPlayerRepo.insertEventPlayer).not.toHaveBeenCalled();
     });
 
     it('should throw BadRequestError when player is already in event', async () => {
       const event = createMockEventWithDetails({ id: eventId, status: 'pre-bracket' });
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(event);
 
       const existingPlayer = createMockEventPlayer({
         event_id: eventId,
@@ -165,7 +161,7 @@ describe('Event Player Service', () => {
 
     it('creates the player and their entry in one transaction', async () => {
       const event = createMockEventWithDetails({ id: eventId, status: 'pre-bracket' });
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(event);
       const tx = { name: 'tx' };
       (withTransaction as jest.Mock).mockImplementationOnce(async (_ex, fn) => fn(tx));
       (insertPlayer as jest.Mock).mockResolvedValue({ id: 'new-player' });
@@ -188,7 +184,7 @@ describe('Event Player Service', () => {
     });
 
     it('saves no league setting without a default pool', async () => {
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: eventId, status: 'pre-bracket' }));
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: eventId, status: 'pre-bracket' }));
       (insertPlayer as jest.Mock).mockResolvedValue({ id: 'new-player' });
       (getNewEventPlayerIds as jest.Mock).mockResolvedValue([]);
 
@@ -206,12 +202,11 @@ describe('Event Player Service', () => {
     });
 
     it('writes nothing once the event has left pre-bracket', async () => {
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: eventId, status: 'bracket' }));
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(createMockEventWithDetails({ id: eventId, status: 'bracket' }));
 
       await expect(createPlayerInEvent(eventId, input)).rejects.toThrow(
         'Players can only be added to events in pre-bracket status'
       );
-      expect(withTransaction).not.toHaveBeenCalled();
       expect(insertPlayer).not.toHaveBeenCalled();
     });
   });
@@ -222,7 +217,7 @@ describe('Event Player Service', () => {
 
     it('should remove player from event successfully', async () => {
       const event = createMockEventWithDetails({ id: eventId, status: 'pre-bracket' });
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(event);
       (eventPlayerRepo.deleteEventPlayer as jest.Mock).mockResolvedValue(undefined);
 
       const result = await removePlayerFromEvent(eventId, eventPlayerId);
@@ -244,7 +239,7 @@ describe('Event Player Service', () => {
 
     it('should throw BadRequestError when event is not in pre-bracket status', async () => {
       const event = createMockEventWithDetails({ id: eventId, status: 'bracket' });
-      (getEventWithPlayers as jest.Mock).mockResolvedValue(event);
+      (getEventBracketConfig as jest.Mock).mockResolvedValue(event);
 
       await expect(removePlayerFromEvent(eventId, eventPlayerId)).rejects.toThrow(
         BadRequestError
@@ -252,7 +247,23 @@ describe('Event Player Service', () => {
       await expect(removePlayerFromEvent(eventId, eventPlayerId)).rejects.toThrow(
         'Players can only be removed from events in pre-bracket status'
       );
+      expect(eventPlayerRepo.deleteEventPlayer).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ['addPlayerToEvent', () => addPlayerToEvent('event-123', 'player-123')],
+    ['createPlayerInEvent', () => createPlayerInEvent('event-123', { name: 'Sam', email: 'sam@example.com' })],
+    ['removePlayerFromEvent', () => removePlayerFromEvent('event-123', 'ep-123')],
+  ])('%s checks the status on the event row locked after the event lock', async (_name, change) => {
+    const calls: string[] = [];
+    jest.mocked(lockEvent).mockImplementationOnce(async () => { calls.push('event lock'); });
+    jest.mocked(getEventBracketConfig).mockImplementationOnce(async (_tx, _id, opts) => {
+      calls.push(`event row ${opts?.lock}`);
+      return null;
+    });
+    await expect(change()).rejects.toThrow('Event not found');
+    expect(calls).toEqual(['event lock', 'event row update']);
   });
 
   describe('removeUnpaidPlayers', () => {
