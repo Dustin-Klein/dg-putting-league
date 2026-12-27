@@ -93,7 +93,9 @@ export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: Histor
           <h2 className="text-lg font-semibold">{modeName[detail.mode]}</h2>
           <p className="text-sm">{new Date(detail.finishedAt!).toLocaleString()}</p>
           {detail.gamePoints !== null && <p>{detail.gamePoints} points · Rules v{detail.rulesVersion}</p>}
-          {detail.mode === 'free' ? <SessionSummary session={detail} /> : <SessionSets sets={detail.sets} />}
+          {detail.mode === 'free' ? (
+            <SessionSummary practiceFetch={practiceFetch} key={detail.id} session={detail} />
+          ) : <SessionSets sets={detail.sets} />}
           <div className="flex justify-between gap-2">
             <Button variant="outline" disabled={busy || !!error} onClick={() => setDetail(undefined)}>Back to history</Button>
             <Dialog>

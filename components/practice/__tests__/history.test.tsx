@@ -9,6 +9,7 @@ const finished = {
 const first = { sessions: [finished], nextCursor: 'date|session-id' };
 const empty = { sessions: [], nextCursor: null };
 const fetchMock = jest.fn();
+const usualMock = jest.fn();
 const originalFetch = global.fetch;
 function reply(body: unknown, status = 200) {
   fetchMock.mockResolvedValueOnce({ ok: status === 200, status, json: async () => body });
@@ -20,7 +21,9 @@ async function openHistory() {
 }
 
 beforeEach(() => {
-  global.fetch = fetchMock.mockReset();
+  fetchMock.mockReset();
+  usualMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ distances: [] }) });
+  global.fetch = ((url: string, init: RequestInit) => (url.endsWith('/usual') ? usualMock : fetchMock)(url, init)) as typeof fetch;
   reply(null);
 });
 afterEach(() => {
