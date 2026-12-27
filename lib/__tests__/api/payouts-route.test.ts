@@ -2,10 +2,11 @@ import { GET } from '@/app/api/event/[eventId]/payouts/route';
 import { NotFoundError } from '@/lib/errors';
 import { getEventPayouts } from '@/lib/services/event';
 
+jest.mock('@/lib/services/auth/require-event-admin', () => ({ requireEventAdmin: jest.fn() }));
+
 jest.mock('@/lib/services/event', () => ({
   getEventPayouts: jest.fn(),
   updateEventPayouts: jest.fn(),
-  requireEventAdmin: jest.fn(),
 }));
 
 const get = () => GET(new Request('http://localhost/api/event/event-1/payouts'), {

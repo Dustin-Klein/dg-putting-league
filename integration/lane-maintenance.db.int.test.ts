@@ -13,7 +13,7 @@ import { closeDb, createTestDb, withRollback } from './db/harness';
 import { getBracketSnapshot, seedBracket } from './db/seed';
 
 const mockAdmin: { tx?: Executor } = {};
-jest.mock('@/lib/services/event', () => ({
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
   requireEventAdmin: async () => ({ pg: mockAdmin.tx, supabase: null, user: { id: null } }),
 }));
 

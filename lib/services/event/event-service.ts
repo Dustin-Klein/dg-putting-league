@@ -17,7 +17,8 @@ import {
   ConflictError,
   NotFoundError,
 } from '@/lib/errors';
-import { authorizeEventAdmin, authorizeEventView, authorizeLeagueAdmin } from '@/lib/services/auth';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
+import { authorizeEventView, authorizeLeagueAdmin } from '@/lib/services/auth';
 import { normalizeAccessCode, ACCESS_CODE_MIN_LENGTH } from '@/lib/utils/access-code';
 import {
   assignPoolsFromScores,
@@ -95,15 +96,6 @@ function bracketFormatSettingsOrThrow(
   const resolved = resolveBracketFormatSettings(current, patch);
   if ('error' in resolved) throw new BadRequestError(resolved.error);
   return resolved;
-}
-
-/**
- * Ensure the current user is an admin of the event's league.
- * Returns the authenticated user and direct Postgres connection for this event.
- */
-export async function requireEventAdmin(eventId: string) {
-  const { user, pg } = await authorizeEventAdmin(eventId);
-  return { pg, user };
 }
 
 /**

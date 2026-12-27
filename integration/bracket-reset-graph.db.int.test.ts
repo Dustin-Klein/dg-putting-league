@@ -11,8 +11,7 @@ import { opponentId, playMatch, playableMatches, scoreMatch } from './db/play';
 import { getBracketSnapshot } from './db/seed';
 
 let mockTx: Tx;
-jest.mock('@/lib/services/event/event-service', () => ({
-  ...jest.requireActual('@/lib/services/event/event-service'),
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
   requireEventAdmin: async () => ({ pg: mockTx, user: { id: null } }),
 }));
 jest.mock('@/lib/repositories/bracket-repository.db', () => {

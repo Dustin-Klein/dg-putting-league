@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getEventQualificationStatus } from '@/lib/services/qualification';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { handleError } from '@/lib/errors';
 
 /**

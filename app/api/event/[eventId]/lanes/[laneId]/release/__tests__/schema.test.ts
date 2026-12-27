@@ -1,7 +1,7 @@
 import { releaseLaneSchema } from '../route';
 
 jest.mock('@/lib/services/lane', () => ({}));
-jest.mock('@/lib/services/event', () => ({}));
+jest.mock('@/lib/services/auth/require-event-admin', () => ({}));
 
 describe('release lane route schema', () => {
   it('accepts an integer match ID and optional force flag', () => {

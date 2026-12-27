@@ -4,7 +4,8 @@ import {
   NotFoundError,
   BadRequestError,
 } from '@/lib/errors';
-import { requireEventAdmin, getEventWithPlayers } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
+import { getEventWithPlayers } from '@/lib/services/event';
 import { PaymentType } from '@/lib/types/player';
 import { EventWithDetails } from '@/lib/types/event';
 import { lockEvent, withTransaction, type Executor, type Tx } from '@/lib/db/tx';

@@ -28,13 +28,9 @@ import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 
 // resetMatchResult authorizes with requireEventAdmin; hand it the test transaction instead.
 const mockAdmin: { tx?: Executor } = {};
-jest.mock('@/lib/services/event/event-service', () => {
-  const actual = jest.requireActual('@/lib/services/event/event-service');
-  return {
-    ...actual,
-    requireEventAdmin: async () => ({ pg: mockAdmin.tx, user: { id: null } }),
-  };
-});
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
+  requireEventAdmin: async () => ({ pg: mockAdmin.tx, user: { id: null } }),
+}));
 
 jest.mock('@/lib/services/auth', () => ({
   ...jest.requireActual('@/lib/services/auth'),

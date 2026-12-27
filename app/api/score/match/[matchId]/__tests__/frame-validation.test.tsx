@@ -22,7 +22,7 @@ jest.mock('@/lib/services/scoring/match-scoring', () => ({
   correctMatchScores: jest.fn(),
   clearScoreOverride: jest.fn(),
 }));
-jest.mock('@/lib/services/event', () => ({ requireEventAdmin: jest.fn().mockResolvedValue({}) }));
+jest.mock('@/lib/services/auth/require-event-admin', () => ({ requireEventAdmin: jest.fn().mockResolvedValue({}) }));
 jest.mock('@/lib/middleware/rate-limit', () => ({
   withScoringRateLimit: jest.fn().mockResolvedValue(null),
   recordAccessCodeFailure: jest.fn().mockResolvedValue(undefined),

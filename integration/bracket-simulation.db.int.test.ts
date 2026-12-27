@@ -19,9 +19,8 @@ import { getMatch, opponentId } from './db/play';
 
 const mockAdmin: { tx?: Executor } = {};
 
-// Admin-facing services authenticate through this barrel. Give them the current
-// rollback transaction, as the other bracket integration tests do.
-jest.mock('@/lib/services/event', () => ({
+// Run admin operations in the current rollback transaction.
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
   requireEventAdmin: async () => ({ pg: mockAdmin.tx, supabase: null, user: { id: null } }),
 }));
 jest.mock('@/lib/repositories/event-repository.db', () => {

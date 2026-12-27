@@ -8,7 +8,7 @@ import {
   correctMatchScores,
   clearScoreOverride,
 } from '@/lib/services/scoring/match-scoring';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { handleError, BadRequestError } from '@/lib/errors';
 import { MAX_FRAME_NUMBER } from '@/lib/services/scoring/score-submission';
 import { withStrictRateLimit } from '@/lib/middleware/rate-limit';

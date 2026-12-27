@@ -1,7 +1,7 @@
 import 'server-only';
 import { Status } from 'brackets-model';
 import type { Group, Match, Round, Stage } from 'brackets-model';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { computePfaScores } from '@/lib/services/event-player';
 import { usesPools } from '@/lib/services/team/composition';
 import { autoAssignLanesTx } from '@/lib/services/lane';

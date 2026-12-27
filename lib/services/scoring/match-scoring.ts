@@ -1,5 +1,5 @@
 import 'server-only';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import {
   BadRequestError,
   InternalError,

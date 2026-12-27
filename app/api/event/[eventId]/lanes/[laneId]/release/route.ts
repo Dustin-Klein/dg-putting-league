@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { releaseLane } from '@/lib/services/lane';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { handleError, BadRequestError } from '@/lib/errors';
 import { validateCsrfOrigin } from '@/lib/utils';
 import { withStrictRateLimit } from '@/lib/middleware/rate-limit';

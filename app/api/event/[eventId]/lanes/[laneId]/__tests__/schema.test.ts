@@ -1,7 +1,7 @@
 import { updateLaneSchema } from '../route';
 
 jest.mock('@/lib/services/lane', () => ({}));
-jest.mock('@/lib/services/event', () => ({}));
+jest.mock('@/lib/services/auth/require-event-admin', () => ({}));
 
 describe('lane maintenance route schema', () => {
   it('defaults mode to undefined and accepts both maintenance modes', () => {

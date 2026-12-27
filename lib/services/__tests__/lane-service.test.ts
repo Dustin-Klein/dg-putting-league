@@ -24,7 +24,7 @@ jest.mock('@/lib/supabase/server', () => ({
   createClient: jest.fn(),
 }));
 
-jest.mock('@/lib/services/event', () => ({
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
   requireEventAdmin: jest.fn(),
 }));
 
@@ -57,7 +57,7 @@ jest.mock('@/lib/repositories/bracket-repository.db', () => ({
 
 // Import after mocking
 import { createClient } from '@/lib/supabase/server';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { authorizeEventView } from '@/lib/services/auth';
 import * as laneRepo from '@/lib/repositories/lane-repository.db';
 import { fetchBracketStructure } from '@/lib/repositories/bracket-repository.db';

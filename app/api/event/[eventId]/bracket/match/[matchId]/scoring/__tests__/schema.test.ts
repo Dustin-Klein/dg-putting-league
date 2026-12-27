@@ -1,7 +1,7 @@
 import { finalScoreSchema, recordScoreSchema } from '../route';
 
 jest.mock('@/lib/services/scoring/match-scoring', () => ({}));
-jest.mock('@/lib/services/event', () => ({}));
+jest.mock('@/lib/services/auth/require-event-admin', () => ({}));
 jest.mock('@/lib/middleware/rate-limit', () => ({}));
 jest.mock('@/lib/services/scoring/score-submission', () => ({ MAX_FRAME_NUMBER: 50 }));
 

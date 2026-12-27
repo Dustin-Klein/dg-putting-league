@@ -22,13 +22,9 @@ import {
 
 // resetMatchResult authorizes with requireEventAdmin; hand it the test transaction instead.
 const mockAdmin: { tx?: Executor } = {};
-jest.mock('@/lib/services/event/event-service', () => {
-  const actual = jest.requireActual('@/lib/services/event/event-service');
-  return {
-    ...actual,
-    requireEventAdmin: async () => ({ pg: mockAdmin.tx, supabase: null, user: { id: null } }),
-  };
-});
+jest.mock('@/lib/services/auth/require-event-admin', () => ({
+  requireEventAdmin: async () => ({ pg: mockAdmin.tx, supabase: null, user: { id: null } }),
+}));
 jest.mock('@/lib/repositories/event-repository.db', () => {
   const actual = jest.requireActual<typeof import('@/lib/repositories/event-repository.db')>(
     '@/lib/repositories/event-repository.db'

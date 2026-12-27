@@ -1,6 +1,6 @@
 import 'server-only';
 import { Status } from 'brackets-model';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { computePfaScores } from '@/lib/services/event-player';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import { lockEvent, lockMatches, withTransaction, type Executor } from '@/lib/db/tx';

@@ -2,7 +2,7 @@ import 'server-only';
 import {
   BadRequestError,
 } from '@/lib/errors';
-import { requireEventAdmin } from '@/lib/services/event';
+import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import type { Team } from '@/lib/types/team';
 import {
   assertEqualPools,
