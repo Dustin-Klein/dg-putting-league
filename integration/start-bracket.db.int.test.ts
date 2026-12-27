@@ -37,6 +37,20 @@ describe('startBracket', () => {
     });
   });
 
+  it('uses existing lanes without creating duplicates', async () => {
+    await withRollback(db, async (tx) => {
+      const event = await seedEvent(tx, { players: 8, laneCount: 1 });
+      const [lane] = await tx.insert(lanes)
+        .values({ event_id: event.eventId, label: 'Lane 1', status: 'idle' }).returning();
+      const { poolAssignments, teamPairings } = buildDeterministicPairings(event);
+
+      await startBracket(tx, event.eventId, poolAssignments, teamPairings);
+
+      const snapshot = await getBracketSnapshot(tx, event.eventId);
+      expect(snapshot.lanes).toMatchObject([{ id: lane.id, status: 'occupied' }]);
+    });
+  });
+
   it('rolls back everything when a step fails part-way', async () => {
     await withRollback(db, async (tx) => {
       // One team: pools, team, lanes and the status change are written, then bracket

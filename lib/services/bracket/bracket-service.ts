@@ -734,21 +734,6 @@ async function requireBracketPlay(tx: Tx, eventId: string) {
 }
 
 /**
- * Get matches that are ready to be played
- */
-export async function getReadyMatches(eventId: string): Promise<Match[]> {
-  const { pg } = await requireEventAdmin(eventId);
-
-  const stage = await bracketDb.getStageForEvent(pg, eventId);
-
-  if (!stage) {
-    throw new NotFoundError('Bracket not found');
-  }
-
-  return bracketDb.getReadyMatchesByStageId(pg, stage.id);
-}
-
-/**
  * Put a match on an idle lane (manual assignment)
  */
 export async function assignLaneToMatch(

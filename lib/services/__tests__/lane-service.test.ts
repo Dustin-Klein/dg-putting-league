@@ -1,17 +1,3 @@
-/**
- * Lane Service Tests
- *
- * Tests for lane management functions:
- * - createEventLanes()
- * - getEventLanes()
- * - getLanesWithMatches()
- * - autoAssignLanes()
- * - releaseMatchLaneAndReassign()
- * - releaseAndReassignLanePublic()
- * - setLaneMaintenance()
- * - setLaneIdle()
- */
-
 import {
   createMockSupabaseClient,
   createMockLane,
@@ -43,9 +29,7 @@ jest.mock('@/lib/repositories/event-repository.db', () => ({
 }));
 
 jest.mock('@/lib/repositories/lane-repository.db', () => ({
-  hasLanes: jest.fn(),
   getLanesForEvent: jest.fn(),
-  insertLanes: jest.fn(),
   getMatchLaneAssignments: jest.fn(),
   lockEventLanes: jest.fn(),
 }));
@@ -62,8 +46,7 @@ import { authorizeEventView } from '@/lib/services/auth';
 import * as laneRepo from '@/lib/repositories/lane-repository.db';
 import { fetchBracketStructure } from '@/lib/repositories/bracket-repository.db';
 import {
-  createEventLanes,
-  getEventLanes,
+  addLanes,
   getLanesWithMatches,
   resolveMatchDisplayNumber,
 } from '../lane/lane-service';
@@ -79,70 +62,26 @@ describe('Lane Service', () => {
     (authorizeEventView as jest.Mock).mockResolvedValue({ pg: mockSupabase });
   });
 
-  describe('createEventLanes', () => {
+  describe('addLanes', () => {
     const eventId = 'event-123';
     const laneCount = 4;
-
-    it('should create lanes when none exist', async () => {
-      const expectedLanes = [
-        createMockLane({ id: 'lane-1', label: 'Lane 1' }),
-        createMockLane({ id: 'lane-2', label: 'Lane 2' }),
-        createMockLane({ id: 'lane-3', label: 'Lane 3' }),
-        createMockLane({ id: 'lane-4', label: 'Lane 4' }),
-      ];
-
-      (laneRepo.hasLanes as jest.Mock).mockResolvedValue(false);
-      (laneRepo.insertLanes as jest.Mock).mockResolvedValue(expectedLanes);
-
-      const result = await createEventLanes(eventId, laneCount);
-
-      expect(result).toEqual(expectedLanes);
-      expect(laneRepo.insertLanes).toHaveBeenCalledWith(mockSupabase, eventId, laneCount);
-    });
-
-    it('should return existing lanes when they already exist', async () => {
-      const existingLanes = [
-        createMockLane({ id: 'lane-1', label: 'Lane 1' }),
-        createMockLane({ id: 'lane-2', label: 'Lane 2' }),
-      ];
-
-      (laneRepo.hasLanes as jest.Mock).mockResolvedValue(true);
-      (laneRepo.getLanesForEvent as jest.Mock).mockResolvedValue(existingLanes);
-
-      const result = await createEventLanes(eventId, laneCount);
-
-      expect(result).toEqual(existingLanes);
-      expect(laneRepo.insertLanes).not.toHaveBeenCalled();
-    });
 
     it('should require admin permission', async () => {
       (requireEventAdmin as jest.Mock).mockRejectedValue(new Error('Not authorized'));
 
-      await expect(createEventLanes(eventId, laneCount)).rejects.toThrow('Not authorized');
+      await expect(addLanes(eventId, laneCount)).rejects.toThrow('Not authorized');
     });
   });
 
-  describe('getEventLanes', () => {
+  describe('getLanesWithMatches', () => {
     const eventId = 'event-123';
-
-    it('should return lanes for event', async () => {
-      const mockLanes = [
-        createMockLane({ id: 'lane-1', label: 'Lane 1' }),
-        createMockLane({ id: 'lane-2', label: 'Lane 2' }),
-      ];
-
-      (laneRepo.getLanesForEvent as jest.Mock).mockResolvedValue(mockLanes);
-
-      const result = await getEventLanes(eventId);
-
-      expect(result).toEqual(mockLanes);
-      expect(laneRepo.getLanesForEvent).toHaveBeenCalledWith(mockSupabase, eventId);
-    });
 
     it('should return empty array when no lanes exist', async () => {
       (laneRepo.getLanesForEvent as jest.Mock).mockResolvedValue([]);
+      (laneRepo.getMatchLaneAssignments as jest.Mock).mockResolvedValue({});
+      (fetchBracketStructure as jest.Mock).mockResolvedValue(null);
 
-      const result = await getEventLanes(eventId);
+      const result = await getLanesWithMatches(eventId);
 
       expect(result).toEqual([]);
     });
@@ -150,13 +89,9 @@ describe('Lane Service', () => {
     it('does not query lanes when the event is not visible', async () => {
       (authorizeEventView as jest.Mock).mockRejectedValue(new Error('Event not found'));
 
-      await expect(getEventLanes(eventId)).rejects.toThrow('Event not found');
+      await expect(getLanesWithMatches(eventId)).rejects.toThrow('Event not found');
       expect(laneRepo.getLanesForEvent).not.toHaveBeenCalled();
     });
-  });
-
-  describe('getLanesWithMatches', () => {
-    const eventId = 'event-123';
 
     const mockBracketStructure = {
       stage: { id: 1 },
@@ -187,6 +122,8 @@ describe('Lane Service', () => {
       const result = await getLanesWithMatches(eventId);
 
       expect(result).toHaveLength(2);
+      expect(laneRepo.getLanesForEvent).toHaveBeenCalledWith(mockSupabase, eventId);
+      expect(result).toMatchObject(mockLanes);
       expect(result[0].current_match_id).toBe(2);
       expect(result[0].current_match_number).toBe(2);
       expect(result[1].current_match_id).toBeNull();

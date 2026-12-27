@@ -107,24 +107,6 @@ export async function getEventScoringContext(accessCode: string) {
   throw new BadRequestError('Event is not accepting scores at this time');
 }
 
-/**
- * Validate access code and get event info
- * @param accessCode - The event access code
- */
-export async function validateAccessCode(accessCode: string): Promise<PublicEventInfo> {
-  const { event } = await authorizeBracketScorer(accessCode);
-  return event;
-}
-
-
-/**
- * Get matches ready for scoring (status = ready or in_progress)
- */
-export async function getMatchesForScoring(accessCode: string): Promise<PublicMatchInfo[]> {
-  const { event, pg } = await authorizeBracketScorer(accessCode);
-  return getMatchesForScoringInternal(pg, event);
-}
-
 async function getMatchesForScoringInternal(
   pg: Db,
   event: PublicEventInfo
@@ -237,26 +219,6 @@ async function getMatchForScoringInternal(
     bonus_point_enabled: event.bonus_point_enabled,
     bracket_frame_count: event.bracket_frame_count,
   };
-}
-
-/**
- * Record a score for a player in a frame (public, access-code authenticated)
- */
-export async function recordScore(
-  accessCode: string,
-  bracketMatchId: number,
-  frameNumber: number,
-  eventPlayerId: string,
-  puttsMade: number
-): Promise<void> {
-  const { event, pg } = await authorizeBracketScorer(accessCode);
-  await recordFrameScores(pg, {
-    eventId: event.id,
-    matchId: bracketMatchId,
-    frameNumber,
-    scores: [{ event_player_id: eventPlayerId, putts_made: puttsMade }],
-    scorer: 'public',
-  });
 }
 
 /**

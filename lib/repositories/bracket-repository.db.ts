@@ -118,15 +118,6 @@ export async function fetchBracketStructure(ex: Executor, eventId: string): Prom
   };
 }
 
-export async function getReadyMatchesByStageId(ex: Executor, stageId: number): Promise<Match[]> {
-  const rows = await ex
-    .select()
-    .from(bracket_match)
-    .where(and(eq(bracket_match.stage_id, stageId), eq(bracket_match.status, Status.Ready)))
-    .orderBy(asc(bracket_match.round_id), asc(bracket_match.number));
-  return rows.map(mapMatchTimestamps) as unknown as Match[];
-}
-
 export type MatchOpponent = { id?: number | null; position?: number; score?: number; result?: string } | null;
 
 export interface BracketMatchForScoring {
