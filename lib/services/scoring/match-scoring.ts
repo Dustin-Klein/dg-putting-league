@@ -9,12 +9,8 @@ import { completeMatch, handleGrandFinalCompletionTx } from './match-completion'
 import { recordFrameScores } from './score-submission';
 import { lockEvent, lockMatch, withTransaction } from '@/lib/db/tx';
 import { getTeamsByParticipantIds } from '@/lib/repositories/team-repository.db';
-import {
-  getMatchFrame,
-  getOrCreateFrameWithResults,
-} from '@/lib/repositories/frame-repository.db';
 import { getEventScoringConfig, getEventBracketFrameCount, getEventBracketConfig } from '@/lib/repositories/event-repository.db';
-import { getMatchForScoringById, startReadyMatch } from '@/lib/repositories/bracket-repository.db';
+import { getMatchForScoringById } from '@/lib/repositories/bracket-repository.db';
 import { MatchStatus } from '@/lib/types/bracket';
 import { WINNER_CHANGE_MESSAGE } from '@/lib/types/scoring';
 import { clearScoreOverrides, setScoreOverride } from '@/lib/repositories/match-scores-repository.db';
@@ -22,8 +18,6 @@ import { computeMatchScores, syncMatchScores } from './match-scores';
 import type {
   BracketMatchWithDetails,
   OpponentData,
-  MatchFrame,
-  RecordFrameResultInput,
 } from '@/lib/types/scoring';
 
 export type {
@@ -33,7 +27,6 @@ export type {
   PlayerInTeam,
   MatchFrame,
   FrameResult,
-  RecordFrameResultInput,
 } from '@/lib/types/scoring';
 
 export { calculatePoints } from './points-calculator';
@@ -112,52 +105,6 @@ export async function getBracketMatchWithDetails(
 }
 
 /**
- * Create or get a frame for a bracket match
- */
-export async function getOrCreateFrame(
-  eventId: string,
-  bracketMatchId: number,
-  frameNumber: number,
-  isOvertime: boolean
-): Promise<MatchFrame> {
-  const { pg } = await requireEventAdmin(eventId);
-  return withTransaction(pg, async (tx) => {
-    const bracketMatch = await lockMatch(tx, bracketMatchId, eventId);
-    if (!bracketMatch) throw new NotFoundError('Bracket match not found');
-    return getOrCreateFrameWithResults(tx, bracketMatchId, frameNumber, isOvertime);
-  });
-}
-
-/**
- * Record multiple frame results at once (for a full frame)
- */
-export async function recordFullFrame(
-  eventId: string,
-  bracketMatchId: number,
-  frameNumber: number,
-  results: RecordFrameResultInput[],
-  isOvertime: boolean
-): Promise<MatchFrame> {
-  const { pg } = await requireEventAdmin(eventId);
-  await recordFrameScores(pg, {
-    eventId,
-    matchId: bracketMatchId,
-    frameNumber,
-    scores: results.map((result) => ({
-      event_player_id: result.event_player_id,
-      putts_made: result.putts_made,
-    })),
-    scorer: 'admin',
-  });
-  return withTransaction(pg, async (tx) => {
-    const match = await lockMatch(tx, bracketMatchId, eventId);
-    if (!match) throw new NotFoundError('Bracket match not found');
-    const frame = await getOrCreateFrameWithResults(tx, bracketMatchId, frameNumber, isOvertime);
-    return getMatchFrame(tx, frame.id);
-  });
-}
-
-/**
  * Complete a bracket match and update bracket progression
  */
 export async function completeBracketMatch(
@@ -189,25 +136,6 @@ export async function completeMatchWithFinalScores(
   }
 
   await completeMatch(pg, eventId, bracketMatchId, { team1Score, team2Score }, { scoreOverrideBy: user.id });
-
-  return getBracketMatchWithDetails(eventId, bracketMatchId);
-}
-
-/**
- * Start a bracket match (set status to in_progress/Running)
- */
-export async function startBracketMatch(
-  eventId: string,
-  bracketMatchId: number
-): Promise<BracketMatchWithDetails> {
-  const { pg } = await requireEventAdmin(eventId);
-  await withTransaction(pg, async (tx) => {
-    const bracketMatch = await lockMatch(tx, bracketMatchId, eventId);
-    if (!bracketMatch) throw new NotFoundError('Bracket match not found');
-    if (bracketMatch.status === MatchStatus.Ready) {
-      await startReadyMatch(tx, bracketMatchId, eventId);
-    }
-  });
 
   return getBracketMatchWithDetails(eventId, bracketMatchId);
 }

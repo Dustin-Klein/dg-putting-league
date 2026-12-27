@@ -2,8 +2,6 @@ import 'server-only';
 import { and, asc, count, eq, inArray, isNull, lte, notExists, sql, type SQL } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
 import { bracket_match, event_players, events, frame_results, match_frames } from '@/lib/db/schema';
-import { InternalError } from '@/lib/errors';
-import type { MatchFrame } from '@/lib/types/scoring';
 
 export interface FrameResultForMatch {
   id: string;
@@ -83,57 +81,7 @@ export async function getScoredFramesForMatches(ex: Executor, matchIds: number[]
     .orderBy(asc(match_frames.bracket_match_id), asc(match_frames.frame_number));
 }
 
-export async function getMatchFrame(ex: Executor, frameId: string): Promise<MatchFrame> {
-  const [frame] = await ex
-    .select({
-      id: match_frames.id,
-      bracket_match_id: match_frames.bracket_match_id,
-      frame_number: match_frames.frame_number,
-      is_overtime: match_frames.is_overtime,
-    })
-    .from(match_frames)
-    .where(eq(match_frames.id, frameId));
-  if (!frame) throw new InternalError('Failed to fetch frame: not found');
-
-  const results = await ex
-    .select({
-      id: frame_results.id,
-      match_frame_id: frame_results.match_frame_id,
-      event_player_id: frame_results.event_player_id,
-      bracket_match_id: frame_results.bracket_match_id,
-      putts_made: frame_results.putts_made,
-      points_earned: frame_results.points_earned,
-      order_in_frame: frame_results.order_in_frame,
-    })
-    .from(frame_results)
-    .where(eq(frame_results.match_frame_id, frameId))
-    .orderBy(asc(frame_results.order_in_frame));
-  return { ...frame, bracket_match_id: frame.bracket_match_id ?? undefined, results };
-}
-
-/** Race-safe when called inside the service-owned transaction. */
-export async function getOrCreateFrameWithResults(
-  ex: Executor,
-  bracketMatchId: number,
-  frameNumber: number,
-  isOvertime: boolean
-): Promise<MatchFrame> {
-  await ex
-    .insert(match_frames)
-    .values({ bracket_match_id: bracketMatchId, frame_number: frameNumber, is_overtime: isOvertime })
-    .onConflictDoNothing({ target: [match_frames.bracket_match_id, match_frames.frame_number] });
-  const [frame] = await ex
-    .select({ id: match_frames.id })
-    .from(match_frames)
-    .where(and(eq(match_frames.bracket_match_id, bracketMatchId), eq(match_frames.frame_number, frameNumber)));
-  if (!frame) throw new InternalError('Failed to create frame');
-  return getMatchFrame(ex, frame.id);
-}
-
-/**
- * Distinct frame numbers that have at least one result, ascending. Empty frames (e.g.
- * pre-created by the create-only frame route) don't count.
- */
+/** Distinct frame numbers that have at least one result, ascending. Empty frames don't count. */
 export async function getScoredFrameNumbers(ex: Executor, bracketMatchId: number): Promise<number[]> {
   const rows = await ex
     .selectDistinct({ frame_number: match_frames.frame_number })
