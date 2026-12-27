@@ -13,6 +13,24 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.12.1',
+    date: '2026-12-27',
+    sections: [
+      {
+        title: 'Fixed',
+        items: [
+          'Clear Placements now also removes the bracket’s scores, so a cleared match can’t finish on old scores.',
+          'Removing a team from a match frees its lane for the next match.',
+          'A team can’t be placed against itself in a match.',
+          'Overtime only counts when a match is tied after regulation. If an overtime frame was scored by mistake, an admin can enter the final scores instead.',
+          'Players can’t be added or removed once the bracket starts. If a qualification score changes while you start the bracket, you’re asked to refresh the preview, so teams always match what you saw.',
+          'Once an event is completed, its results, payouts and scores stay final and can’t be corrected.',
+          'A scorer using the public scoring code needs the match to have a lane before starting it.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.12.0',
     date: '2026-12-25',
     sections: [
