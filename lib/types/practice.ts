@@ -7,6 +7,10 @@ export interface PracticeSet {
   makes: number;
 }
 
+export interface PracticeUsual {
+  distances: PracticeSet[];
+}
+
 export interface PracticeSession {
   id: string;
   mode: PracticeMode;
