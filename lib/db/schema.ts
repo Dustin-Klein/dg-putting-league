@@ -374,9 +374,8 @@ export const frame_results = putting_league.table("frame_results", {
 			name: "frame_results_zone_period_id_fkey"
 		}).onDelete("set null"),
 	index("idx_frame_results_bracket_match").using("btree", table.bracket_match_id.asc().nullsLast().op("int4_ops")),
-	index("idx_frame_results_event_player_recorded").using("btree", table.event_player_id.asc().nullsLast().op("timestamptz_ops"), table.recorded_at.asc().nullsLast().op("timestamptz_ops")),
+	index("idx_frame_results_event_player_recorded").using("btree", table.event_player_id.asc().nullsLast().op("uuid_ops"), table.recorded_at.asc().nullsLast().op("timestamptz_ops")),
 	index("idx_frame_results_match_frame").using("btree", table.match_frame_id.asc().nullsLast().op("uuid_ops")),
-	index("idx_frame_results_match_frame_player").using("btree", table.match_frame_id.asc().nullsLast().op("uuid_ops"), table.event_player_id.asc().nullsLast().op("uuid_ops")),
 	index("idx_frame_results_zone_period").using("btree", table.zone_period_id.asc().nullsLast().op("uuid_ops")).where(sql`(zone_period_id IS NOT NULL)`),
 	unique("frame_results_match_frame_id_event_player_id_key").on(table.match_frame_id, table.event_player_id),
 ]);
