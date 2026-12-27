@@ -343,10 +343,6 @@ export async function updateEvent(ex: Executor, eventId: string, data: Record<st
   return mapEvent(rows[0]);
 }
 
-export async function updateEventStatus(ex: Executor, eventId: string, status: EventStatus): Promise<void> {
-  await ex.update(events).set({ status }).where(eq(events.id, eventId));
-}
-
 export async function deleteEvent(ex: Executor, eventId: string): Promise<void> {
   const rows = await ex.delete(events).where(eq(events.id, eventId)).returning({ id: events.id });
   if (rows.length === 0) throw new NotFoundError('Event not found or you do not have permission to delete it');
