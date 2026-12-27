@@ -1,5 +1,5 @@
 import type { PracticeSet } from '@/lib/types/practice';
-import { ladderPoints, ladderSummary } from '../practice-games';
+import { ladderPoints, ladderSummary, pressureSummary } from '../practice-games';
 import { gameProgress } from '../practice-rules';
 
 function ladder(results: number[]) {
@@ -9,6 +9,13 @@ function ladder(results: number[]) {
     sets.push({ ...next!, makes });
   }
   return sets;
+}
+
+/** One string per round, in throwing order (15, 25, 20 ft); "1" is a make. */
+function pressure(...rounds: string[]) {
+  return rounds.join('').split('').map((made, index) => (
+    { distanceFt: [15, 25, 20][index % 3], attempts: 1, makes: Number(made) }
+  ));
 }
 
 describe('Ladder', () => {
@@ -49,4 +56,38 @@ describe('Ladder', () => {
       expect(sets.reduce((total, set) => total + ladderPoints(set), 0))
         .toBe(gameProgress({ mode: 'ladder', rulesVersion: 1, sets })!.points);
     });
+});
+
+describe('Pressure 18', () => {
+  it('groups putts by distance in throwing order and by round', () => {
+    const { rows, rounds } = pressureSummary(pressure('101', '111', '100', '101', '011', '101'));
+    expect(rows.map(({ distanceFt, makes }) => [distanceFt, makes])).toEqual([[15, 5], [25, 2], [20, 5]]);
+    expect(rows[1].putts.map(putt => putt.makes)).toEqual([0, 1, 0, 0, 1, 0]);
+    expect(rounds).toEqual([2, 3, 1, 2, 2, 2]);
+  });
+
+  it.each([
+    ['one perfect round', ['101', '111', '100', '101', '011', '101'], 'Round 2', 'Perfect, 3 of 3'],
+    ['one best round', ['100', '000', '101', '000', '000', '100'], 'Round 3', 'Best round, 2 of 3'],
+    ['several perfect rounds', ['111', '000', '000', '000', '000', '111'], '2 rounds', 'Perfect, 3 of 3 each'],
+    ['several best rounds', ['101', '011', '110', '100', '000', '000'], '3 rounds', 'Best, 2 of 3 each'],
+    ['six perfect rounds', Array(6).fill('111'), 'All 6 rounds', 'Perfect, 3 of 3 each'],
+    ['six equal rounds', Array(6).fill('100'), 'All 6 rounds', '1 of 3 each'],
+    ['no makes', Array(6).fill('000'), 'All 6 rounds', '0 of 3 each'],
+  ])('names %s', (_, rounds, value, label) => {
+    expect(pressureSummary(pressure(...rounds)).tiles[0]).toEqual({ value, label });
+  });
+
+  it.each([
+    ['one weak distance', ['111', '111', '101', '101', '101', '101'], '25 ft', 'Needs work, 2 of 6'],
+    ['three makes as needing work', ['111', '111', '111', '101', '101', '101'], '25 ft', 'Needs work, 3 of 6'],
+    ['four makes as the fewest', ['111', '111', '111', '111', '101', '101'], '25 ft', 'Fewest makes, 4 of 6'],
+    ['two weak distances, nearest first', ['111', '111', '100', '100', '100', '100'], '20 and 25 ft', 'Needs work, 2 of 6 each'],
+    ['two strong but lowest distances', ['111', '111', '111', '111', '111', '100'], '20 and 25 ft', 'Fewest makes, 5 of 6 each'],
+    ['equal distances', ['111', '111', '111', '111', '000', '000'], 'Even', '4 of 6 from each distance'],
+    ['a perfect game', Array(6).fill('111'), 'Perfect', '6 of 6 from each distance'],
+    ['no makes', Array(6).fill('000'), 'Even', '0 of 6 from each distance'],
+  ])('describes %s', (_, rounds, value, label) => {
+    expect(pressureSummary(pressure(...rounds)).tiles[1]).toEqual({ value, label });
+  });
 });

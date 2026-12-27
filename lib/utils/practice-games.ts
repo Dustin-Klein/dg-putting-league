@@ -43,3 +43,41 @@ function farthestTile(sets: PracticeSet[], farthestFt: number): GameTile {
   if (farthestFt === 10) return { value, label: `Stayed here, ${result}` };
   return { value, label: `Stopped the climb, ${result}` };
 }
+
+/** Expects the 18 putts of a finished version 1 game: six rounds from the same three distances. */
+export function pressureSummary(sets: PracticeSet[]) {
+  const rows = sets.slice(0, 3).map(({ distanceFt }, row) => {
+    const putts = sets.filter((_, index) => index % 3 === row);
+    return { distanceFt, putts, makes: totalMakes(putts) };
+  });
+  const rounds = rows[0].putts.map((_, round) => totalMakes(sets.slice(round * 3, round * 3 + 3)));
+  return { rows, rounds, tiles: [bestRoundTile(rounds), weakestTile(rows)] };
+}
+
+function bestRoundTile(rounds: number[]): GameTile {
+  const top = Math.max(...rounds);
+  const count = rounds.filter(makes => makes === top).length;
+  const result = `${top} of 3`;
+  if (count === 1) {
+    return {
+      value: `Round ${rounds.indexOf(top) + 1}`,
+      label: top === 3 ? `Perfect, ${result}` : `Best round, ${result}`,
+    };
+  }
+  const all = count === rounds.length;
+  const prefix = top === 3 ? 'Perfect, ' : all ? '' : 'Best, ';
+  return { value: all ? `All ${count} rounds` : `${count} rounds`, label: `${prefix}${result} each` };
+}
+
+function weakestTile(rows: { distanceFt: number; makes: number }[]): GameTile {
+  const fewest = Math.min(...rows.map(row => row.makes));
+  const weakest = rows.filter(row => row.makes === fewest);
+  const result = `${fewest} of 6`;
+  if (weakest.length === rows.length) {
+    return { value: fewest === 6 ? 'Perfect' : 'Even', label: `${result} from each distance` };
+  }
+  return {
+    value: feet(weakest.map(row => row.distanceFt)),
+    label: `${fewest >= 4 ? 'Fewest makes' : 'Needs work'}, ${result}${weakest.length > 1 ? ' each' : ''}`,
+  };
+}
