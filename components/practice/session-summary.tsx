@@ -6,6 +6,7 @@ import { ladderSummary } from '@/lib/utils/practice-games';
 import { gameProgress } from '@/lib/utils/practice-rules';
 import { compareWithUsual, makeRate } from '@/lib/utils/practice-summary';
 import { LadderGrid } from './ladder-grid';
+import { PressureGrid } from './pressure-grid';
 import { SessionSets } from './session-actions';
 
 type Comparison = ReturnType<typeof compareWithUsual>;
@@ -145,7 +146,7 @@ function FreeSummary({ session: { id, sets }, practiceFetch }: SummaryProps) {
 }
 
 /** Undefined while loading, null when unavailable. */
-export function useBestScore({ session: { mode, rulesVersion }, practiceFetch }: SummaryProps) {
+function useBestScore({ session: { mode, rulesVersion }, practiceFetch }: SummaryProps) {
   const [best, setBest] = useState<number | null>();
   useEffect(() => {
     const controller = new AbortController();
@@ -174,7 +175,7 @@ function bestText(best: number | null | undefined, points: number) {
 }
 
 function GameSummary({ session, practiceFetch }: SummaryProps) {
-  const { sets } = session;
+  const { mode, sets } = session;
   const best = useBestScore({ session, practiceFetch });
   const game = gameProgress(session);
   const complete = game?.totalSets === sets.length;
@@ -190,10 +191,12 @@ function GameSummary({ session, practiceFetch }: SummaryProps) {
         </div>
         <div className="text-right">
           <p className="font-bold text-foreground">{bestText(best, points)}</p>
-          {complete && <p>Reached {ladderSummary(sets).farthestFt} ft</p>}
+          {mode === 'pressure_18' ? !!best && best > points && <p>{count(best - points, 'pt')} behind</p> :
+            complete && <p>Reached {ladderSummary(sets).farthestFt} ft</p>}
         </div>
       </div>
-      {complete ? <LadderGrid sets={sets} /> : <SessionSets sets={sets} />}
+      {!complete ? <SessionSets sets={sets} /> :
+        mode === 'pressure_18' ? <PressureGrid sets={sets} /> : <LadderGrid sets={sets} />}
     </div>
   );
 }

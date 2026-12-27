@@ -1,10 +1,8 @@
-import type { PracticeFetch } from '@/lib/hooks/use-practice';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { PRACTICE_MODES, type PracticeMode, type PracticeSession, type PracticeSet } from '@/lib/types/practice';
+import { PRACTICE_MODES, type PracticeMode, type PracticeSet } from '@/lib/types/practice';
 import type { GameProgress } from '@/lib/utils/practice-rules';
 import { modeName } from './history';
-import { useBestScore } from './session-summary';
 
 const instructions = {
   free: 'Choose a distance and record each set. Only you can see your results.',
@@ -63,19 +61,6 @@ export function GameRecorder({ game, count, save }: {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-export function GameResult({ session, practiceFetch }: { session: PracticeSession; practiceFetch: PracticeFetch }) {
-  const { rulesVersion, gamePoints } = session;
-  const best = useBestScore({ session, practiceFetch });
-
-  return (
-    <div role="status" className="rounded-lg bg-muted p-4 text-center">
-      <p className="font-score text-4xl font-bold">{gamePoints} pts</p>
-      {best === undefined ? 'Checking personal best…' : best === null ? 'Personal best unavailable' :
-        <p>Personal best · {best} pts · Rules v{rulesVersion}</p>}
     </div>
   );
 }

@@ -5,12 +5,12 @@ import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PracticeStatsFilter } from '@/lib/types/practice';
 import { PracticeStatsView } from '@/components/practice/stats';
-import { GameRecorder, GameResult, ModePicker } from '@/components/practice/games';
+import { GameRecorder, ModePicker } from '@/components/practice/games';
 import { PracticeHistory, modeName } from '@/components/practice/history';
 import Link from 'next/link';
 import { Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { SessionActions, SessionSets } from '@/components/practice/session-actions';
+import { SessionActions } from '@/components/practice/session-actions';
 import { SessionSummary } from '@/components/practice/session-summary';
 import { FreeRecorder } from '@/components/practice/free-recorder';
 import { usePractice } from '@/lib/hooks/use-practice';
@@ -54,7 +54,7 @@ export default function PracticePage() {
             <fieldset disabled={busy || !!failed || !!conflict} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-lg font-bold"><Target /> {session ? modeName[session.mode] : 'Choose a mode'}</h2>
-                {session?.finishedAt && session.mode !== 'pressure_18' ? (
+                {session?.finishedAt ? (
                   <span className="text-sm text-muted-foreground">Session saved</span>
                 ) : session && <span className="font-score text-3xl font-bold tabular-nums">{makes}/{attempts}</span>}
               </div>
@@ -66,15 +66,7 @@ export default function PracticePage() {
               )}
               {session?.finishedAt ? (
                 <>
-                  {session.mode !== 'pressure_18' ? tab === 'practice' && (
-                    <SessionSummary practiceFetch={practiceFetch} key={session.id} session={session} />
-                  ) : (
-                    <>
-                      <p className="font-semibold">Session saved · {(100 * makes / attempts).toFixed(1)}% made</p>
-                      {tab === 'practice' && <GameResult practiceFetch={practiceFetch} key={session.id} session={session} />}
-                      <SessionSets sets={sets} />
-                    </>
-                  )}
+                  {tab === 'practice' && <SessionSummary practiceFetch={practiceFetch} key={session.id} session={session} />}
                   <Button className="w-full" size="lg" onClick={() => start(session.mode)}>
                     {session.mode === 'free' ? 'Practice again' : 'Play again'}
                   </Button>

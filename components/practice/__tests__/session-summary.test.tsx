@@ -74,6 +74,10 @@ describe('games', () => {
   const ladder: PracticeSession = {
     ...session([at(10, 5, 5), at(15, 4, 5), at(20, 4, 5), at(25, 2, 5), at(20, 3, 5), at(20, 4, 5)]), mode: 'ladder', gamePoints: 54,
   };
+  const pressure: PracticeSession = {
+    ...session('101111100101011101'.split('').map((made, index) => at([15, 25, 20][index % 3], Number(made), 1))),
+    mode: 'pressure_18', gamePoints: 12,
+  };
   const showGame = (game: PracticeSession, reply: Promise<Response>) =>
     render(<SessionSummary session={game} practiceFetch={jest.fn().mockReturnValue(reply)} />);
   const bests = (...rows: [PracticeSession['mode'], number, number][]) =>
@@ -89,9 +93,21 @@ describe('games', () => {
     expect(screen.getByText('Set 4: 25 ft, 2 of 5, 8 points')).toBeInTheDocument();
   });
 
-  it('celebrates a best score, ties included', async () => {
-    showGame(ladder, bests(['ladder', 1, 54]));
+  it.each([[14, '2 pts behind'], [13, '1 pt behind']])('shows how far Pressure 18 is behind a best of %i', async (best, gap) => {
+    showGame(pressure, bests(['pressure_18', 1, best]));
+    expect(screen.queryByText(/behind/)).toBeNull();
+    expect(await screen.findByText(gap)).toBeInTheDocument();
+    expect(screen.getByText(`Best ${best} pts`)).toBeInTheDocument();
+    expect(screen.getByText('12 pts')).toBeInTheDocument();
+    expect(screen.getByText('12 of 18 made')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: /Round by round/ })).toBeInTheDocument();
+    expect(screen.queryByText(/^Reached/)).toBeNull();
+  });
+
+  it.each([['Ladder', ladder], ['Pressure 18', pressure]])('celebrates a best %s score, ties included', async (_, game) => {
+    showGame(game, bests([game.mode, 1, game.gamePoints!]));
     expect(await screen.findByText('Your best score')).toBeInTheDocument();
+    expect(screen.queryByText(/behind/)).toBeNull();
   });
 
   it.each([
@@ -118,6 +134,7 @@ describe('games', () => {
 
   it.each([
     ['Ladder', ladder, 'Reached 25 ft'],
+    ['Pressure 18', pressure, '2 pts behind'],
   ])('shows a finished %s on the practice page and in History', async (name, game, detail) => {
     const originalFetch = global.fetch;
     const { sets, ...row } = game;
