@@ -15,6 +15,7 @@ import { getMembersOfTeams, getTeamIdsForParticipants } from '@/lib/repositories
 import { MatchStatus } from '@/lib/types/bracket';
 import { WINNER_CHANGE_MESSAGE } from '@/lib/types/scoring';
 import { calculatePoints } from './points-calculator';
+import { getRegulation } from './regulation';
 import { syncMatchScores } from './match-scores';
 
 export const MAX_FRAME_NUMBER = 50;
@@ -137,7 +138,21 @@ export async function recordFrameScores(
       );
     }
 
-    const frameId = await getOrCreateFrameId(tx, matchId, frameNumber, frameNumber > event.bracket_frame_count);
+    const overtime = frameNumber > event.bracket_frame_count;
+    const finished = match.status === MatchStatus.Completed || match.status === MatchStatus.Archived;
+    if (overtime && !finished) {
+      const regulation = await getRegulation(tx, matchId, teamIds, event.bracket_frame_count, frameNumber - 1);
+      if (!regulation.complete) {
+        throw new BadRequestError(`Score every player in frames 1–${event.bracket_frame_count} before overtime`);
+      }
+      // A first save can break the tie before the other players or a retry arrive.
+      if (!regulation.tiedThrough(event.bracket_frame_count) ||
+          (!scoredFrames.has(frameNumber) && !regulation.tiedThrough(frameNumber - 1))) {
+        throw new BadRequestError('Overtime is only for tied matches');
+      }
+    }
+
+    const frameId = await getOrCreateFrameId(tx, matchId, frameNumber, overtime);
     await upsertFrameResults(
       tx,
       frameId,
@@ -150,7 +165,7 @@ export async function recordFrameScores(
     );
     const synced = await syncMatchScores(tx, matchId);
 
-    if (match.status === MatchStatus.Completed || match.status === MatchStatus.Archived) {
+    if (finished) {
       const originalTeam1Winner = recordedTeam1Winner(
         match.opponent1 as MatchOpponent,
         match.opponent2 as MatchOpponent

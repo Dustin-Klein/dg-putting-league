@@ -7,8 +7,7 @@ import {
   getSecondGrandFinalMatch,
   updateMatchStatus,
 } from '@/lib/repositories/bracket-repository.db';
-import { getRegulationFrameResults } from '@/lib/repositories/frame-repository.db';
-import { getTeamIdsForParticipants, getTeamMemberIds } from '@/lib/repositories/team-repository.db';
+import { getTeamIdsForParticipants } from '@/lib/repositories/team-repository.db';
 import { releaseMatchLane } from '@/lib/repositories/lane-repository.db';
 import { getEventBracketConfig } from '@/lib/repositories/event-repository.db';
 import { releaseLaneAndAutoAssignTx } from '@/lib/services/lane';
@@ -16,6 +15,7 @@ import { MatchStatus } from '@/lib/types/bracket';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import type { MatchScores } from '@/lib/types/scoring';
 import { setScoreOverride } from '@/lib/repositories/match-scores-repository.db';
+import { getRegulation } from './regulation';
 import { computeMatchScores, syncMatchScores } from './match-scores';
 
 export type { MatchScores } from '@/lib/types/scoring';
@@ -66,19 +66,8 @@ export async function completeMatchTx(
 
   if (options.requireRegulationFrames) {
     const teamIds = await getTeamIdsForParticipants(tx, eventId, [opponent1.id, opponent2.id]);
-    const playerIds = await getTeamMemberIds(tx, teamIds);
-    const results = await getRegulationFrameResults(tx, matchId, event.bracket_frame_count, playerIds);
-    const scored = new Set(results.map((result) => `${result.frame_number}:${result.event_player_id}`));
-    const allRegulationFramesScored =
-      teamIds.length === 2 &&
-      new Set(teamIds).size === 2 &&
-      playerIds.length > 0 &&
-      playerIds.every((playerId) =>
-        Array.from({ length: event.bracket_frame_count }, (_, index) => index + 1).every((frameNumber) =>
-          scored.has(`${frameNumber}:${playerId}`)
-        )
-      );
-    if (!allRegulationFramesScored) {
+    const regulation = await getRegulation(tx, matchId, teamIds, event.bracket_frame_count);
+    if (!regulation.complete) {
       throw new BadRequestError(
         `All players must be scored for frames 1–${event.bracket_frame_count} before completing the match`
       );

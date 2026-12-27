@@ -43,7 +43,7 @@ describe('race: complete vs. score', () => {
       const team1 = await getParticipantPlayers(db, event.eventId, opponentId(match.opponent1)!);
       const team2 = await getParticipantPlayers(db, event.eventId, opponentId(match.opponent2)!);
 
-      // Five regulation frames: team 1 leads 25-20.
+      // Five regulation frames tied at 20–20.
       for (let frame = 1; frame <= 5; frame++) {
         await recordFrameScores(db, {
           eventId: event.eventId,
@@ -52,14 +52,25 @@ describe('race: complete vs. score', () => {
           scorer: 'public',
           scores: [
             { event_player_id: team1[0], putts_made: 3 },
-            { event_player_id: team1[1], putts_made: 1 },
+            { event_player_id: team1[1], putts_made: 0 },
             { event_player_id: team2[0], putts_made: 3 },
             { event_player_id: team2[1], putts_made: 0 },
           ],
         });
       }
 
-      // Another device submits a frame that would flip the result, while this one completes.
+      await recordFrameScores(db, {
+        eventId: event.eventId,
+        matchId: match.id,
+        frameNumber: 6,
+        scorer: 'public',
+        scores: [
+          { event_player_id: team1[0], putts_made: 2 },
+          { event_player_id: team1[1], putts_made: 0 },
+        ],
+      });
+
+      // The other half of overtime would flip the result if it lands before completion.
       const [completion, lateScore] = await Promise.allSettled([
         completeMatch(db, event.eventId, match.id),
         recordFrameScores(db, {
@@ -70,8 +81,6 @@ describe('race: complete vs. score', () => {
           scores: [
             { event_player_id: team2[0], putts_made: 3 },
             { event_player_id: team2[1], putts_made: 3 },
-            { event_player_id: team1[0], putts_made: 0 },
-            { event_player_id: team1[1], putts_made: 0 },
           ],
         }),
       ]);
