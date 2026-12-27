@@ -7,6 +7,7 @@ import {
   getSecondGrandFinalMatch,
   updateMatchStatus,
 } from '@/lib/repositories/bracket-repository.db';
+import { getScoredFrameNumbers } from '@/lib/repositories/frame-repository.db';
 import { getTeamIdsForParticipants } from '@/lib/repositories/team-repository.db';
 import { releaseMatchLane } from '@/lib/repositories/lane-repository.db';
 import { getEventBracketConfig } from '@/lib/repositories/event-repository.db';
@@ -64,12 +65,21 @@ export async function completeMatchTx(
     throw new BadRequestError('Match has no participants yet');
   }
 
-  if (options.requireRegulationFrames) {
+  const fromFrames = !scores && match.score_override_1 === null;
+  const overtime = fromFrames
+    ? (await getScoredFrameNumbers(tx, matchId)).filter((frame) => frame > event.bracket_frame_count)
+    : [];
+  if (options.requireRegulationFrames || overtime.length) {
     const teamIds = await getTeamIdsForParticipants(tx, eventId, [opponent1.id, opponent2.id]);
-    const regulation = await getRegulation(tx, matchId, teamIds, event.bracket_frame_count);
-    if (!regulation.complete) {
+    const regulation = await getRegulation(tx, matchId, teamIds, event.bracket_frame_count, overtime.at(-1));
+    if (options.requireRegulationFrames && !regulation.complete) {
       throw new BadRequestError(
         `All players must be scored for frames 1–${event.bracket_frame_count} before completing the match`
+      );
+    }
+    if (overtime.some((frame) => !regulation.tiedThrough(frame - 1))) {
+      throw new BadRequestError(
+        'Overtime was scored, but the match was already decided before it. Fix the frame scores, or ask an admin to enter the final scores.'
       );
     }
   }
