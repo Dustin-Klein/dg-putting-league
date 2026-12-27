@@ -1,0 +1,1 @@
+DROP INDEX putting_league.idx_frame_results_match_frame_player;
