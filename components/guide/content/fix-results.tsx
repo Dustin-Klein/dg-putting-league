@@ -105,10 +105,8 @@ export const fixResultsPage: GuidePage = {
             </li>
             <li>Check both match cards, then tap <Ui>Exit Edit Mode</Ui>.</li>
             <li>
-              After <Ui>Advance Team</Ui> or <Ui>Remove</Ui>, open the cog and choose{' '}
-              <Ui>Edit Lanes</Ui>. If you removed a team from a match already called to a lane,
-              tap <Ui>Release</Ui> on that lane. Tap <Ui>Auto-Assign</Ui> to call rebuilt matches
-              to idle lanes.
+              Removing a team automatically releases the match’s lane. To call rebuilt matches
+              to idle lanes, open the cog, choose <Ui>Edit Lanes</Ui> and tap <Ui>Auto-Assign</Ui>.
             </li>
           </Steps>
         </>

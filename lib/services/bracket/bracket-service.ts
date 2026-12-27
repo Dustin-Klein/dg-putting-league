@@ -6,7 +6,7 @@ import { Status } from 'brackets-model';
 import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { authorizeEventView } from '@/lib/services/auth';
 import { Team } from '@/lib/services/team';
-import { autoAssignLanesTx } from '@/lib/services/lane';
+import { autoAssignLanesTx, releaseLaneAndAutoAssignTx } from '@/lib/services/lane';
 import { lockEvent, lockMatch, lockMatches, withTransaction, type Tx } from '@/lib/db/tx';
 import * as bracketStorageDb from '@/lib/repositories/bracket-storage.db';
 import { MemoryBracketStorage } from './memory-bracket-storage';
@@ -872,8 +872,12 @@ export async function removeTeamFromMatch(
       match,
       slot === 'opponent1' ? emptyOpponent : null,
       slot === 'opponent2' ? emptyOpponent : null,
-      match.status
+      match.status === Status.Ready ? Status.Waiting : match.status
     );
+
+    if (match.lane_id) {
+      await releaseLaneAndAutoAssignTx(tx, eventId, targetMatchId);
+    }
   });
 
   logger.info('Team removed from match', {
