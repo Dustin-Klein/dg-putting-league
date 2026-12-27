@@ -31,6 +31,9 @@ export function assertRosterCurrent(currentEventPlayerIds: string[], players: Pl
 /**
  * Merge the client's pool choice onto the server-computed player scores. The
  * client controls only pool choice. Identity and score metadata are authoritative.
+ *
+ * Pools drawn from qualification scores must echo the score they were drawn from.
+ * Averages aren't compared: scoring in another event can change them.
  */
 export function resolvePoolAssignments(input: {
   players: PlayerScore[];
@@ -44,6 +47,13 @@ export function resolvePoolAssignments(input: {
 
   const playerById = new Map(players.map((player) => [player.eventPlayerId, player]));
   if (providedIds.length !== playerById.size || providedIds.some((id) => !playerById.has(id))) {
+    throw new ConflictError(STALE_PREVIEW_MESSAGE);
+  }
+
+  if (providedPoolAssignments.some((provided) => {
+    const player = playerById.get(provided.eventPlayerId)!;
+    return player.scoringMethod === 'qualification' && provided.pfaScore !== player.pfaScore;
+  })) {
     throw new ConflictError(STALE_PREVIEW_MESSAGE);
   }
 

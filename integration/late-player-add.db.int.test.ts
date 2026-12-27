@@ -290,7 +290,7 @@ describe('reopening registration', () => {
         const preview = await previewTeams(eventId);
         expect(preview.players.map(p => p.eventPlayerId).sort()).toEqual([...eligible].sort());
         if (keepTeams) expect(preview.keptTeamCount).toBe(4);
-        const pools = preview.players.map(p => ({ eventPlayerId: p.eventPlayerId, pool: p.pool! }));
+        const pools = preview.players.map(p => ({ eventPlayerId: p.eventPlayerId, pool: p.pool!, pfaScore: p.pfaScore }));
         const badTeams = structuredClone(preview.teamPairings);
         badTeams[0].members[0].eventPlayerId = a;
         await expect(startBracketPlay(eventId, pools, badTeams)).rejects.toMatchObject({ name: 'ConflictError' });

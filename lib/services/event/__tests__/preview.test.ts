@@ -224,6 +224,30 @@ describe('resolvePoolAssignments', () => {
       resolvePoolAssignments({ players: assignments, providedPoolAssignments: assignments.slice(1) })
     ).toThrow(ConflictError);
   });
+
+  describe('scores the pools were drawn from', () => {
+    const qualified = assignments.map((item) => ({ ...item, scoringMethod: 'qualification' as const }));
+    const pools = qualified.map(({ eventPlayerId, pool, pfaScore }) => ({ eventPlayerId, pool, pfaScore }));
+    const withoutScore = ({ eventPlayerId, pool }: (typeof pools)[number]) => ({ eventPlayerId, pool });
+
+    it('accepts matching qualification scores', () => {
+      expect(resolvePoolAssignments({ players: qualified, providedPoolAssignments: pools })).toEqual(qualified);
+    });
+
+    it.each([
+      ['one differs', pools.map((p, i) => (i === 0 ? { ...p, pfaScore: 9 } : p))],
+      ['all are omitted', pools.map(withoutScore)],
+      ['only some are supplied', pools.map((p, i) => (i === 0 ? withoutScore(p) : p))],
+    ])('refuses qualification pools when %s', (_, providedPoolAssignments) => {
+      expect(() => resolvePoolAssignments({ players: qualified, providedPoolAssignments }))
+        .toThrow(new ConflictError(STALE_PREVIEW_MESSAGE));
+    });
+
+    it('does not require scores for average-based pools', () => {
+      expect(resolvePoolAssignments({ players: assignments, providedPoolAssignments: pools.map(withoutScore) }))
+        .toEqual(assignments);
+    });
+  });
 });
 
 describe('assertRosterCurrent', () => {
