@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dialog';
 import type { PracticeHistoryPage, PracticeSession } from '@/lib/types/practice';
 import { SessionSets } from './session-actions';
+import { SessionSummary } from './session-summary';
 
 export const modeName = { free: 'Putting practice', ladder: 'Ladder', pressure_18: 'Pressure 18' };
 const path = '/api/practice/sessions';
@@ -92,7 +93,7 @@ export function PracticeHistory({ practiceFetch, onRemoved, onDeleting }: Histor
           <h2 className="text-lg font-semibold">{modeName[detail.mode]}</h2>
           <p className="text-sm">{new Date(detail.finishedAt!).toLocaleString()}</p>
           {detail.gamePoints !== null && <p>{detail.gamePoints} points · Rules v{detail.rulesVersion}</p>}
-          <SessionSets sets={detail.sets} />
+          {detail.mode === 'free' ? <SessionSummary session={detail} /> : <SessionSets sets={detail.sets} />}
           <div className="flex justify-between gap-2">
             <Button variant="outline" disabled={busy || !!error} onClick={() => setDetail(undefined)}>Back to history</Button>
             <Dialog>
