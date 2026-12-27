@@ -184,11 +184,10 @@ describe('recordFrameScores', () => {
     });
   });
 
-  it('ignores empty pre-created frames when enforcing frame order', async () => {
+  it('ignores frames without results when enforcing frame order', async () => {
     await withRollback(db, async (tx) => {
       const event = await seedBracket(tx, { teams: 4 });
       const { match, team1 } = await firstReadyMatch(tx, event.eventId);
-      // An empty future frame, as the create-only frame route can make.
       await tx.insert(match_frames).values({ bracket_match_id: match.id, frame_number: 10, is_overtime: true });
 
       await expect(

@@ -163,13 +163,6 @@ export interface ScoringLane {
   label: string;
 }
 
-export interface RecordFrameResultInput {
-  event_player_id: string;
-  putts_made: number;
-  points_earned: number;
-  order_in_frame: number;
-}
-
 export interface MatchScores {
   team1Score: number;
   team2Score: number;
