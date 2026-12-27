@@ -255,20 +255,7 @@ export async function computePfaScores(
 }
 
 /**
- * Compute every player's seeding score without persisting.
- * Used by transitionEventToBracket, which persists the scores when the bracket starts.
- */
-export async function computePlayerScores(
-  eventId: string,
-  event: EventWithDetails
-): Promise<PlayerScore[]> {
-  const { pg } = await requireEventAdmin(eventId);
-  return computePlayerScoresDb(pg, eventId, event);
-}
-
-/**
- * `computePlayerScores` for a caller that has already authorized as event admin and
- * holds that connection, so a composite operation checks permission once.
+ * Compute seeding scores without persisting, using the caller's authorized executor.
  */
 export async function computePlayerScoresDb(
   pg: Executor,
@@ -356,16 +343,4 @@ export function assignPoolsFromScores(players: PlayerScore[]): PoolAssignment[] 
     }
     return b.pfaScore - a.pfaScore;
   });
-}
-
-/**
- * Compute pool assignments for all players in an event without persisting.
- *
- * Returns an array of pool assignments sorted by score (top half -> Pool A, bottom half -> Pool B)
- */
-export async function computePoolAssignments(
-  eventId: string,
-  event: EventWithDetails
-): Promise<PoolAssignment[]> {
-  return assignPoolsFromScores(await computePlayerScores(eventId, event));
 }
