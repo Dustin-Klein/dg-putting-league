@@ -18,7 +18,7 @@ export function ModePicker({ start }: { start: (mode: PracticeMode) => void }) {
       <div className="grid grid-cols-3 gap-1.5">
         {PRACTICE_MODES.map(value => (
           <Button key={value} aria-pressed={mode === value} variant={mode === value ? 'default' : 'outline'}
-            className="px-1 text-xs sm:text-sm" onClick={() => setMode(value)}>{modeName[value]}</Button>
+            className="h-auto min-h-11 whitespace-normal px-1 py-1 text-xs sm:text-sm" onClick={() => setMode(value)}>{modeName[value]}</Button>
         ))}
       </div>
       <p className="text-sm leading-relaxed text-muted-foreground">{instructions[mode]}</p>

@@ -3,7 +3,7 @@ import type { GuidePage } from '../types';
 
 export const practicePage: GuidePage = {
   slug: 'practice',
-  title: 'Putting practice',
+  title: 'Practice',
   audience: 'Players',
   summary: 'Log practice sessions, play two solo putting games and compare accuracy by distance.',
   sections: [
@@ -26,8 +26,8 @@ export const practicePage: GuidePage = {
       ),
     },
     {
-      id: 'free-practice',
-      title: 'Free practice',
+      id: 'putting-practice',
+      title: 'Putting practice',
       body: (
         <p>
           Choose a distance in whole feet from 1 to 100 and a set of 1 to 20 putts.
