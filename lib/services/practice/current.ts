@@ -21,7 +21,7 @@ export async function startPractice({ id: requestId, mode }: { id: string; mode:
     await insertDraft(tx, ownerId, id, mode, PRACTICE_RULES_VERSION);
     const session = await findSession(tx, ownerId, id);
     if (!session || session.mode !== mode) {
-      throw new ConflictError('Could not start practice. Resume or discard any existing workout first.');
+      throw new ConflictError('Could not start practice. Resume or discard any existing session first.');
     }
     return session;
   });

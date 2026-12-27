@@ -24,7 +24,7 @@ function accuracy(row: Counts, period: PracticeStatsFilter['period']): PracticeA
 export async function practiceStats(filter: PracticeStatsFilter): Promise<PracticeStats> {
   const { pg, ownerId } = await practiceAccount();
   return withTransaction(pg, async tx => {
-    // The empty grouping set always produces the first row, even without workouts.
+    // The empty grouping set always produces the first row, even without sessions.
     const [overall, ...distances] = await aggregatePractice(tx, ownerId, filter);
     return {
       overall: accuracy(overall, filter.period),

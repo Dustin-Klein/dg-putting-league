@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PracticeAction, PracticeMode, PracticeSession } from '@/lib/types/practice';
 
-type WorkoutAction = PracticeAction | { action: 'discard' };
+type SessionAction = PracticeAction | { action: 'discard' };
 
 type Command =
   | { action: 'load' }
   | { action: 'start'; id: string; mode: PracticeMode }
-  | (WorkoutAction & { id: string; revision: number });
+  | (SessionAction & { id: string; revision: number });
 
 export function usePractice() {
   const [session, setSession] = useState<PracticeSession | null>();
@@ -67,14 +67,14 @@ export function usePractice() {
         if (confirmed && confirmed.revision !== body.revision) {
           result = confirmed;
           if (!signal.aborted && command.action === 'append') setConflict(command);
-          message = 'Workout updated. Check the last saved set.';
+          message = 'Session updated. Check the last saved set.';
         } else if (body.action === 'discard') {
           if (confirmed === null) {
             result = await request(current);
-            message = 'The discarded workout is no longer available.';
+            message = 'The discarded session is no longer available.';
           } else {
             result = await request(path, 'DELETE', { revision: body.revision });
-            message = 'Workout discarded.';
+            message = 'Session discarded.';
           }
         } else {
           result = await request(path, 'PATCH', body).catch(async error => {
@@ -90,7 +90,7 @@ export function usePractice() {
       setFailed(undefined);
       setSession(result);
       setActive(command.action !== 'load' && command.action !== 'discard' && !!result && !result.finishedAt);
-      setStatus(result?.finishedAt ? 'Workout finished.' : message);
+      setStatus(result?.finishedAt ? 'Session finished.' : message);
     } catch (error) {
       if (signal.aborted) return;
       const response = error as Response;
@@ -100,12 +100,12 @@ export function usePractice() {
         timer.current = window.setTimeout(() => setWaiting(false), delay * 1000);
         setStatus('Too many requests. Please wait before retrying.');
       } else if (response.status === 409 || response.status === 404) {
-        setStatus('This workout changed. Reload the latest practice session.');
+        setStatus('This session changed. Reload to see the latest version.');
         if (command.action === 'append') setConflict(command);
         setFailed({ action: 'load' });
         return;
       } else {
-        setStatus('Could not confirm your workout. Check your connection and retry.');
+        setStatus('Could not confirm your practice session. Check your connection and retry.');
       }
       setFailed(command);
     } finally {
@@ -137,7 +137,7 @@ export function usePractice() {
     retry: () => failed && run(failed, true),
     start: (mode: PracticeMode) => run({ action: 'start', id: crypto.randomUUID(), mode }),
     resume: () => setActive(true),
-    record: (action: WorkoutAction) => session && run({ ...action, id: session.id, revision: session.revision }),
+    record: (action: SessionAction) => session && run({ ...action, id: session.id, revision: session.revision }),
   };
 }
 

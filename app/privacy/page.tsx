@@ -51,8 +51,8 @@ export default function PrivacyPage() {
             calculate from them.
           </li>
           <li>
-            <strong>Practice workouts.</strong> Practice requires an account. We save your workout times,
-            mode, rules version, distances, attempts, makes and game scores, including unfinished workouts.
+            <strong>Practice sessions.</strong> Practice requires an account. We save your practice session times,
+            mode, rules version, distances, attempts, makes and game scores, including unfinished sessions.
           </li>
           <li>
             <strong>Event entries.</strong> League admins record who entered an event and how each entry was paid
@@ -159,8 +159,8 @@ export default function PrivacyPage() {
           mistake.
         </p>
         <p>
-          We keep practice data until you discard an unfinished workout, delete a workout from History or
-          your account is permanently deleted. Disabling an account does not delete its workouts. As with
+          We keep practice data until you discard an unfinished practice session, delete a session from History or
+          your account is permanently deleted. Disabling an account does not delete its practice sessions. As with
           other account data, copies can remain in backups until those backups rotate out.
         </p>
         <p>

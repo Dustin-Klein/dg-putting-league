@@ -286,7 +286,7 @@ If no other operator can sign in, a trusted project custodian independent of the
 public           players, player_number_seq      shared player identity, every app
 putting_league   leagues, events, brackets, …     this app (tables, enums, RLS helpers)
                  league_player_settings           default pool per league and player
-putting_practice practice_sessions, practice_sets  private workouts per Auth account
+putting_practice practice_sessions, practice_sets  private practice sessions per Auth account
 app_private      user_emails                      server-only view over auth.users
 future apps      approach.*, driving.*, …         FK to public.players(id)
 ```
@@ -296,7 +296,7 @@ future apps      approach.*, driving.*, …         FK to public.players(id)
 - Seeding PFA averages putts made per frame over 18 months. It includes all local frames, even in live events, plus frames from leagues with `history_verified` whose actual distance is within one foot of the destination event distance. Imported estimates count. Stored seeds stay unchanged. Site admins change verification through `PUT /api/site-admin/leagues/[leagueId]/verification` under the site lock and league row lock, with a reason and an audit entry for each change.
 - Public player profiles include explicit league pool settings even before a first entry. Event statistics use visible completed events, with points per frame by league. Make rates combine reliable frames across leagues by rounded distance, starting at 30 attempts.
 - Each app owns one schema. Apps that share player identity reference `public.players(id)`. No app references another app's schema. Enums live with the tables that use them.
-- Practice belongs directly to `auth.users(id)`. A player claim is optional and never transfers workouts. Hard deletion cascades through sessions to sets. Soft deletion retains them. Every service scopes access to the signed-in, non-anonymous account, including for site admins. Lock the owned session before changing it or its sets. Keep this schema out of PostgREST and Realtime. RLS has no policies and browser roles have no grants. Revert the app first in an emergency. The schema rollback preserves both tables in a restricted `practice_archive_<transaction id>` schema.
+- Practice belongs directly to `auth.users(id)`. A player claim is optional and never transfers practice sessions. Hard deletion cascades through sessions to sets. Soft deletion retains them. Every service scopes access to the signed-in, non-anonymous account, including for site admins. Lock the owned session before changing it or its sets. Keep this schema out of PostgREST and Realtime. RLS has no policies and browser roles have no grants. Revert the app first in an emergency. The schema rollback preserves both tables in a restricted `practice_archive_<transaction id>` schema.
 - `putting_league` is not in `supabase/config.toml [api] schemas`: nothing reads it through PostgREST. `anon`/`authenticated` have `USAGE` on it only so Realtime can apply their SELECT grants and RLS; Realtime subscriptions use `schema: 'putting_league'`.
 - Drizzle tables (`lib/db/schema.ts`) are schema-qualified automatically. Raw SQL must qualify league names itself, e.g. `'idle'::putting_league.lane_status` (the server role's default `search_path` doesn't include it).
 - Introduced by `202610210000000_putting_league_schema.sql` (rollback in `supabase/rollbacks/`).
