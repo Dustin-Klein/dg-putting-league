@@ -101,6 +101,9 @@ export async function recordFrameScores(
       if (match.status !== MatchStatus.Ready && match.status !== MatchStatus.Running) {
         throw new BadRequestError('Match is not ready for scoring');
       }
+      if (match.status === MatchStatus.Ready && match.lane_id === null) {
+        throw new BadRequestError('Match has no lane assigned');
+      }
     }
 
     // A new frame must be the first unscored one, so a gap can't open, even next to

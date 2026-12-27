@@ -38,7 +38,7 @@ export async function scoreMatch(
       eventId,
       matchId,
       frameNumber: frame,
-      scorer: 'public',
+      scorer: match.lane_id === null ? 'admin' : 'public',
       scores: [
         ...winners.map((id) => ({ event_player_id: id, putts_made: 3 })),
         ...losers.map((id) => ({ event_player_id: id, putts_made: 1 })),

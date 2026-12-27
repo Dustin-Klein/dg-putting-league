@@ -253,7 +253,7 @@ async function scoreRandomMatch(
       eventId,
       matchId: match.id,
       frameNumber,
-      scorer: 'public',
+      scorer: match.lane_id === null ? 'admin' : 'public',
       scores: [
         ...team1.map((event_player_id) => ({
           event_player_id,
@@ -279,7 +279,7 @@ async function scoreRandomMatch(
       eventId,
       matchId: match.id,
       frameNumber: overtimeFrame,
-      scorer: 'public',
+      scorer: match.lane_id === null ? 'admin' : 'public',
       // A single positive result deliberately exercises partial sudden-death overtime.
       scores: [{ event_player_id, putts_made: randomInt(random, 1, 3) }],
     });
