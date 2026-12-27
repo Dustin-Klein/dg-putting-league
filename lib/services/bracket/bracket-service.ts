@@ -763,11 +763,25 @@ export async function assignLaneToMatch(
     await requireBracketPlay(tx, eventId);
 
     const match = await lockMatch(tx, matchId, eventId);
+    if (!match) {
+      throw new NotFoundError('Match not found');
+    }
+    if (match.status === Status.Completed || match.status === Status.Archived) {
+      throw new BadRequestError('This match is already finished');
+    }
+    if (
+      ![Status.Waiting, Status.Ready, Status.Running].includes(match.status) ||
+      !hasParticipantInSlot(match.opponent1) ||
+      !hasParticipantInSlot(match.opponent2)
+    ) {
+      throw new BadRequestError("This match doesn't have two teams yet");
+    }
+
     const lane = (await lockEventLanes(tx, eventId)).find((l) => l.id === laneId);
     if (!lane) {
       throw new NotFoundError('Lane not found');
     }
-    if (!match || lane.status !== 'idle' || !(await assignLane(tx, eventId, laneId, matchId))) {
+    if (lane.status !== 'idle' || !(await assignLane(tx, eventId, laneId, matchId))) {
       throw new BadRequestError('Lane is not available for assignment');
     }
   });

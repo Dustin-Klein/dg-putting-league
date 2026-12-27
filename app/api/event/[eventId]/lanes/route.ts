@@ -7,7 +7,7 @@ import {
 } from '@/lib/services/lane';
 import { assignLaneToMatch } from '@/lib/services/bracket';
 import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
-import { handleError, BadRequestError } from '@/lib/errors';
+import { handleError, BadRequestError, NotFoundError } from '@/lib/errors';
 
 /**
  * GET /api/event/[eventId]/lanes
@@ -61,7 +61,7 @@ export async function POST(
       }
       const matchId = await resolveMatchDisplayNumber(resolvedParams.eventId, matchNumber);
       if (!matchId) {
-        throw new BadRequestError(`Match M${matchNumber} not found`);
+        throw new NotFoundError(`Match M${matchNumber} not found`);
       }
       await assignLaneToMatch(resolvedParams.eventId, matchId, laneId);
       return NextResponse.json({ success: true });
