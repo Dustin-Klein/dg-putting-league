@@ -1,11 +1,10 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { event_placements, event_players, events, players, team_members, teams } from '@/lib/db/schema';
 import type { Executor, Tx } from '@/lib/db/tx';
 import { STALE_PREVIEW_MESSAGE } from '@/lib/constants/event';
 import {
-  getEventWithPlayers,
   previewTeams,
-  transitionEventToBracket,
+  startBracketPlay,
   updateEventSettingsTx,
 } from '@/lib/services/event/event-service';
 import type { TeamAssignment } from '@/lib/types/event';
@@ -78,7 +77,7 @@ describe('team formats end to end', () => {
       expect(preview.teamPairings).toHaveLength(5);
       expect(preview.players.every((player) => player.pool === null)).toBe(true);
 
-      await transitionEventToBracket(event.eventId, await getEventWithPlayers(event.eventId));
+      await startBracketPlay(event.eventId);
 
       const stored = await storedTeams(tx, event.eventId);
       expect(stored).toHaveLength(5);
@@ -122,7 +121,7 @@ describe('team formats end to end', () => {
           { eventPlayerId: ids[i], slot: 2 },
         ],
       }));
-      await transitionEventToBracket(event.eventId, await getEventWithPlayers(event.eventId), undefined, pairings);
+      await startBracketPlay(event.eventId, undefined, pairings);
 
       const stored = await storedTeams(tx, event.eventId);
       expect(stored).toHaveLength(4);
@@ -144,16 +143,18 @@ describe('team formats end to end', () => {
 
   it.each([
     ['added', async (tx: Executor, event: SeededEvent) => {
-      const [player] = await tx.insert(players).values({ full_name: 'Late Player' }).returning({ id: players.id });
-      await tx.insert(event_players).values({ event_id: event.eventId, player_id: player.id, payment_type: 'cash', putt_distance_ft: '25' });
+      const added = await tx.insert(players).values([{ full_name: 'Late One' }, { full_name: 'Late Two' }])
+        .returning({ id: players.id });
+      await tx.insert(event_players).values(added.map(player => ({
+        event_id: event.eventId, player_id: player.id, payment_type: 'cash' as const, putt_distance_ft: '25',
+      })));
     }],
     ['removed', async (tx: Executor, event: SeededEvent) => {
-      await tx.delete(event_players).where(eq(event_players.id, event.eventPlayerIds[3]));
+      await tx.delete(event_players).where(inArray(event_players.id, event.eventPlayerIds.slice(2)));
     }],
-  ])('rejects a manual submission after a player is %s', async (_change, changeRoster) => {
+  ])('rejects a manual submission after two players are %s', async (_change, changeRoster) => {
     await withRollback(db, async (tx) => {
       const event = await seedFormat(tx, 4, 2, 'manual');
-      const snapshot = await getEventWithPlayers(event.eventId);
       const pairings: TeamPairing[] = [
         { seed: 0, poolCombo: '', combinedScore: 0, members: [{ eventPlayerId: event.eventPlayerIds[0], slot: 1 }, { eventPlayerId: event.eventPlayerIds[1], slot: 2 }] },
         { seed: 0, poolCombo: '', combinedScore: 0, members: [{ eventPlayerId: event.eventPlayerIds[2], slot: 1 }, { eventPlayerId: event.eventPlayerIds[3], slot: 2 }] },
@@ -161,7 +162,7 @@ describe('team formats end to end', () => {
 
       await changeRoster(tx, event);
 
-      await expect(transitionEventToBracket(event.eventId, snapshot, undefined, pairings)).rejects.toThrow(
+      await expect(startBracketPlay(event.eventId, undefined, pairings)).rejects.toThrow(
         STALE_PREVIEW_MESSAGE
       );
       expect(await tx.select().from(teams).where(eq(teams.event_id, event.eventId))).toHaveLength(0);
@@ -181,11 +182,10 @@ describe('team formats end to end', () => {
         (await tx.select({ a: events.team_assignment }).from(events).where(eq(events.id, event.eventId)))[0].a;
 
       // A failed start (stale roster) must not leave the event switched to manual.
-      const snapshot = await getEventWithPlayers(event.eventId);
-      await tx.delete(event_players).where(eq(event_players.id, ids[3]));
+      await tx.delete(event_players).where(inArray(event_players.id, ids.slice(2)));
       await expect(
-        transitionEventToBracket(event.eventId, snapshot, undefined, pairings, { teamAssignment: 'manual' })
-      ).rejects.toThrow();
+        startBracketPlay(event.eventId, undefined, pairings, { teamAssignment: 'manual' })
+      ).rejects.toThrow(STALE_PREVIEW_MESSAGE);
       expect(await assignmentOf()).toBe('random_pairing');
     });
 
@@ -196,8 +196,8 @@ describe('team formats end to end', () => {
         { members: [{ eventPlayerId: ids[0], slot: 1 }, { eventPlayerId: ids[1], slot: 2 }] },
         { members: [{ eventPlayerId: ids[2], slot: 1 }, { eventPlayerId: ids[3], slot: 2 }] },
       ];
-      await transitionEventToBracket(
-        event.eventId, await getEventWithPlayers(event.eventId), undefined, pairings, { teamAssignment: 'manual' }
+      await startBracketPlay(
+        event.eventId, undefined, pairings, { teamAssignment: 'manual' }
       );
 
       const [row] = await tx.select({ a: events.team_assignment, status: events.status }).from(events)
@@ -211,7 +211,7 @@ describe('team formats end to end', () => {
   it('draws flat random triples and plays them out', async () => {
     await withRollback(db, async (tx) => {
       const event = await seedFormat(tx, 9, 3, 'random_flat');
-      await transitionEventToBracket(event.eventId, await getEventWithPlayers(event.eventId));
+      await startBracketPlay(event.eventId);
 
       const stored = await storedTeams(tx, event.eventId);
       expect(stored.map((members) => members.map((m) => m.slot))).toEqual([[1, 2, 3], [1, 2, 3], [1, 2, 3]]);
@@ -227,7 +227,7 @@ describe('team formats end to end', () => {
   it('blocks the transition when players do not split into teams', async () => {
     await withRollback(db, async (tx) => {
       const event = await seedFormat(tx, 7, 3, 'random_flat');
-      await expect(transitionEventToBracket(event.eventId, await getEventWithPlayers(event.eventId))).rejects.toThrow(
+      await expect(startBracketPlay(event.eventId)).rejects.toThrow(
         "7 players can't be split into teams of 3: add 2 players or remove 1 player before starting bracket play"
       );
     });
@@ -236,7 +236,7 @@ describe('team formats end to end', () => {
   it('still writes pools and matching roles for the random doubles draw', async () => {
     await withRollback(db, async (tx) => {
       const event = await seedFormat(tx, 4, 2, 'random_pairing');
-      await transitionEventToBracket(event.eventId, await getEventWithPlayers(event.eventId));
+      await startBracketPlay(event.eventId);
 
       const poolById = new Map((await storedEntries(tx, event.eventId)).map((entry) => [entry.id, entry.pool]));
       const stored = await storedTeams(tx, event.eventId);

@@ -821,27 +821,10 @@ async function computeTeamPreview(ex: Executor, eventId: string, event: EventWit
  * bracket structure and initial lane assignments all commit together or not at all.
  *
  * @param eventId - The event ID
- * @param event - The event with details
  * @param providedPoolAssignments - Pool choice from the preview; random doubles draw only
  * @param providedTeamPairings - Teams from the preview; required for manual assignment
  * @param options.teamAssignment - 'manual' when the organizer hand-edited a random draw;
  *   recorded on the event in the same transaction that starts the bracket
- */
-export async function transitionEventToBracket(
-  eventId: string,
-  event: EventWithDetails,
-  providedPoolAssignments?: ProvidedPoolAssignment[],
-  providedTeamPairings?: ProvidedTeamPairing[],
-  options: { teamAssignment?: 'manual' } = {}
-) {
-  const { pg } = await requireEventAdmin(eventId);
-  await transitionEventToBracketDb(pg, eventId, event, providedPoolAssignments, providedTeamPairings, options);
-}
-
-/**
- * Start bracket play (see `transitionEventToBracket`) with one permission check for
- * the whole request: the event is loaded, started and read back on the connection
- * that authorization returned. Returns the started event.
  */
 export async function startBracketPlay(
   eventId: string,
@@ -850,9 +833,39 @@ export async function startBracketPlay(
   options: { teamAssignment?: 'manual' } = {}
 ): Promise<EventWithDetails> {
   const { pg } = await requireEventAdmin(eventId);
-  const event = await getEventWithPlayersForAdmin(pg, eventId);
-  await transitionEventToBracketDb(pg, eventId, event, providedPoolAssignments, providedTeamPairings, options);
-  return getEventWithPlayersForAdmin(pg, eventId);
+  return withTransaction(pg, async (tx) => {
+    await lockEvent(tx, eventId);
+    await eventDb.lockEventRows(tx, [eventId]);
+    const event = await getEventWithPlayersForAdmin(tx, eventId);
+    if (event.status === 'bracket') {
+      throw new ConflictError('The bracket has already started');
+    }
+    await validateEventStatusTransition(eventId, 'bracket', event, tx);
+
+    const format: TeamFormat = {
+      teamSize: event.team_size,
+      teamAssignment: options.teamAssignment ?? event.team_assignment,
+    };
+    if (usesPools(format)) {
+      if ((providedPoolAssignments === undefined) !== (providedTeamPairings === undefined)) {
+        throw new BadRequestError('Pool assignments and team pairings must be provided together');
+      }
+    } else if (providedPoolAssignments !== undefined) {
+      throw new BadRequestError('Pool assignments apply only to the random doubles draw');
+    }
+    if (format.teamAssignment === 'manual' && providedTeamPairings === undefined) {
+      throw new BadRequestError('Build every team before starting bracket play');
+    }
+
+    // Use provided pairings if available, otherwise compute new ones
+    const playerScores = await computePlayerScoresDb(tx, eventId, event);
+    const recomputedPools = usesPools(format) ? assignPoolsFromScores(playerScores) : undefined;
+    const poolAssignments = recomputedPools && (providedPoolAssignments ?? recomputedPools);
+    const teamPairings = providedTeamPairings ?? computeTeamPairings(format, recomputedPools ?? playerScores);
+
+    await startBracket(tx, eventId, poolAssignments, teamPairings, playerScores, options);
+    return getEventWithPlayersForAdmin(tx, eventId);
+  });
 }
 
 /** An event with its players as its league admins see it. Callers authorize as event admin first. */
@@ -860,43 +873,8 @@ function getEventWithPlayersForAdmin(pg: Executor, eventId: string): Promise<Eve
   return eventDb.getEventWithPlayers(pg, eventId, { includePaymentType: true }) as Promise<EventWithDetails>;
 }
 
-async function transitionEventToBracketDb(
-  pg: Executor,
-  eventId: string,
-  event: EventWithDetails,
-  providedPoolAssignments: ProvidedPoolAssignment[] | undefined,
-  providedTeamPairings: ProvidedTeamPairing[] | undefined,
-  options: { teamAssignment?: 'manual' }
-) {
-  await validateEventStatusTransition(eventId, 'bracket', event, pg);
-
-  const format: TeamFormat = {
-    teamSize: event.team_size,
-    teamAssignment: options.teamAssignment ?? event.team_assignment,
-  };
-  if (usesPools(format)) {
-    if ((providedPoolAssignments === undefined) !== (providedTeamPairings === undefined)) {
-      throw new BadRequestError('Pool assignments and team pairings must be provided together');
-    }
-  } else if (providedPoolAssignments !== undefined) {
-    throw new BadRequestError('Pool assignments apply only to the random doubles draw');
-  }
-  if (format.teamAssignment === 'manual' && providedTeamPairings === undefined) {
-    throw new BadRequestError('Build every team before starting bracket play');
-  }
-
-  // Use provided pairings if available, otherwise compute new ones
-  const playerScores = await computePlayerScoresDb(pg, eventId, event);
-  const recomputedPools = usesPools(format) ? assignPoolsFromScores(playerScores) : undefined;
-  const poolAssignments = recomputedPools && (providedPoolAssignments ?? recomputedPools);
-  const teamPairings = providedTeamPairings ?? computeTeamPairings(format, recomputedPools ?? playerScores);
-
-  await startBracket(pg, eventId, poolAssignments, teamPairings, playerScores, options);
-}
-
 /**
- * Start bracket play for a pre-bracket event (the transactional part of
- * `transitionEventToBracket`). Callers authorize and validate first.
+ * Start bracket play for a pre-bracket event. Callers authorize and validate first.
  *
  * The team format is read from the locked event row. Every format validates team
  * composition; only the random doubles draw takes pool assignments and validates
