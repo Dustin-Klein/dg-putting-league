@@ -12,6 +12,12 @@ updates:
       timezone: "America/Chicago"
     open-pull-requests-limit: 10
 
+    # Production bumps publish a patch release; dev bumps publish nothing.
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"
+
     # Wait before proposing a fresh release: a compromised or broken publish is
     # usually yanked within days, and these PRs are merged by a nightly agent
     # (.claude/skills/dependabot-merge).
@@ -64,6 +70,31 @@ updates:
       - dependency-name: "typescript"
         versions: [">=6.1.0"]
 
+  # Commit message and release tooling, used only by CI.
+  - package-ecosystem: "npm"
+    directory: "/tools/release"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "01:00"
+      timezone: "America/Chicago"
+
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
+    cooldown:
+      default-days: 3
+      semver-major-days: 7
+
+    groups:
+      release-tools-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -71,6 +102,10 @@ updates:
       day: "monday"
       time: "01:00"
       timezone: "America/Chicago"
+
+    commit-message:
+      prefix: "ci"
+      include: "scope"
 
     cooldown:
       default-days: 3

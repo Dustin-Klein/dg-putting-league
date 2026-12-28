@@ -6,7 +6,8 @@ description: Triage every open Dependabot PR in dg-putting-league — check CI a
 # dependabot-merge — merge the safe Dependabot PRs, explain the rest
 
 Runs headless (no one is watching). Every merge to `main` deploys to production:
-`ci.yml` migrates the production DB and Vercel promotes the build. So the bar is
+`ci.yml` migrates the production DB and Vercel promotes the build. Production
+bumps (`fix(deps)`) also publish a patch release. So the bar is
 "a human would merge this without looking", not "probably fine". When in doubt,
 don't merge — comment and leave it for the morning.
 
@@ -88,6 +89,9 @@ gh run view <run-id> --log-failed | grep -iE "error|fail|expected|timeout" | hea
 
   Read each `*-diff.png` with its `*-expected.png` / `*-actual.png` and
   describe what moved in the comment (page, viewport, what changed). Don't merge.
+- **Commit Messages failed:** the title or a commit lacks a valid prefix, so the
+  release version would be wrong. Comment with the message it rejected. Don't
+  merge.
 - **Real failure** (type errors, lint, tests, build): summarize the root cause
   and the likely fix in a comment. Don't merge.
 

@@ -1,0 +1,12 @@
+{
+  "name": "release-tools",
+  "private": true,
+  "description": "Commit message and release tooling for CI, kept out of the app's dependencies",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0"
+  }
+}
