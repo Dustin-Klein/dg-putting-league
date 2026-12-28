@@ -5,7 +5,7 @@ import {
 } from '@/lib/utils/lane-board-layout';
 import { cn } from '@/lib/utils/utils';
 import { LaneBasket } from './lane-basket';
-import { LaneColumn, laneTone } from './lane-column';
+import { LaneColumn, laneTone, MyLaneMark } from './lane-column';
 
 const PAGE_MS = 15_000;
 /** Rounded down, so the columns never add up to more than the board. */
@@ -84,8 +84,9 @@ export function LaneSummary({ lane, basketClassName, basketStyle, showLoan = fal
   return (
     <>
       <span className="sr-only">{label} </span>
-      <span className={cn('block shrink-0', basketClassName)} style={basketStyle}>
+      <span className={cn('relative block shrink-0', basketClassName)} style={basketStyle}>
         <LaneBasket label={label} className={cn('h-full', laneTone(match).text, !match && 'opacity-60')} />
+        <MyLaneMark match={match} className="text-[0.72em]" />
       </span>
       {match?.event === 'second_chance' && <span className="sr-only">Second chance </span>}
       {match?.status === 'playing' ? (

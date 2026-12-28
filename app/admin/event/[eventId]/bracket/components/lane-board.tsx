@@ -7,13 +7,19 @@ import type { LaneBoard as LaneBoardData } from '@/lib/types/lane-board';
 import { fitOnDeck, ON_DECK_EM } from '@/lib/utils/lane-board-layout';
 import { shortTeamName } from '@/lib/utils/lane-scorecard';
 import { LaneBoardSingle } from './lane-board-single';
+import { MyPlayerContext } from './lane-column';
 import { WideLanes } from './lane-strip';
 
 /** Narrower, four doubles scorecards side by side would be unreadable. */
 const WIDE_SCREENS = '(min-width: 1200px)';
 
+interface LaneBoardProps extends Pick<LaneBoardState, 'board' | 'failed' | 'isRefreshing' | 'refresh'> {
+  /** The viewer's linked player: their lane and name are marked. */
+  myPlayerId?: string;
+}
+
 /** What every lane is playing, from `useLaneBoard`. Read-only. */
-export function LaneBoard({ board, failed, isRefreshing, refresh }: Pick<LaneBoardState, 'board' | 'failed' | 'isRefreshing' | 'refresh'>) {
+export function LaneBoard({ board, failed, isRefreshing, refresh, myPlayerId }: LaneBoardProps) {
   const wide = useMediaQuery(WIDE_SCREENS);
 
   if (!board && failed) {
@@ -32,21 +38,25 @@ export function LaneBoard({ board, failed, isRefreshing, refresh }: Pick<LaneBoa
 
   if (!wide) {
     return (
-      <div className="mx-auto w-full max-w-2xl">
-        <LaneBoardSingle lanes={board.lanes} />
-        <OnDeckLine board={board} />
-      </div>
+      <MyPlayerContext value={myPlayerId}>
+        <div className="mx-auto w-full max-w-2xl">
+          <LaneBoardSingle lanes={board.lanes} />
+          <OnDeckLine board={board} />
+        </div>
+      </MyPlayerContext>
     );
   }
 
   // Everything inside is sized in `em`: 16px when the board is 1824px wide, as on a 1920px TV.
   return (
-    <div className="@container">
-      <div className="text-[length:calc(100cqw/114)]">
-        <WideLanes lanes={board.lanes} />
-        <OnDeckLine board={board} wide />
+    <MyPlayerContext value={myPlayerId}>
+      <div className="@container">
+        <div className="text-[length:calc(100cqw/114)]">
+          <WideLanes lanes={board.lanes} />
+          <OnDeckLine board={board} wide />
+        </div>
       </div>
-    </div>
+    </MyPlayerContext>
   );
 }
 

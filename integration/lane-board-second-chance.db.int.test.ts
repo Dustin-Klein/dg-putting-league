@@ -3,7 +3,7 @@
  * holding only what is in bracket play.
  */
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { bracket_match, bracket_stage, event_players, events, lanes, players } from '@/lib/db/schema';
 import type { Tx } from '@/lib/db/tx';
 import { getLanesForEvent } from '@/lib/repositories/lane-repository.db';
@@ -120,6 +120,18 @@ describe('lane board of a main event and its second chance', () => {
       expect(Object.keys(lane.match!.frames[0].scores).sort()).toEqual(
         lane.match!.sides.flatMap((side) => side.players.map((player) => player.id)).sort()
       );
+      const entries = await tx
+        .select({ id: event_players.id, event_id: event_players.event_id, player_id: event_players.player_id })
+        .from(event_players)
+        .where(inArray(event_players.event_id, [mainId, childId]));
+      const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+      for (const { match } of fromMain.lanes) {
+        for (const player of match?.sides.flatMap((side) => side.players) ?? []) {
+          expect(entryById.get(player.id)).toEqual({
+            id: player.id, event_id: match!.event === 'main' ? mainId : childId, player_id: player.player_id,
+          });
+        }
+      }
       const others = fromMain.lanes.filter((l) => l.id !== lent);
       expect(others.map((l) => [l.lent, l.match?.event])).toEqual(Array(3).fill([null, 'main']));
 

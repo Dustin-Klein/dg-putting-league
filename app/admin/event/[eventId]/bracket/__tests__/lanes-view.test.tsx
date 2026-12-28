@@ -4,6 +4,7 @@ import PublicBracketPage from '@/app/event/[eventId]/bracket/page';
 import AdminBracketPage from '../page';
 
 const mockChanges: (() => void)[] = [];
+let mockSession: object | null = null;
 jest.mock('next/navigation', () => ({ useRouter: () => ({ back: jest.fn() }) }));
 jest.mock('@/lib/supabase/client', () => {
   const channel = {
@@ -11,7 +12,12 @@ jest.mock('@/lib/supabase/client', () => {
     subscribe: () => channel,
     unsubscribe: jest.fn(),
   };
-  const auth = { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }) };
+  const auth = {
+    onAuthStateChange: (changed: (event: string, session: object | null) => void) => {
+      changed('INITIAL_SESSION', mockSession);
+      return { data: { subscription: { unsubscribe: jest.fn() } } };
+    },
+  };
   return { createClient: () => ({ channel: () => channel, removeChannel: jest.fn(), auth }) };
 });
 
@@ -36,6 +42,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   sessionStorage.clear();
   mockChanges.length = 0;
+  mockSession = null;
   global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   global.IntersectionObserver = class { observe() {} disconnect() {} } as unknown as typeof IntersectionObserver;
   window.matchMedia = jest.fn().mockImplementation(() => ({
@@ -68,6 +75,39 @@ it.each([
   await advance(0);
   expect(reads('/partner-access-code')).toBe(expected);
   for (const code of ['rvr8ab', 'sc42xy']) expect(screen.queryAllByText(code)).toHaveLength(expected);
+});
+
+it.each([
+  ['admin', AdminBracketPage, 0],
+  ['public', PublicBracketPage, 1],
+])('marks the lane of the linked player on the %s page, never on the TV', async (_, Page, expected) => {
+  mockSession = { user: { id: 'user-1' }, access_token: 'token' };
+  const side = (id: string) => ({ score: 0, players: [{ id: `entry-${id}`, player_id: id, name: id }] });
+  const match = {
+    id: 1, event: 'main', status: 'called', round_name: 'Round 1', regulation_frames: 3, frames: [], sides: [side('me'), side('them')],
+  };
+  fetchMock.mockImplementation(async (url: string) => ({
+    ok: true, status: 200,
+    json: async () => {
+      if (url === '/api/me/player') return { claim: { player: { id: 'me' } } };
+      if (url.endsWith('/lane-board')) return { ...board, lanes: [{ ...board.lanes[0], match }] };
+      return bracket;
+    },
+  }));
+  render(<Page params={Promise.resolve({ eventId: 'event-1' })} />);
+  await advance(0);
+  fireEvent.click(button('Lanes')!);
+  await advance(0);
+  // The lane button and the name.
+  expect(screen.queryAllByText('You')).toHaveLength(2 * expected);
+  fireEvent.click(button('Refresh')!);
+  await advance(0);
+  expect(reads('/api/me/player')).toBe(2 * expected);
+
+  fireEvent.click(button('Present on TV')!);
+  await advance(0);
+  expect(screen.getByText('Head to lane 1')).toBeInTheDocument();
+  expect(screen.queryByText('You')).not.toBeInTheDocument();
 });
 
 describe.each([

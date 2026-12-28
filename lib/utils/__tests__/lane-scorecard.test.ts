@@ -3,7 +3,7 @@ import { fitNames, scorecardRows, shortTeamName, splitName } from '../lane-score
 
 const REGULATION = 3;
 const side = (score: number | null, ...ids: string[]): LaneBoardSide => ({
-  score, players: ids.map((id) => ({ id, name: id })),
+  score, players: ids.map((id) => ({ id, player_id: id, name: id })),
 });
 const frame = (number: number, ...ids: string[]): LaneBoardFrame => ({
   number,
