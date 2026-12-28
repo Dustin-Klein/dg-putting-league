@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,6 +15,8 @@ import type { PublicMatchInfo, PublicPlayerInfo, ScoringLane } from '@/lib/types
 import { ZoneBadge } from '@/components/zone-badge';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '@/lib/utils/safe-storage';
 import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
+import { useIdentityGrace } from '@/lib/hooks/use-identity-grace';
+import { useMyPlayer } from '@/lib/hooks/use-my-player';
 import { countCompletedFrames } from '@/app/score/components/scoring-wizard/scoring-utils';
 
 interface EventInfo {
@@ -27,20 +29,37 @@ interface EventInfo {
   status: string;
 }
 
+interface MatchLoad {
+  event: EventInfo;
+  matches: PublicMatchInfo[];
+  lanes: ScoringLane[];
+}
+
+const showAllKey = (eventId: string, playerId: string) => `scoring_show_all:${eventId}:${playerId}`;
+
+const hasPlayer = (match: PublicMatchInfo, playerId: string) =>
+  [match.team_one, match.team_two].some(team => team.players.some(p => p.player_id === playerId));
+
 export default function MatchesPage() {
   const router = useRouter();
   const [accessCode, setAccessCode] = useState<string | null>(null);
-  const [event, setEvent] = useState<EventInfo | null>(null);
-  const [matches, setMatches] = useState<PublicMatchInfo[]>([]);
-  const [lanes, setLanes] = useState<ScoringLane[]>([]);
+  const { player, loading: identityLoading, refresh: refreshPlayer } = useMyPlayer();
+  /** The latest answer, which may still be waiting for the viewer's identity. */
+  const [loaded, setLoaded] = useState<MatchLoad | null>(null);
+  /** The answer on screen. */
+  const [shown, setShown] = useState<MatchLoad | null>(null);
+  /** The linked player whose matches are the only ones listed; null lists them all. */
+  const [onlyPlayerId, setOnlyPlayerId] = useState<string | null>(null);
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const latestFetch = useRef(0);
 
   const fetchMatches = useCallback(async (code: string) => {
-    let redirecting = false;
+    const fetchId = ++latestFetch.current;
+    const isStale = () => fetchId !== latestFetch.current;
     try {
-      setIsLoading(true);
+      setIsFetching(true);
       const response = await fetch('/api/score', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -53,22 +72,20 @@ export default function MatchesPage() {
       }
 
       const data = await response.json();
+      if (isStale()) return;
 
       if (data.mode === 'qualification') {
-        redirecting = true;
         router.replace('/score/qualification');
         return;
       }
 
-      setEvent(data.event);
-      setMatches(data.matches);
-      setLanes(data.lanes ?? []);
+      setLoaded({ event: data.event, matches: data.matches, lanes: data.lanes ?? [] });
       setError(null);
     } catch (err) {
+      if (isStale()) return;
       setError(err instanceof Error ? err.message : 'Failed to load matches');
     } finally {
-      // Stay on the loading screen until the other page opens.
-      if (!redirecting) setIsLoading(false);
+      if (!isStale()) setIsFetching(false);
     }
   }, [router]);
 
@@ -86,22 +103,40 @@ export default function MatchesPage() {
     fetchMatches(code);
   }, [router, fetchMatches]);
 
+  const filterFor = (load: MatchLoad) =>
+    player
+    && load.matches.some(m => hasPlayer(m, player.id))
+    && !safeStorageGet(sessionStorage, showAllKey(load.event.id, player.id))
+      ? player.id
+      : null;
+
+  const identityReady = useIdentityGrace(loaded, identityLoading);
+  const laneIsSelected = !!loaded?.lanes.some(l => l.id === selectedLaneId);
+
+  // The filter is chosen once per load, so a late identity can't move or hide a match.
+  if (loaded && loaded !== shown && (identityReady || laneIsSelected)) {
+    setShown(loaded);
+    setOnlyPlayerId(filterFor(loaded));
+  } else if (onlyPlayerId && onlyPlayerId !== player?.id) {
+    setOnlyPlayerId(null);
+  }
+
   // Clear a persisted selectedLaneId if it isn't present in the loaded lanes.
   // Prevents a stale localStorage value from filtering matches with no way to clear it.
   useEffect(() => {
-    if (isLoading) return;
-    if (selectedLaneId && !lanes.find(l => l.id === selectedLaneId)) {
+    if (!shown) return;
+    if (selectedLaneId && !shown.lanes.find(l => l.id === selectedLaneId)) {
       setSelectedLaneId(null);
       safeStorageRemove(localStorage, 'scoring_device_lane');
     }
-  }, [lanes, isLoading, selectedLaneId]);
+  }, [shown, selectedLaneId]);
 
   // Auto-navigate when a match on the selected lane becomes active.
   // Skips navigation if we already auto-navigated to this match ID, so
   // returning via the back button doesn't immediately redirect again.
   useEffect(() => {
-    if (!selectedLaneId || !event) return;
-    const laneMatch = matches.find(
+    if (!selectedLaneId || !shown) return;
+    const laneMatch = shown.matches.find(
       m => m.lane_id === selectedLaneId &&
       (m.status === MatchStatus.Ready || m.status === MatchStatus.Running)
     );
@@ -113,7 +148,7 @@ export default function MatchesPage() {
 
     safeStorageSet(sessionStorage, lastNavKey, String(laneMatch.id));
     router.push(`/score/match/${laneMatch.id}`);
-  }, [selectedLaneId, matches, event, router]);
+  }, [selectedLaneId, shown, router]);
 
   const handleLaneSelect = (value: string) => {
     const laneId = value === 'all' ? null : value;
@@ -122,7 +157,25 @@ export default function MatchesPage() {
       safeStorageSet(localStorage, 'scoring_device_lane', laneId);
     } else {
       safeStorageRemove(localStorage, 'scoring_device_lane');
+      if (shown) setOnlyPlayerId(filterFor(shown));
     }
+  };
+
+  const handleRefresh = () => {
+    if (!accessCode) return;
+    fetchMatches(accessCode);
+    refreshPlayer();
+  };
+
+  const handleShowAll = (showAll: boolean) => {
+    if (!player || !shown) return;
+    const key = showAllKey(shown.event.id, player.id);
+    if (showAll) {
+      safeStorageSet(sessionStorage, key, '1');
+    } else {
+      safeStorageRemove(sessionStorage, key);
+    }
+    setOnlyPlayerId(showAll ? null : player.id);
   };
 
   const handleSelectMatch = (matchId: number) => {
@@ -133,20 +186,6 @@ export default function MatchesPage() {
     if (accessCode) forgetScoringCode(accessCode);
     router.replace('/score');
   };
-
-  const displayedMatches = selectedLaneId
-    ? matches.filter(m => m.lane_id === selectedLaneId)
-    : matches;
-
-  const selectedLane = lanes.find(l => l.id === selectedLaneId);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-pulse text-muted-foreground">Loading matches...</div>
-      </div>
-    );
-  }
 
   if (error) {
     return (
@@ -161,6 +200,33 @@ export default function MatchesPage() {
     );
   }
 
+  if (!shown) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading matches...</div>
+      </div>
+    );
+  }
+
+  const { event, matches, lanes } = shown;
+  const selectedLane = lanes.find(l => l.id === selectedLaneId);
+  const myMatches = player ? matches.filter(m => hasPlayer(m, player.id)) : [];
+  const showingOnlyMine = !selectedLane && onlyPlayerId !== null;
+
+  let displayedMatches = matches;
+  if (selectedLane) displayedMatches = matches.filter(m => m.lane_id === selectedLane.id);
+  else if (showingOnlyMine) displayedMatches = myMatches;
+
+  let heading = 'Matches on the lanes';
+  if (selectedLane) heading = `Matches on ${selectedLane.label}`;
+  else if (showingOnlyMine) heading = 'Your match';
+
+  const canToggleMine = !selectedLane && myMatches.length > 0 && myMatches.length < matches.length;
+  const noneAreMine = !selectedLane && player !== null && matches.length > 0 && myMatches.length === 0;
+  const myMatchElsewhere = selectedLane && !displayedMatches.some(m => myMatches.includes(m))
+    ? myMatches[0]
+    : undefined;
+
   return (
     <div className="min-h-screen bg-background">
       {/* Scoreboard band: dark in both themes, like the site header. */}
@@ -172,22 +238,20 @@ export default function MatchesPage() {
               Change event
             </Button>
             <div className="flex items-center gap-1.5">
-              {event && (
-                <Button variant="outline" asChild className="h-10 px-3">
-                  <Link href={`/event/${event.id}/bracket`}>
-                    <LayoutGrid className="size-4" />
-                    Bracket
-                  </Link>
-                </Button>
-              )}
+              <Button variant="outline" asChild className="h-10 px-3">
+                <Link href={`/event/${event.id}/bracket`}>
+                  <LayoutGrid className="size-4" />
+                  Bracket
+                </Link>
+              </Button>
               <Button
                 variant="outline"
                 size="icon"
                 className="size-10"
                 aria-label="Refresh"
-                onClick={() => accessCode && fetchMatches(accessCode)}
+                onClick={handleRefresh}
               >
-                <RefreshCw className="size-4" />
+                <RefreshCw className={cn('size-4', (isFetching || loaded !== shown) && 'animate-spin')} />
               </Button>
             </div>
           </div>
@@ -195,7 +259,7 @@ export default function MatchesPage() {
           <div className="flex flex-col gap-0.5">
             <h1 className="font-score text-3xl leading-tight font-bold">Matches</h1>
             <p className="text-sm text-muted-foreground">
-              {[accessCode && `Code ${accessCode}`, event?.location, event?.event_date && formatDisplayDate(event.event_date)]
+              {[accessCode && `Code ${accessCode}`, event.location, formatDisplayDate(event.event_date)]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
@@ -229,9 +293,19 @@ export default function MatchesPage() {
       </header>
 
       <div className="max-w-2xl mx-auto p-4 flex flex-col gap-3">
-        <h2 className="text-[15px] font-bold">
-          {selectedLane ? `Matches on ${selectedLane.label}` : 'Matches on the lanes'}
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          {/* One line, and a button that adds no height, so a late button moves no cards. */}
+          <h2 className={cn('min-w-0 text-[15px] font-bold', !selectedLane && 'truncate')}>{heading}</h2>
+          {canToggleMine && (
+            <Button
+              variant="ghost"
+              className="-my-4 -mr-2 h-9 max-w-full shrink-0 px-2"
+              onClick={() => handleShowAll(showingOnlyMine)}
+            >
+              <span className="truncate">{showingOnlyMine ? 'Show all matches' : 'Show only my match'}</span>
+            </Button>
+          )}
+        </div>
 
         {displayedMatches.length === 0 ? (
           <Card>
@@ -259,17 +333,22 @@ export default function MatchesPage() {
                 key={match.id}
                 data-state={running ? 'running' : 'ready'}
                 className={cn(
-                  'bg-card rounded-2xl border p-3.5 flex flex-col gap-3 cursor-pointer transition-colors',
+                  'relative bg-card rounded-2xl border p-3.5 flex flex-col gap-3 cursor-pointer transition-colors',
                   running ? 'border-success ring-[0.5px] ring-success' : 'hover:border-input'
                 )}
                 onClick={() => handleSelectMatch(match.id)}
               >
+                {!showingOnlyMine && myMatches.includes(match) && (
+                  <span className="absolute -top-2.5 left-3.5 rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold leading-none text-background">
+                    Your match
+                  </span>
+                )}
                 <div className="flex items-center gap-2">
                   <StatusBadge tone={running ? 'success' : 'warning'}>
                     {match.lane_label && `${match.lane_label} · `}
                     {running ? 'In Progress' : 'Ready'}
                   </StatusBadge>
-                  {running && event && (
+                  {running && (
                     <FrameProgress match={match} regulationFrames={event.bracket_frame_count} />
                   )}
                 </div>
@@ -291,6 +370,20 @@ export default function MatchesPage() {
               ? `Showing matches for ${selectedLane.label}. Its next match opens automatically.`
               : 'Pick a lane above and its next match opens automatically.'}
           </p>
+        )}
+
+        {noneAreMine && (
+          <p className="text-center text-sm text-muted-foreground">None of these matches are yours right now.</p>
+        )}
+
+        {myMatchElsewhere && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-center text-sm">
+            <p className="min-w-0 break-words">Your match is on {myMatchElsewhere.lane_label ?? 'another lane'}</p>
+            {/* Leaves the lane alone: this may be a shared device that keeps scoring it. */}
+            <Button variant="outline" className="h-10 px-3" onClick={() => handleSelectMatch(myMatchElsewhere.id)}>
+              Open my match
+            </Button>
+          </div>
         )}
       </div>
     </div>

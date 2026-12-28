@@ -40,6 +40,7 @@ export interface TeamWithPlayers extends TeamData {
 
 export interface PublicTeamPlayerInfo {
   event_player_id: string;
+  player_id: string;
   slot: number;
   pool: 'A' | 'B' | null;
   zone: number | null;
@@ -130,7 +131,7 @@ export async function getTeamsByParticipantIds(
   return result;
 }
 
-/** Public variant deliberately omits player id, payment type, and email. */
+/** Public variant deliberately omits payment type and email. */
 export async function getPublicTeamsByParticipantIds(
   ex: Executor,
   eventId: string,
@@ -143,9 +144,10 @@ export async function getPublicTeamsByParticipantIds(
       team = { id: row.team_id, seed: row.seed ?? 0, pool_combo: row.pool_combo ?? '', players: [] };
       result.set(row.participant_id, team);
     }
-    if (row.event_player_id && row.slot !== null) {
+    if (row.event_player_id && row.slot !== null && row.player_id) {
       team.players.push({
         event_player_id: row.event_player_id,
+        player_id: row.player_id,
         slot: row.slot,
         pool: row.pool,
         zone: row.zone,
