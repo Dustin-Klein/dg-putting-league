@@ -44,6 +44,7 @@ export interface PublicTeamInfo {
 
 export interface PublicPlayerInfo {
   event_player_id: string;
+  player_id: string;
   /** Position in the team, 1..team size. Players are listed in slot order. */
   slot: number;
   /** Set only when the event drew teams from Pool A/B. */
