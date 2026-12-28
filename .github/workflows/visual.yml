@@ -143,6 +143,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Baselines unchanged."
           else
-            git commit -m "Update visual baselines"
+            git commit -m "test: update visual baselines"
             git push
           fi

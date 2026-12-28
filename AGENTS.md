@@ -53,6 +53,24 @@ changes only. Skip it for questions and standalone reviews.
   and run `tools/agent.sh <claude|codex> <role> <file>`. Exit code 75 means Codex is near
   its usage limit. Roles on the lead's own model run as native subagents.
 
+## Commit messages and PR titles
+
+Every merge to `main` goes to production, and commit prefixes decide the release version.
+Start each commit subject with a type and an optional scope: `fix(lanes): Release the lane on undo`.
+
+| Type | Releases |
+|---|---|
+| `feat` | minor |
+| `fix`, `perf` | patch |
+| `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore` | nothing |
+
+- Git's default `Revert "..."` message is accepted and releases a patch.
+- The PR title follows the same rule and uses the highest-impact type among its commits, because
+  a squash merge can use it as the commit message.
+- Mark a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) only when the user asks for it:
+  it publishes 1.0.0.
+- The **Commit Messages** check enforces the prefixes on PRs (`tools/release/commitlint.config.mjs`).
+
 ## Project context
 
 DG Putting League is a Next.js (App Router) + Supabase (Postgres, Auth) app for

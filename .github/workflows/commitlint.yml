@@ -1,0 +1,48 @@
+name: Commitlint
+
+# Separate from ci.yml so that editing a PR title reruns only this check.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: commitlint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  commit-messages:
+    name: Commit Messages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: tools/release/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # HEAD is the PR's merge ref: ^1 is main, ^2 is the PR head.
+      - name: Check commits
+        run: npx commitlint --from HEAD^1 --to HEAD^2 --verbose
+
+      # A squash merge can use the title as the commit message.
+      - name: Check PR title
+        if: ${{ !cancelled() }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$PR_TITLE" | npx commitlint --verbose
