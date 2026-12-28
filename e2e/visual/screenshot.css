@@ -1,2 +1,0 @@
-/* The version changes every release; mask() would paint over overlays that cover the footer. */
-[data-app-version] { display: none; }

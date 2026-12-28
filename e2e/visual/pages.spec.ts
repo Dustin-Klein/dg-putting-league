@@ -16,7 +16,6 @@ async function snap(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot(`${name}.png`, {
     fullPage: true,
-    stylePath: path.join(__dirname, 'screenshot.css'),
   });
 }
 

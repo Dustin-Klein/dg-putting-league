@@ -23,12 +23,16 @@ export default function WhatsNewPage() {
       </div>
 
       {changelog.map((release) => (
-        <section key={release.version} className="flex flex-col gap-5 rounded-2xl border bg-card p-[22px]">
+        <section key={release.version ?? release.date} className="flex flex-col gap-5 rounded-2xl border bg-card p-[22px]">
           <div className="flex items-baseline justify-between gap-3 border-b border-muted pb-3.5">
-            <h2 className="font-score text-[28px] leading-none font-bold tabular-nums">v{release.version}</h2>
-            <time dateTime={release.date} className="text-sm text-muted-foreground">
-              {formatDate(release.date)}
-            </time>
+            <h2 className="font-score text-[28px] leading-none font-bold tabular-nums">
+              {release.version ? `v${release.version}` : <time dateTime={release.date}>{formatDate(release.date)}</time>}
+            </h2>
+            {release.version && (
+              <time dateTime={release.date} className="text-sm text-muted-foreground">
+                {formatDate(release.date)}
+              </time>
+            )}
           </div>
           {release.sections.map((section) => (
             <div key={section.title} className="flex flex-col gap-2">

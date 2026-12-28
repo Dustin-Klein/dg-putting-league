@@ -112,6 +112,8 @@ assignment, live scoring, and double-elimination brackets (`brackets-manager`).
 - Schema changes are additive migrations (new timestamped files in `supabase/migrations/`,
   starting with `202610070000000_security_lockdown.sql`). Do not edit existing `init_*`
   migration files (flag any edits to them). Emergency rollback SQL lives in `supabase/rollbacks/`.
+- User-visible changes add a What's New entry (`lib/changelog.ts`) in the same PR, headed by date
+  with no version. If that date already has an entry without a version, add to it.
 - Checks: `npm run lint`, `npm run type-check`, `npm test` (Jest), `npm run test:int` (integration tests, needs `supabase start`), `npm run test:visual` (screenshot tests; see `playwright.config.ts`, baselines come from the Visual workflow), `npm run db:check`, `npm run build`.
 
 # Code Review Instructions

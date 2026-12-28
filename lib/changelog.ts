@@ -4,14 +4,24 @@ export interface ChangelogSection {
 }
 
 export interface ChangelogRelease {
-  version: string;
+  /** Only on older entries. */
+  version?: string;
   /** YYYY-MM-DD */
   date: string;
   sections: ChangelogSection[];
 }
 
-/** Newest first. The first entry's version should match package.json. */
+/** Newest first. One entry without a version per date: add to it if the date already has one. */
 export const changelog: ChangelogRelease[] = [
+  {
+    date: '2026-12-27',
+    sections: [
+      {
+        title: 'Improved',
+        items: ['Updates on this page are now listed by date instead of version number.'],
+      },
+    ],
+  },
   {
     version: '0.12.2',
     date: '2026-12-27',

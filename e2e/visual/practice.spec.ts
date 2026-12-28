@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // Keep a real clock for Supabase's short-lived session, independent of pages.spec.ts.
@@ -30,6 +29,5 @@ test('private putting practice recorder', async ({ page, request, isMobile }) =>
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot('practice.png', {
     fullPage: true,
-    stylePath: path.join(__dirname, 'screenshot.css'),
   });
 });
