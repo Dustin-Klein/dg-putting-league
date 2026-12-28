@@ -1,14 +1,18 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { BadRequestError, handleError } from '@/lib/errors';
-import { withRateLimit } from '@/lib/middleware/rate-limit';
+import { withMyPlayerRateLimit, withRateLimit } from '@/lib/middleware/rate-limit';
 import { claimPlayer, getMyPlayerState, unlinkPlayer } from '@/lib/services/player-claim';
 import type { MyPlayerState } from '@/lib/types/player-claim';
 
-async function claimResponse(request: Request, action: () => Promise<MyPlayerState>) {
+async function claimResponse(
+  request: Request,
+  action: () => Promise<MyPlayerState>,
+  limit = () => withRateLimit(request, 'me:player:' + request.method),
+) {
   let response;
   try {
-    const limited = await withRateLimit(request, 'me:player:' + request.method);
+    const limited = await limit();
     response = limited ?? NextResponse.json(await action());
   } catch (error) {
     response = await handleError(error);
@@ -22,10 +26,12 @@ function readBody(request: Request) {
 }
 
 export function GET(request: Request) {
-  return claimResponse(request, async () => {
-    const playerId = new URL(request.url).searchParams.get('playerId') ?? undefined;
-    return getMyPlayerState(z.uuid().optional().parse(playerId));
-  });
+  const playerId = new URL(request.url).searchParams.get('playerId') ?? undefined;
+  return claimResponse(
+    request,
+    async () => getMyPlayerState(z.uuid().optional().parse(playerId)),
+    playerId === undefined ? () => withMyPlayerRateLimit(request) : undefined,
+  );
 }
 
 export function POST(request: Request) {
