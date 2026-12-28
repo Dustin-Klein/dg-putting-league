@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { LaneBoardLane, LaneBoardMatch, LaneBoardSide } from '@/lib/types/lane-board';
 import { FRAME_COLUMN_EM, visibleRows } from '@/lib/utils/lane-board-layout';
 import { fitNames, nameLines, scorecardRows, shortTeamName, stacksNames, type ScorecardRow } from '@/lib/utils/lane-scorecard';
@@ -27,6 +27,19 @@ function laneTag({ match, lent }: LaneBoardLane): string | null {
   return lent === 'after_match' ? 'Second chance is next here' : null;
 }
 
+/** The viewer's linked player, if any. */
+export const MyPlayerContext = createContext<string | undefined>(undefined);
+
+const YOU_TAG = 'rounded bg-foreground font-sans font-bold text-background';
+const YOU_EM = 1.1;
+
+/** `You` over the pole of a lane's basket, which the drawing leaves clear. The parent is `relative`. */
+export function MyLaneMark({ match, className }: { match: LaneBoardMatch | null; className: string }) {
+  const myPlayerId = useContext(MyPlayerContext);
+  if (!myPlayerId || !match?.sides.some(({ players }) => players.some((player) => player.player_id === myPlayerId))) return null;
+  return <span className={cn(YOU_TAG, 'absolute bottom-0 left-1/2 -translate-x-1/2 px-[0.35em] leading-[1.35]', className)}>You </span>;
+}
+
 interface LaneColumnProps {
   lane: LaneBoardLane;
   widthEm: number;
@@ -43,7 +56,10 @@ export function LaneColumn({ lane, widthEm, nameEm, plate = false }: LaneColumnP
     <li className="flex min-w-0 flex-col text-center">
       <h2 className="sr-only">{label}</h2>
       {!plate && (
-        <LaneBasket label={label} className={cn('mx-auto h-[12.25em] shrink-0', laneTone(match).text, !match && 'opacity-60')} />
+        <div className="relative mx-auto h-[12.25em] shrink-0">
+          <LaneBasket label={label} className={cn('h-full', laneTone(match).text, !match && 'opacity-60')} />
+          <MyLaneMark match={match} className="text-[1.4em]" />
+        </div>
       )}
       <LaneScorecard lane={lane} widthEm={widthEm} nameEm={nameEm} plate={plate} />
     </li>
@@ -112,22 +128,47 @@ interface ScorecardProps {
 }
 
 function Scorecard({ label, match, rows, rowTone, sideEm, nameEm }: ScorecardProps) {
+  const myPlayerId = useContext(MyPlayerContext);
   const stacked = stacksNames(match.sides);
   const { condensed, size } = fitNames(match.sides, sideEm, nameEm);
+  // Out of the flow, in space the layout leaves empty: under the name, or for a one-line name in the frame column.
+  const youTag = (side: LaneBoardSide) => (
+    <span
+      className={cn(
+        YOU_TAG,
+        'absolute px-[0.25em]',
+        !stacked && 'top-full left-1/2 -translate-x-1/2 leading-[1.2]',
+        stacked && 'inset-y-0 flex items-center',
+        stacked && (side === match.sides[0] ? 'left-full rounded-l-none' : 'right-full rounded-r-none')
+      )}
+      style={{ fontSize: `${YOU_EM / size}em` }}
+    >
+      You
+    </span>
+  );
   const names = (side: LaneBoardSide) => (
     <SideCells stacked={stacked}>
       {side.players.length === 0 && <span role="columnheader" className="text-[1.375em] text-muted-foreground">TBD</span>}
-      {side.players.map(({ id, name }) => (
-        <span
-          key={id}
-          role="columnheader"
-          title={name}
-          className={cn('min-w-0 leading-[1.3] font-semibold [text-rendering:geometricPrecision]', condensed && 'font-score')}
-          style={{ fontSize: `${size}em` }}
-        >
-          {nameLines(name, stacked).map((line, index) => <span key={index} className="block truncate">{line} </span>)}
-        </span>
-      ))}
+      {side.players.map(({ id, player_id, name }) => {
+        const isMe = !!myPlayerId && player_id === myPlayerId;
+        return (
+          <span
+            key={id}
+            role="columnheader"
+            title={name}
+            className={cn(
+              'relative min-w-0 leading-[1.3] font-semibold [text-rendering:geometricPrecision]',
+              condensed && 'font-score',
+              // Both sides' names meet the frame column, so the fill shows which one the tag is on.
+              isMe && stacked && 'bg-foreground text-background'
+            )}
+            style={{ fontSize: `${size}em` }}
+          >
+            {nameLines(name, stacked).map((line, index) => <span key={index} className="block truncate">{line} </span>)}
+            {isMe && youTag(side)}
+          </span>
+        );
+      })}
     </SideCells>
   );
 

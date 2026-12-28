@@ -1,14 +1,20 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { LaneBoard as LaneBoardData, LaneBoardLane } from '@/lib/types/lane-board';
+import type { LaneBoard as LaneBoardData, LaneBoardLane, LaneBoardMatch } from '@/lib/types/lane-board';
 import { LaneBoard } from '../lane-board';
 
 const lane = (number: number, extra: Partial<LaneBoardLane> = {}): LaneBoardLane => ({
   id: `lane-${number}`, label: `Lane ${number}`, maintenance: false, lent: null, match: null, ...extra,
 });
+const player = (name: string) => ({ id: `entry-${name}`, player_id: name, name });
+const match = (id: number, first: string[], second: string[], extra: Partial<LaneBoardMatch> = {}): LaneBoardMatch => ({
+  id, event: 'main', status: 'playing', round_name: '', regulation_frames: 3, frames: [],
+  sides: [{ score: 2, players: first.map(player) }, { score: 1, players: second.map(player) }], ...extra,
+});
 const refresh = jest.fn();
-function show(board: Partial<LaneBoardData> | null, failed = false) {
-  render(
+function show(board: Partial<LaneBoardData> | null, failed = false, myPlayerId?: string) {
+  return render(
     <LaneBoard
+      myPlayerId={myPlayerId}
       board={board && {
         title: 'League', event: 'main', event_status: 'bracket', partner_event_id: null, lanes: [], on_deck: [], ...board,
       }}
@@ -90,5 +96,51 @@ describe('LaneBoard', () => {
     expect(screen.getByRole('status', { name: 'Loading lanes' })).toBeInTheDocument();
     show({});
     expect(screen.getByText('No lanes in play')).toBeInTheDocument();
+  });
+
+  describe('the viewer', () => {
+    /** Names marked `You`, and lanes marked by the baskets. */
+    const marked = () => ({
+      names: screen.getAllByRole('columnheader').filter((cell) => cell.title && within(cell).queryByText('You')).map((cell) => cell.title),
+      baskets: [...document.querySelectorAll('svg')]
+        .filter((svg) => svg.nextElementSibling?.textContent === 'You ').map((svg) => svg.textContent),
+    });
+    const four = [
+      lane(1, { match: match(1, ['Ann', 'Bob'], ['Cat', 'Dan']) }),
+      lane(2, { match: match(2, ['Eve'], ['Me'], { event: 'second_chance', status: 'called' }) }),
+      lane(3), lane(4, { maintenance: true }),
+    ];
+
+    it.each([
+      ['side by side', four],
+      ['in the strip', [...four, lane(5)]],
+    ])('has their lane and name marked with lanes %s', (_, all) => {
+      show({ lanes: all }, false, 'Me');
+      expect(marked()).toEqual({ names: ['Me'], baskets: ['2'] });
+    });
+
+    it('has their lane button marked on a phone, which still opens on the first match', () => {
+      wide = false;
+      show({ lanes: four }, false, 'Me');
+      expect(lanes()).toEqual(['Lane 1']);
+      expect(marked()).toEqual({ names: [], baskets: ['2'] });
+      fireEvent.click(screen.getByRole('button', { name: /^Lane 2.*You/ }));
+      expect(marked()).toEqual({ names: ['Me'], baskets: ['2'] });
+    });
+
+    it('is marked on either side of a team listed one name per line', () => {
+      const all = [lane(1, { match: match(1, ['Ann', 'Bob', 'Me'], ['Cat', 'Dan', 'Eve']) })];
+      const { unmount } = show({ lanes: all }, false, 'Me');
+      expect(marked()).toEqual({ names: ['Me'], baskets: ['1'] });
+      unmount();
+      show({ lanes: all }, false, 'Dan');
+      expect(marked()).toEqual({ names: ['Dan'], baskets: ['1'] });
+    });
+
+    it('is not marked without a match or a linked player', () => {
+      show({ lanes: four }, false, 'Zoe');
+      show({ lanes: four });
+      expect(screen.queryByText('You')).not.toBeInTheDocument();
+    });
   });
 });

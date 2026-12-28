@@ -55,5 +55,5 @@ export interface LaneBoardSide {
   /** The match's stored score, which a manual score can make differ from the frames. */
   score: number | null;
   /** In slot order; `id` is the event_player_id. */
-  players: { id: string; name: string }[];
+  players: { id: string; player_id: string; name: string }[];
 }

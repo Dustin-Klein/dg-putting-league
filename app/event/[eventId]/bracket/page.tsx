@@ -254,7 +254,13 @@ export default function PublicBracketPage({
       </div>
 
       {showLanes ? (
-        <LaneBoard board={lanes.board} failed={lanes.failed} isRefreshing={lanes.isRefreshing} refresh={lanes.refresh} />
+        <LaneBoard
+          board={lanes.board}
+          failed={lanes.failed}
+          isRefreshing={lanes.isRefreshing}
+          refresh={() => refreshWithIdentity(lanes.refresh)}
+          myPlayerId={myPlayer?.id}
+        />
       ) : (
         <div className="-mx-4 min-h-0 flex-1 overflow-hidden border-t bg-card md:mx-0 md:flex-none md:rounded-[18px] md:border">
           <BracketCanvas ref={canvasRef} onScaleChange={setScale} className="h-full">

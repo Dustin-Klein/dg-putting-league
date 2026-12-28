@@ -13,7 +13,7 @@ const match = ({ size = 2, regulation = 5, done = 3, status = 'playing', missing
     ),
   })),
 });
-const players = (side: string, size: number) => Array.from({ length: size }, (_, index) => ({ id: `${side}${index}`, name: 'Bo Li' }));
+const players = (side: string, size: number) => Array.from({ length: size }, (_, index) => ({ id: `${side}${index}`, player_id: `${side}${index}`, name: 'Bo Li' }));
 const lanes = (...matches: (LaneBoardMatch | null)[]): LaneBoardLane[] =>
   matches.map((m, index) => ({ id: `${index + 1}`, label: `Lane ${index + 1}`, maintenance: false, lent: null, match: m }));
 const many = (count: number, m: LaneBoardMatch | null = match()) => lanes(...Array<LaneBoardMatch | null>(count).fill(m));

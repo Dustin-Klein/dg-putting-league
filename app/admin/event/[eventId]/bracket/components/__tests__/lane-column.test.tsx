@@ -5,8 +5,8 @@ import { LaneColumn } from '../lane-column';
 const match = (extra: Partial<LaneBoardMatch> = {}): LaneBoardMatch => ({
   id: 1, event: 'main', status: 'playing', round_name: 'WB Final', regulation_frames: 3,
   sides: [
-    { score: 12, players: [{ id: 'a', name: 'Avery Lund' }, { id: 'b', name: 'Emery Walsh' }] },
-    { score: 9, players: [{ id: 'c', name: 'Casey Nguyen' }] },
+    { score: 12, players: [{ id: 'a', player_id: 'pa', name: 'Avery Lund' }, { id: 'b', player_id: 'pb', name: 'Emery Walsh' }] },
+    { score: 9, players: [{ id: 'c', player_id: 'pc', name: 'Casey Nguyen' }] },
   ],
   frames: [
     { number: 1, overtime: false, scores: { a: { points: 4, perfect: true }, b: { points: 2, perfect: false }, c: { points: 0, perfect: false } } },
@@ -94,7 +94,7 @@ describe('LaneColumn', () => {
   });
 
   it('lists teams of three or four one name per line, in the order of their scores', () => {
-    const players = (...ids: string[]) => ids.map((id) => ({ id, name: `Player ${id.toUpperCase()}` }));
+    const players = (...ids: string[]) => ids.map((id) => ({ id, player_id: `p${id}`, name: `Player ${id.toUpperCase()}` }));
     show({
       match: match({
         sides: [{ score: 3, players: players('a', 'b', 'c', 'd') }, { score: 4, players: players('e', 'f', 'g') }],

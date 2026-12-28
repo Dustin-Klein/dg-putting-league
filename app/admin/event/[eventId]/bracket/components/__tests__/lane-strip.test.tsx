@@ -4,7 +4,7 @@ import { WideLanes } from '../lane-strip';
 
 const match = (id: number, extra: Partial<LaneBoardMatch> = {}): LaneBoardMatch => ({
   id, event: 'main', status: 'playing', round_name: '', regulation_frames: 3, frames: [],
-  sides: [{ score: id, players: [{ id: `a${id}`, name: 'Avery Lund' }] }, { score: null, players: [{ id: `b${id}`, name: 'Casey Nguyen' }] }],
+  sides: [{ score: id, players: [{ id: `a${id}`, player_id: `pa${id}`, name: 'Avery Lund' }] }, { score: null, players: [{ id: `b${id}`, player_id: `pb${id}`, name: 'Casey Nguyen' }] }],
   ...extra,
 });
 const lane = (number: number, extra: Partial<LaneBoardLane> = {}): LaneBoardLane => ({

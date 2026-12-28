@@ -98,6 +98,7 @@ async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEv
       Number(participant.id),
       (teamById.get(participant.team_id ?? '')?.team_members ?? []).map((member) => ({
         id: member.event_player_id,
+        player_id: member.event_player.player_id,
         name: member.event_player.player.full_name,
       })),
     ])
