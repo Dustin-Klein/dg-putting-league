@@ -264,31 +264,6 @@ export default function MatchesPage() {
                 .join(' · ')}
             </p>
           </div>
-
-          {lanes.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="device-lane" className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground/85">
-                <MapPin className="size-3.5" aria-hidden="true" />
-                This device scores
-              </label>
-              <Select
-                value={selectedLaneId ?? 'all'}
-                onValueChange={handleLaneSelect}
-              >
-                <SelectTrigger id="device-lane" className="w-full data-[size=default]:h-12 rounded-xl text-base font-semibold">
-                  <SelectValue placeholder="All lanes" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All lanes</SelectItem>
-                  {lanes.map(lane => (
-                    <SelectItem key={lane.id} value={lane.id}>
-                      {lane.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
         </div>
       </header>
 
@@ -365,11 +340,30 @@ export default function MatchesPage() {
         )}
 
         {lanes.length > 0 && (
-          <p className="mt-1 text-center text-[13px] text-muted-foreground">
-            {selectedLane
-              ? `Showing matches for ${selectedLane.label}. Its next match opens automatically.`
-              : 'Pick a lane above and its next match opens automatically.'}
-          </p>
+          <div className="mt-3 flex flex-col gap-1.5">
+            <label htmlFor="device-lane" className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+              <MapPin className="size-3.5" aria-hidden="true" />
+              This device scores
+            </label>
+            <Select value={selectedLaneId ?? 'all'} onValueChange={handleLaneSelect}>
+              <SelectTrigger id="device-lane" className="w-full bg-card data-[size=default]:h-12 rounded-xl text-base font-semibold">
+                <SelectValue placeholder="All lanes" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All lanes</SelectItem>
+                {lanes.map(lane => (
+                  <SelectItem key={lane.id} value={lane.id}>
+                    {lane.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[13px] text-muted-foreground">
+              {selectedLane
+                ? `Showing matches for ${selectedLane.label}. Its next match opens automatically.`
+                : 'Pick a lane and its next match opens automatically.'}
+            </p>
+          </div>
         )}
 
         {noneAreMine && (

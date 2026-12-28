@@ -29,6 +29,7 @@ export const changelog: ChangelogRelease[] = [
         title: 'Improved',
         items: [
           'When you refresh the match or player list while scoring, the list stays on screen as it updates.',
+          'On the scoring page, matches come first. This device scores, where you pick a lane, is now below them.',
         ],
       },
     ],

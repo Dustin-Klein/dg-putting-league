@@ -79,8 +79,8 @@ export const scoringPage: GuidePage = {
       body: (
         <>
           <p>
-            Under <Ui>This device scores</Ui>, choose your lane. Its next match opens
-            automatically. Choose <Ui>All lanes</Ui> to find a match yourself and tap <Ui>Score this match</Ui>.
+            Below the matches, under <Ui>This device scores</Ui>, choose your lane. Its next match
+            opens automatically. Choose <Ui>All lanes</Ui> to find a match yourself and tap <Ui>Score this match</Ui>.
           </p>
           <Callout kind="tip">
             <p>
