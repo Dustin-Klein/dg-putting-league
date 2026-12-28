@@ -343,3 +343,205 @@ describe('your match on the score page', () => {
     expect(listed()).toEqual(['Team cat', 'Team dan']);
   });
 });
+
+describe('your row on the qualification page', () => {
+  const originalFetch = global.fetch;
+  const row = (id: string, done = false) => ({
+    event_player_id: `ep-${id}`, player_id: id, full_name: id, nickname: null, player_number: null,
+    frames_completed: done ? 5 : 0, total_frames_required: 5, total_points: 0, is_complete: done,
+  });
+  const data = (players = [row('dan', true), row('cat'), row('ann'), row('bob')]) => ({
+    mode: 'qualification', event, players,
+  });
+  const usual = ['ann', 'bob', 'cat', 'dan'];
+  const rows = () => screen.queryAllByRole('checkbox');
+  const names = () => rows().map((node) => node.textContent?.match(/^(ann|bob|cat|dan)/)?.[0]);
+  const labeled = () => rows().filter((node) => /You/.test(node.textContent ?? '')).map((node) => node.textContent?.slice(0, 3));
+  const checkbox = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const flush = (ms = 0) => act(() => jest.advanceTimersByTimeAsync(ms));
+  const open = async () => {
+    render(<QualificationPage />);
+    await flush();
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    mockIdentity.current = signedOut;
+    fetchMock.mockReset().mockImplementation(async () => reply(data()));
+    global.fetch = fetchMock;
+    rememberScoringSession({ code: 'MAIN01', location: 'Club Hall', eventDate: '2026-12-24' });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    global.fetch = originalFetch;
+  });
+
+  it.each([
+    ['still playing', 'cat', ['cat', 'ann', 'bob', 'dan']],
+    ['done', 'dan', ['dan', 'ann', 'bob', 'cat']],
+  ])('lists you first with a label when %s, without selecting you', async (_name, id, order) => {
+    mockIdentity.current = linked(id);
+    await open();
+    expect(names()).toEqual(order);
+    expect(labeled()).toEqual([id]);
+    expect(screen.getByRole('button', { name: 'Select the players on your lane' })).toBeDisabled();
+  });
+
+  it.each([
+    ['nobody is linked', signedOut],
+    ['you are not listed', linked('zed')],
+  ])('keeps the usual order when %s', async (_name, identity) => {
+    mockIdentity.current = identity;
+    await open();
+    expect(names()).toEqual(usual);
+    expect(labeled()).toEqual([]);
+  });
+
+  it('waits briefly for the viewer, and a late answer adds only the label until a refresh', async () => {
+    mockIdentity.current = { player: null, loading: true };
+    await open();
+    await flush(IDENTITY_GRACE_MS - 1);
+    expect(screen.getByText('Loading players...')).toBeInTheDocument();
+    await flush(1);
+    expect(names()).toEqual(usual);
+
+    setIdentity(linked('cat'));
+    expect(names()).toEqual(usual);
+    expect(labeled()).toEqual(['cat']);
+
+    click('Refresh');
+    await flush();
+    expect(names()).toEqual(['cat', 'ann', 'bob', 'dan']);
+  });
+
+  it('moves no row when you unlink', async () => {
+    mockIdentity.current = linked('cat');
+    await open();
+    setIdentity(signedOut);
+    expect(names()).toEqual(['cat', 'ann', 'bob', 'dan']);
+    expect(labeled()).toEqual([]);
+  });
+
+  it('shows an access code error without waiting', async () => {
+    mockIdentity.current = { player: null, loading: true };
+    fetchMock.mockImplementation(async () => reply({ error: 'Invalid access code' }, 404));
+    await open();
+    expect(screen.getByText('Invalid access code')).toBeInTheDocument();
+  });
+
+  it('keeps the list and selection while refreshing, and drops players who finished', async () => {
+    mockIdentity.current = linked('cat');
+    await open();
+    fireEvent.click(checkbox('ann'));
+    fireEvent.click(checkbox('bob'));
+    let answer: (value: unknown) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    click('Refresh');
+    setIdentity({ ...linked('cat'), loading: true });
+    expect(mockIdentity.refresh).toHaveBeenCalledTimes(1);
+    await flush(2000);
+    expect(names()).toEqual(['cat', 'ann', 'bob', 'dan']);
+
+    answer(reply(data([row('ann'), row('bob', true), row('cat')])));
+    await flush();
+    expect(checkbox('bob')).not.toHaveAttribute('aria-disabled');
+    await flush(IDENTITY_GRACE_MS);
+    expect(names()).toEqual(['cat', 'ann', 'bob']);
+    expect(checkbox('bob')).toHaveAttribute('aria-disabled', 'true');
+    expect(checkbox('ann')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Score 1 Player' })).toBeEnabled();
+  });
+
+  it('ignores the answer to an earlier refresh', async () => {
+    await open();
+    const answers: ((value: unknown) => void)[] = [];
+    fetchMock.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    click('Refresh');
+    click('Refresh');
+    answers[1](reply(data([row('bob')])));
+    await flush();
+    answers[0](reply({ error: 'Too late' }, 500));
+    await flush();
+    expect(names()).toEqual(['bob']);
+  });
+
+  it('drops a selected player who left the roster, and keeps one selected during the refresh', async () => {
+    await open();
+    fireEvent.click(checkbox('ann'));
+    let answer: (value: unknown) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    click('Refresh');
+    fireEvent.click(checkbox('bob'));
+    answer(reply(data([row('bob'), row('cat')])));
+    await flush();
+
+    expect(checkbox('bob')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Select All' })).toBeInTheDocument();
+    click('Score 1 Player');
+    expect(JSON.parse(sessionStorage.getItem('qualification_selected_players') ?? '[]')).toEqual(['ep-bob']);
+  });
+
+  it('blocks starting until the latest refresh is on screen, then sends only eligible players', async () => {
+    mockIdentity.current = linked('cat');
+    await open();
+    fireEvent.click(checkbox('ann'));
+    fireEvent.click(checkbox('bob'));
+    const answers: ((value: unknown) => void)[] = [];
+    fetchMock.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    click('Refresh');
+    click('Refresh');
+    setIdentity({ ...linked('cat'), loading: true });
+    const start = () => screen.getByRole('button', { name: /^Score \d Player/ });
+    expect(start()).toBeDisabled();
+    fireEvent.click(checkbox('cat'));
+    expect(start()).toHaveTextContent('Score 3 Players');
+
+    answers[0](reply({ error: 'Too late' }, 500));
+    await flush();
+    expect(start()).toBeDisabled();
+    answers[1](reply(data([row('bob', true), row('cat')])));
+    await flush();
+    await flush(IDENTITY_GRACE_MS - 1);
+    expect(start()).toBeDisabled();
+    fireEvent.click(start());
+    expect(router.push).not.toHaveBeenCalled();
+
+    await flush(1);
+    expect(start()).toBeEnabled();
+    fireEvent.click(start());
+    expect(JSON.parse(sessionStorage.getItem('qualification_selected_players') ?? '[]')).toEqual(['ep-cat']);
+  });
+
+  it('keeps starting blocked when a refresh finds the event has moved on to the bracket', async () => {
+    await open();
+    fireEvent.click(checkbox('ann'));
+    fetchMock.mockImplementation(async () => reply({ mode: 'bracket', event, matches: [], lanes: [] }));
+    click('Refresh');
+    await flush();
+    expect(router.replace).toHaveBeenCalledWith('/score/matches');
+    expect(screen.getByRole('button', { name: 'Score 1 Player' })).toBeDisabled();
+  });
+
+  it('leaves the list when a refresh fails', async () => {
+    await open();
+    fetchMock.mockImplementation(async () => reply({ error: 'Invalid access code' }, 404));
+    click('Refresh');
+    await flush();
+    expect(screen.getByRole('button', { name: 'Back to Access Code' })).toBeEnabled();
+  });
+
+  it('selects everyone who is not done and scores them', async () => {
+    mockIdentity.current = linked('cat');
+    await open();
+    click('Select All');
+    click('Score 3 Players');
+    expect(JSON.parse(sessionStorage.getItem('qualification_selected_players') ?? '[]').sort())
+      .toEqual(['ep-ann', 'ep-bob', 'ep-cat']);
+    expect(router.push).toHaveBeenCalledWith('/score/qualification/scoring');
+  });
+});
