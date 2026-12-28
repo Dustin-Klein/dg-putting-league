@@ -63,6 +63,11 @@ export const scoringPage: GuidePage = {
             <GuideLink to="troubleshooting#wrong-qualification-score">fix a wrong qualification score</GuideLink>.
           </p>
           <p>
+            If you’re signed in with a <GuideLink to="players#claim-profile">linked profile</GuideLink>,
+            your name is at the top, marked <Ui>You</Ui>. You still select who you’re scoring for. If
+            you’re marked but not at the top, tap <Ui>Refresh</Ui>.
+          </p>
+          <p>
             Missing a name? Ask the organizer to check payment. Only paid players appear.
           </p>
         </>
@@ -83,6 +88,34 @@ export const scoringPage: GuidePage = {
               lane when you move. The browser remembers your choice.
             </p>
           </Callout>
+        </>
+      ),
+    },
+    {
+      id: 'your-match',
+      title: 'Find your own match',
+      body: (
+        <>
+          <p>
+            Sign in and <GuideLink to="players#claim-profile">link your profile</GuideLink> to see
+            only your match when <Ui>This device scores</Ui> is set to <Ui>All lanes</Ui>.
+          </p>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              Scoring for someone else? Tap <Ui>Show all matches</Ui>. Yours is labeled{' '}
+              <Ui>Your match</Ui>. Tap <Ui>Show only my match</Ui> to switch back. This browser tab
+              remembers your choice for the event.
+            </li>
+            <li>
+              If this device scores another lane, look below the list for a note like{' '}
+              <Ui dynamic>Your match is on Lane 4</Ui>. Tap <Ui>Open my match</Ui> to score it. The
+              device stays set to its lane.
+            </li>
+            <li>
+              If you see <Ui>None of these matches are yours right now</Ui>, your match may still be
+              waiting for a lane. Tap <Ui>Refresh</Ui> once you’re called.
+            </li>
+          </ul>
         </>
       ),
     },
@@ -116,7 +149,8 @@ export const scoringPage: GuidePage = {
           </li>
           <li>
             Find your <Ui>In Progress</Ui> match and tap <Ui>Continue scoring</Ui>.
-            If the match opens automatically, check the teams.
+            If it isn’t listed, tap <Ui>Show all matches</Ui> if you see it. If the match opens
+            automatically, check the teams.
           </li>
           <li>
             Tap <Ui>Resume scoring</Ui>. Saved frames carry over. Check the current frame

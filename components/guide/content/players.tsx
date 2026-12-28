@@ -1,4 +1,4 @@
-import { Callout, Steps, Ui } from '../guide-parts';
+import { Callout, GuideLink, Steps, Ui } from '../guide-parts';
 import type { GuidePage } from '../types';
 
 export const playersPage: GuidePage = {
@@ -35,7 +35,9 @@ export const playersPage: GuidePage = {
             </li>
           </Steps>
           <p>
-            Linking gives you no league access. You can link one profile per account.
+            While you’re signed in, the app{' '}
+            <GuideLink to="players#your-matches">points out your matches</GuideLink> on league
+            night. Linking gives you no league access. You can link one profile per account.
             To switch, open your current profile, tap <Ui>Unlink</Ui> and confirm.
           </p>
           <Callout kind="warning">
@@ -127,6 +129,37 @@ export const playersPage: GuidePage = {
           follow the public bracket. For scores and stats, tap the league name and
           find the night. Tap <Ui>Stats</Ui> during bracket play or after it ends.
         </p>
+      ),
+    },
+    {
+      id: 'your-matches',
+      title: 'Spot your matches',
+      body: (
+        <>
+          <p>
+            Link your profile and stay signed in on the phone you use on league night. The app then
+            points you out:
+          </p>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              <strong>Public bracket.</strong> Your team’s matches have a thick outline, with{' '}
+              <Ui>You</Ui> beside your team. Finished and upcoming matches are marked too.
+            </li>
+            <li>
+              <strong>Lanes.</strong> During bracket play, tap <Ui>Lanes</Ui> on the public bracket.
+              When your match has a lane, <Ui>You</Ui> marks that lane and your name on its scorecard.
+            </li>
+            <li>
+              <strong>Scoring.</strong> With the event code, you see{' '}
+              <GuideLink to="scoring#your-match">your own match first</GuideLink>. In a
+              qualification round, you’re at the top of the player list.
+            </li>
+          </ul>
+          <p>
+            Only you see these marks. They don’t appear on the TV. If they’re missing, check that
+            you’re signed in and your profile says <Ui>This is you</Ui>, then tap <Ui>Refresh</Ui>.
+          </p>
+        </>
       ),
     },
     {

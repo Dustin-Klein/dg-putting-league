@@ -29,6 +29,11 @@ export const bracketPlayPage: GuidePage = {
               <GuideLink to="fix-results#fix-a-score">correct a score</GuideLink>.
             </li>
           </ul>
+          <p>
+            On <Ui>Public bracket</Ui>, signed-in players with a linked profile see{' '}
+            <GuideLink to="players#your-matches">their own matches</GuideLink> outlined and marked{' '}
+            <Ui>You</Ui>. The admin bracket and the TV don’t show this.
+          </p>
         </>
       ),
     },
@@ -78,6 +83,10 @@ export const bracketPlayPage: GuidePage = {
               lanes are playing a <GuideLink to="second-chance#lend-lanes">second chance</GuideLink> match.
             </li>
             <li>The matches coming up next are listed below the lanes.</li>
+            <li>
+              When a signed-in player with a linked profile opens <Ui>Public bracket</Ui>,{' '}
+              <Ui>You</Ui> marks their lane and name. The TV doesn’t show this.
+            </li>
             <li>On a phone or small screen, tap a lane at the top to see its scorecard.</li>
             <li>
               On a wide screen with more than 4 lanes, every lane’s score stays on top. Below, the
