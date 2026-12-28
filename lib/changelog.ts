@@ -13,6 +13,27 @@ export interface ChangelogRelease {
 /** Newest first. The first entry's version should match package.json. */
 export const changelog: ChangelogRelease[] = [
   {
+    version: '0.12.2',
+    date: '2026-12-27',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'Sign in and link your player profile, and the app points out your matches on league night.',
+          'With a linked profile, the scoring page shows only your match. Tap Show all matches to score for someone else. If the device is set to another lane, tap Open my match under the list.',
+          'In a qualification round, you’re at the top of the player list, marked You.',
+          'On the public bracket, your matches are outlined and marked You. Tap Lanes during bracket play to see your lane and name marked too. The TV doesn’t show these marks.',
+        ],
+      },
+      {
+        title: 'Improved',
+        items: [
+          'When you refresh the match or player list while scoring, the list stays on screen as it updates.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.12.1',
     date: '2026-12-27',
     sections: [

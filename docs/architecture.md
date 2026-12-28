@@ -142,6 +142,27 @@ Otherwise `/auth/landing` sends linked accounts with no league owner or admin ro
 `/player/N` and everyone else to `/admin/leagues`. **My player** (`/me`) opens the linked
 profile even for organizers.
 
+#### Personalized pages
+
+`useMyPlayer` (`lib/hooks/use-my-player.ts`) tells the score, qualification and public bracket pages
+which player the viewer's account is linked to. An open report is not a link. The hook reads the
+browser session, then `GET /api/me/player` (`private, no-store`). Signed-out and anonymous visitors
+make no request. It keeps the known player when a reload fails, and clears it on sign-out, an
+account change or a refused session.
+
+- A link only changes what is shown first or marked. It still grants no access: scoring needs the
+  access code.
+- Shared responses are the same for every viewer. `/api/score`, the public bracket and the lane
+  board never read the claim. The browser compares the `player_id` values they return.
+- Identity never holds up scoring. `useIdentityGrace` lets a scoring list wait at most 500 ms for it
+  once the list has loaded. A later answer may add labels, notes or a button, but must not move or
+  hide anything until the viewer taps or refreshes. A lane chosen for the device beats the filter.
+- The bracket and lane board compare the player with each team's current members. After a
+  substitution, the new player also sees the team's earlier matches marked, and the player who left
+  sees none.
+- TV views and admin pages are never personalized. Pass `myPlayerId` to `BracketView` and
+  `LaneBoard` from the public bracket page only.
+
 #### Bootstrap the first operator
 
 1. Have an independent project custodian verify the intended operator in person or on an established trusted channel. Confirm control of the signed-in account in a live session. Obtain its **Auth user UUID** from the selected project's Supabase Authentication user record and match it to the operator's signed-in user ID. Use only the UUID. Never collect session cookies, tokens or authenticator secrets. A player UUID, display name or claimed contact address is insufficient proof.
@@ -278,6 +299,7 @@ If no other operator can sign in, a trusted project custodian independent of the
 - `withRateLimit` and `withStrictRateLimit` are async (`await`).
 - Public scoring routes (`app/api/score/**`) use `withScoringRateLimit` and call `recordAccessCodeFailure` in their catch blocks; failed access-code guesses are limited to 30/min per IP, and all scoring traffic to 500/min per IP.
 - Public bracket views (`withPublicBracketRateLimit`) allow 1000/min per IP. Limits on routes used during an event are deliberately generous because a venue's spectators and scorers often share one IP.
+- `GET /api/me/player` without `playerId`, which `useMyPlayer` calls, has its own counter (`withMyPlayerRateLimit`, 500/min per IP) for the same reason. `GET ?playerId=`, `POST` and `DELETE` keep their separate counters at 60/min.
 
 ### Access Codes
 
