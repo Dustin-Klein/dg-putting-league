@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,6 +10,8 @@ import { ScoringBoard, ScoringFooter } from '@/app/score/components/scoring-wiza
 import { formatDisplayDate } from '@/lib/utils/date-utils';
 import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
 import { ZoneBadge } from '@/components/zone-badge';
+import { useIdentityGrace } from '@/lib/hooks/use-identity-grace';
+import { useMyPlayer } from '@/lib/hooks/use-my-player';
 
 interface PlayerInfo {
   event_player_id: string;
@@ -34,19 +36,31 @@ interface EventInfo {
   status: string;
 }
 
+interface PlayersLoad {
+  event: EventInfo;
+  players: PlayerInfo[];
+}
+
 export default function QualificationPage() {
   const router = useRouter();
   const [accessCode, setAccessCode] = useState<string | null>(null);
-  const [event, setEvent] = useState<EventInfo | null>(null);
-  const [players, setPlayers] = useState<PlayerInfo[]>([]);
+  const { player: me, loading: identityLoading, refresh: refreshIdentity } = useMyPlayer();
+  /** The latest answer, which may still be waiting for the viewer's identity. */
+  const [loaded, setLoaded] = useState<PlayersLoad | null>(null);
+  /** The answer on screen. */
+  const [shown, setShown] = useState<PlayersLoad | null>(null);
+  /** The linked player listed first. */
+  const [firstPlayerId, setFirstPlayerId] = useState<string | null>(null);
   const [selectedPlayers, setSelectedPlayers] = useState<Set<string>>(new Set());
-  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const latestFetch = useRef(0);
 
   const fetchPlayers = useCallback(async (code: string) => {
-    let redirecting = false;
+    const fetchId = ++latestFetch.current;
+    const isStale = () => fetchId !== latestFetch.current;
     try {
-      setIsLoading(true);
+      setIsFetching(true);
       const response = await fetch('/api/score', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -59,37 +73,21 @@ export default function QualificationPage() {
       }
 
       const data = await response.json();
+      if (isStale()) return;
 
       if (data.mode !== 'qualification') {
-        redirecting = true;
+        // Still fetching, so scoring can't start before the other page opens.
         router.replace('/score/matches');
         return;
       }
 
-      setEvent(data.event);
-      const fetchedPlayers = data.players || [];
-      setPlayers(fetchedPlayers);
-
-      // Clear any selected players that are now complete
-      const completedIds = new Set(
-        fetchedPlayers.filter((p: PlayerInfo) => p.is_complete).map((p: PlayerInfo) => p.event_player_id)
-      );
-      setSelectedPlayers((prev) => {
-        const next = new Set<string>();
-        for (const id of prev) {
-          if (!completedIds.has(id)) {
-            next.add(id);
-          }
-        }
-        return next;
-      });
-
+      setLoaded({ event: data.event, players: data.players || [] });
       setError(null);
+      setIsFetching(false);
     } catch (err) {
+      if (isStale()) return;
       setError(err instanceof Error ? err.message : 'Failed to load players');
-    } finally {
-      // Stay on the loading screen until the other page opens.
-      if (!redirecting) setIsLoading(false);
+      setIsFetching(false);
     }
   }, [router]);
 
@@ -102,6 +100,24 @@ export default function QualificationPage() {
     setAccessCode(code);
     fetchPlayers(code);
   }, [router, fetchPlayers]);
+
+  const identityReady = useIdentityGrace(loaded, identityLoading);
+
+  // The order is chosen once per load, so a late identity can't move a row.
+  if (loaded && loaded !== shown && identityReady) {
+    setShown(loaded);
+    setFirstPlayerId(me?.id ?? null);
+    const eligibleIds = new Set(loaded.players.filter((p) => !p.is_complete).map((p) => p.event_player_id));
+    setSelectedPlayers((prev) => new Set([...prev].filter((id) => eligibleIds.has(id))));
+  }
+
+  const isRefreshing = isFetching || loaded !== shown;
+
+  const handleRefresh = () => {
+    if (!accessCode) return;
+    fetchPlayers(accessCode);
+    refreshIdentity();
+  };
 
   const handleTogglePlayer = (eventPlayerId: string) => {
     setSelectedPlayers((prev) => {
@@ -116,7 +132,8 @@ export default function QualificationPage() {
   };
 
   const handleSelectAll = () => {
-    const incompletePlayers = players.filter((p) => !p.is_complete);
+    if (!shown) return;
+    const incompletePlayers = shown.players.filter((p) => !p.is_complete);
     if (selectedPlayers.size === incompletePlayers.length) {
       setSelectedPlayers(new Set());
     } else {
@@ -137,14 +154,6 @@ export default function QualificationPage() {
     router.replace('/score');
   };
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-pulse text-muted-foreground">Loading players...</div>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
@@ -158,8 +167,21 @@ export default function QualificationPage() {
     );
   }
 
-  // Sort players: incomplete first, then by name
+  if (!shown) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading players...</div>
+      </div>
+    );
+  }
+
+  const { event, players } = shown;
+
+  // The viewer first, then incomplete players, then by name
   const sortedPlayers = [...players].sort((a, b) => {
+    if ((a.player_id === firstPlayerId) !== (b.player_id === firstPlayerId)) {
+      return a.player_id === firstPlayerId ? -1 : 1;
+    }
     if (a.is_complete !== b.is_complete) {
       return a.is_complete ? 1 : -1;
     }
@@ -182,9 +204,9 @@ export default function QualificationPage() {
             size="icon"
             className="size-10"
             aria-label="Refresh"
-            onClick={() => accessCode && fetchPlayers(accessCode)}
+            onClick={handleRefresh}
           >
-            <RefreshCw className="size-4" />
+            <RefreshCw className={cn('size-4', isRefreshing && 'animate-spin')} />
           </Button>
         }
       >
@@ -192,7 +214,7 @@ export default function QualificationPage() {
           <span className="text-xs font-bold tracking-[0.08em] text-muted-foreground">QUALIFICATION ROUND</span>
           <h1 className="font-score text-3xl leading-tight font-bold">Qualification Round</h1>
           <p className="text-sm text-muted-foreground">
-            {[accessCode && `Code ${accessCode}`, event?.location, event?.event_date && formatDisplayDate(event.event_date)]
+            {[accessCode && `Code ${accessCode}`, event.location, event.event_date && formatDisplayDate(event.event_date)]
               .filter(Boolean)
               .join(' · ')}
           </p>
@@ -269,8 +291,15 @@ export default function QualificationPage() {
                   </span>
 
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className={cn('truncate text-base font-semibold', player.is_complete && 'text-muted-foreground')}>
-                      {player.full_name}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className={cn('truncate text-base font-semibold', player.is_complete && 'text-muted-foreground')}>
+                        {player.full_name}
+                      </span>
+                      {player.player_id === me?.id && (
+                        <span className="shrink-0 rounded bg-foreground px-1 text-[11px] leading-4 font-bold text-background">
+                          You
+                        </span>
+                      )}
                     </span>
                     <span className="flex items-center gap-1.5">
                       <ZoneBadge zone={player.zone} distanceFt={player.putt_distance_ft} size="sm" />
@@ -302,7 +331,7 @@ export default function QualificationPage() {
           <Button
             className="w-full h-14 rounded-[14px] text-[17px]"
             onClick={handleStartScoring}
-            disabled={selectedPlayers.size === 0}
+            disabled={selectedPlayers.size === 0 || isRefreshing}
           >
             {selectedPlayers.size === 0 ? (
               'Select the players on your lane'
