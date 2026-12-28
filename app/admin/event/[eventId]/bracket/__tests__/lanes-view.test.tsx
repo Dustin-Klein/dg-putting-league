@@ -11,7 +11,8 @@ jest.mock('@/lib/supabase/client', () => {
     subscribe: () => channel,
     unsubscribe: jest.fn(),
   };
-  return { createClient: () => ({ channel: () => channel, removeChannel: jest.fn() }) };
+  const auth = { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }) };
+  return { createClient: () => ({ channel: () => channel, removeChannel: jest.fn(), auth }) };
 });
 
 const bracket = {

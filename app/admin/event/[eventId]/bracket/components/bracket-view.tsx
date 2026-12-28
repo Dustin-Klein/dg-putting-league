@@ -27,6 +27,13 @@ interface BracketViewProps {
   readOnly?: boolean;
   /** When set, the caller owns the "Hide finished" toggle and the built-in one is not rendered. */
   hideFinished?: boolean;
+  /** The viewer's linked player: their matches are highlighted. */
+  myPlayerId?: string;
+}
+
+/** Whether the player is a current member of the team. */
+function isOnTeam(team: Team | undefined, playerId: string | undefined): boolean {
+  return !!playerId && !!team?.team_members.some((member) => member.event_player.player_id === playerId);
 }
 
 interface MatchWithTeamInfo extends Match {
@@ -400,6 +407,7 @@ export function BracketView({
   isEditMode = false,
   readOnly = false,
   hideFinished: controlledHideFinished,
+  myPlayerId,
 }: BracketViewProps) {
   const {
     bracket,
@@ -660,6 +668,10 @@ export function BracketView({
                           framesCompleted={frameCountMap[match.id as number]}
                           totalFrames={bracketFrameCount}
                           isOvertime={overtimeSet.has(match.id as number)}
+                          mySide={
+                            isOnTeam(match.team1, myPlayerId) ? 'opponent1'
+                              : isOnTeam(match.team2, myPlayerId) ? 'opponent2' : undefined
+                          }
                         />
                       </div>
                     )

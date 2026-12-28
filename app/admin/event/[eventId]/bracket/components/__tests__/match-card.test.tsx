@@ -49,3 +49,16 @@ it('marks overtime matches between the scores once scores are shown', () => {
   rerender(<MatchCard match={match} matchNumber={1} isOvertime />);
   expect(screen.queryByTitle('Overtime')).toBeNull();
 });
+
+it.each<[string, Partial<React.ComponentProps<typeof MatchCard>>, string]>([
+  ['waiting', { match: { ...match, status: Status.Waiting } }, 'border-dashed'],
+  ['on-deck', { onDeckPosition: 1 }, 'border-on-deck'],
+  ['called', { laneLabel: 'Lane 1' }, 'border-warning'],
+  ['idle', { laneLabel: 'Lane 1', isIdle: true }, 'border-destructive'],
+  ['running', { match: { ...match, status: Status.Running } }, 'border-success'],
+  ['completed', { match: { ...match, status: Status.Completed } }, 'border-border'],
+])('outlines your %s match and keeps its state border', (state, props, border) => {
+  const { container } = render(<MatchCard match={match} matchNumber={1} mySide="opponent2" {...props} />);
+  expect(container.querySelector(`[data-state="${state}"]`)).toHaveClass('outline-foreground', border);
+  expect(screen.getAllByText('You')).toHaveLength(1);
+});

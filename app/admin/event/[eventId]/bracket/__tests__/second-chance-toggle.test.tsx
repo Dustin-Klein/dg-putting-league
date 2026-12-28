@@ -7,7 +7,8 @@ import AdminBracketPage from '../page';
 jest.mock('next/navigation', () => ({ useRouter: () => ({ back: jest.fn() }) }));
 jest.mock('@/lib/supabase/client', () => {
   const channel = { on: () => channel, subscribe: () => channel };
-  return { createClient: () => ({ channel: () => channel, removeChannel: jest.fn() }) };
+  const auth = { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }) };
+  return { createClient: () => ({ channel: () => channel, removeChannel: jest.fn(), auth }) };
 });
 
 const bracket = {

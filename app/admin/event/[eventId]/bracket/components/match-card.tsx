@@ -14,6 +14,8 @@ interface OpponentData {
   position?: number;
 }
 
+export type MatchSide = 'opponent1' | 'opponent2';
+
 interface MatchCardProps {
   match: Match;
   team1?: Team;
@@ -30,6 +32,8 @@ interface MatchCardProps {
   framesCompleted?: number;
   totalFrames?: number;
   isOvertime?: boolean;
+  /** The viewer's side of the match. */
+  mySide?: MatchSide;
 }
 
 function getTeamName(team?: Team): string {
@@ -86,6 +90,7 @@ function OpponentRow({
   isLoser,
   showScore,
   placeholder,
+  isMine,
 }: {
   opponent: OpponentData | null;
   team?: Team;
@@ -93,6 +98,7 @@ function OpponentRow({
   isLoser: boolean;
   showScore: boolean;
   placeholder?: string;
+  isMine: boolean;
 }) {
   if (!opponent || opponent.id == null) {
     return (
@@ -114,6 +120,9 @@ function OpponentRow({
           name={getTeamName(team)}
           className={cn(isWinner ? 'font-bold' : 'font-medium', isLoser && 'text-muted-foreground')}
         />
+        {isMine && (
+          <span className="shrink-0 rounded bg-foreground px-1 text-[11px] leading-4 font-bold text-background">You</span>
+        )}
       </div>
       {showScore && opponent.score !== undefined && (
         <span
@@ -162,6 +171,7 @@ export function MatchCard({
   framesCompleted,
   totalFrames,
   isOvertime = false,
+  mySide,
 }: MatchCardProps) {
   const opponent1 = match.opponent1 as OpponentData | null;
   const opponent2 = match.opponent2 as OpponentData | null;
@@ -209,7 +219,12 @@ export function MatchCard({
         match.status === Status.Running && 'border-success',
         isCalled && 'border-transparent shadow-[0_0_12px] shadow-warning/50',
         showOnDeck && 'border-transparent shadow-[0_0_12px] shadow-on-deck/50',
-        isIdle && 'border-transparent shadow-[0_0_12px] shadow-destructive/50'
+        isIdle && 'border-transparent shadow-[0_0_12px] shadow-destructive/50',
+        mySide && 'outline-4 outline-offset-2 outline-foreground',
+        // The outline covers the glow these states rely on, so their border carries the color instead.
+        mySide && isCalled && 'border-warning',
+        mySide && showOnDeck && 'border-on-deck',
+        mySide && isIdle && 'border-destructive'
       )}
       onClick={isClickable ? onClick : undefined}
     >
@@ -274,6 +289,7 @@ export function MatchCard({
           isLoser={team2IsWinner}
           showScore={showScore}
           placeholder={opponent1Placeholder}
+          isMine={mySide === 'opponent1'}
         />
         <OpponentRow
           opponent={opponent2}
@@ -282,6 +298,7 @@ export function MatchCard({
           isLoser={team1IsWinner}
           showScore={showScore}
           placeholder={opponent2Placeholder}
+          isMine={mySide === 'opponent2'}
         />
         {isOvertime && showScore && (
           <abbr

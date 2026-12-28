@@ -9,6 +9,7 @@ import type { BracketWithTeams } from '@/lib/types/bracket';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
+import { useMyPlayer } from '@/lib/hooks/use-my-player';
 import { useLaneBoard } from '@/lib/hooks/use-lane-board';
 import { useSecondChance } from '@/lib/hooks/use-second-chance-signup';
 import { cn } from '@/lib/utils/utils';
@@ -29,6 +30,7 @@ export default function PublicBracketPage({
   const canvasRef = useRef<BracketCanvasHandle>(null);
   const [hideFinished, setHideFinished] = useHideFinished();
   const secondChance = useSecondChance(eventId);
+  const { player: myPlayer, refresh: refreshMyPlayer } = useMyPlayer();
   const [isPresentationMode, setIsPresentationMode] = useState(false);
 
   useEffect(() => {
@@ -117,6 +119,11 @@ export default function PublicBracketPage({
     };
   }, [eventId, onChange]);
 
+  const refreshWithIdentity = (refreshView: () => void) => {
+    refreshView();
+    refreshMyPlayer();
+  };
+
   const handleMatchClick = (match: Match) => {
     setSelectedMatch(match);
     setIsDialogOpen(true);
@@ -146,7 +153,7 @@ export default function PublicBracketPage({
         </Button>
         <div className="text-center py-12">
           <p className="text-muted-foreground">{error}</p>
-          <Button onClick={bracketRefresh.refresh} className="mt-4">
+          <Button onClick={() => refreshWithIdentity(bracketRefresh.refresh)} className="mt-4">
             <RefreshCw className="mr-2 h-4 w-4" />
             Retry
           </Button>
@@ -227,7 +234,7 @@ export default function PublicBracketPage({
         scale={scale}
         onScaleChange={(percent) => canvasRef.current?.setScale(percent)}
         onBack={() => router.back()}
-        onRefresh={showLanes ? lanes.refresh : bracketRefresh.refresh}
+        onRefresh={() => refreshWithIdentity(showLanes ? lanes.refresh : bracketRefresh.refresh)}
         isRefreshing={showLanes ? lanes.isRefreshing : loading}
         onPresent={() => setIsPresentationMode(true)}
         statsHref={eventId ? `/event/${eventId}/stats` : undefined}
@@ -257,6 +264,7 @@ export default function PublicBracketPage({
               onMatchClick={handleMatchClick}
               readOnly
               hideFinished={hideFinished}
+              myPlayerId={myPlayer?.id}
             />
           </BracketCanvas>
         </div>
