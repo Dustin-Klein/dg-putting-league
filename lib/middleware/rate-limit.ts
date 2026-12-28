@@ -185,3 +185,8 @@ export async function recordAccessCodeFailure(request: Request, error: unknown):
 export function withPracticeRateLimit(request: Request) {
   return withRateLimit(request, 'practice', scoringConfig);
 }
+
+/** A page's own read of who is viewing it, made by every signed-in visitor at a venue. */
+export function withMyPlayerRateLimit(request: Request) {
+  return withRateLimit(request, 'me:player:self', scoringConfig);
+}

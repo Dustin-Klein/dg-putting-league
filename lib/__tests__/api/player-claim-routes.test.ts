@@ -1,15 +1,14 @@
-import { NextResponse } from 'next/server';
 import { DELETE, GET, POST } from '@/app/api/me/player/route';
 import { POST as REPORT } from '@/app/api/me/player/report/route';
 import { ConflictError, NotFoundError, UnauthorizedError } from '@/lib/errors';
-import { withRateLimit, withStrictRateLimit } from '@/lib/middleware/rate-limit';
+import { consumeRateLimit } from '@/lib/services/auth/rate-limit-service';
 import { claimPlayer, getMyPlayerState, reportPlayer, unlinkPlayer } from '@/lib/services/player-claim';
 
 jest.mock('@/lib/services/player-claim', () => ({
   getMyPlayerState: jest.fn(), claimPlayer: jest.fn(), reportPlayer: jest.fn(), unlinkPlayer: jest.fn(),
 }));
-jest.mock('@/lib/middleware/rate-limit', () => ({
-  withRateLimit: jest.fn(), withStrictRateLimit: jest.fn(),
+jest.mock('@/lib/services/auth/rate-limit-service', () => ({
+  consumeRateLimit: jest.fn(), peekRateLimit: jest.fn(),
 }));
 
 const url = 'http://localhost/api/me/player';
@@ -21,9 +20,15 @@ const report = (body: unknown) => REPORT(new Request(url + '/report', {
   method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body),
 }));
 
-beforeEach(() => jest.clearAllMocks());
+const countRequests = (count: number) =>
+  jest.mocked(consumeRateLimit).mockResolvedValueOnce({ count, resetTime: Date.now() + 60_000 });
 
-it('returns private player states, forwards only the requested identifiers and allows 60 changes a minute', async () => {
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(consumeRateLimit).mockResolvedValue({ count: 1, resetTime: Date.now() + 60_000 });
+});
+
+it('returns private player states, forwards only the requested identifiers', async () => {
   const linked = { claim: { id }, claimed: true, report: null };
   const free = { claim: null, claimed: false, report: null };
   (claimPlayer as jest.Mock).mockResolvedValueOnce(linked);
@@ -36,9 +41,25 @@ it('returns private player states, forwards only the requested identifiers and a
   expect(claimPlayer).toHaveBeenCalledWith(id);
   expect(getMyPlayerState).toHaveBeenCalledWith(id);
   expect(unlinkPlayer).toHaveBeenCalledWith(id);
-  // No third argument: the default limit of 60 a minute applies.
-  expect(jest.mocked(withRateLimit).mock.calls).toEqual(
-    ['POST', 'GET', 'DELETE'].map(method => [expect.any(Request), 'me:player:' + method]));
+});
+
+it.each([
+  ['a read of your own player', () => get(), 'self', 500],
+  ['a read about one player', () => get('?playerId=' + id), 'GET', 60],
+  ['a read with an empty player', () => get('?playerId='), 'GET', 60],
+  ['a claim', post, 'POST', 60],
+  ['an unlink', unlink, 'DELETE', 60],
+  ['a report', () => report({ playerId: id, note: 'x' }), 'report', 10],
+])('counts %s separately, with its own limit', async (_name, send, counter, limit) => {
+  for (const service of [getMyPlayerState, claimPlayer, unlinkPlayer, reportPlayer]) {
+    jest.mocked(service).mockResolvedValue({ claim: null, claimed: null, report: null });
+  }
+  countRequests(limit);
+  expect((await send()).status).not.toBe(429);
+  countRequests(limit + 1);
+  expect((await send()).status).toBe(429);
+  expect(jest.mocked(consumeRateLimit).mock.calls).toEqual(
+    Array(2).fill(['unknown:me:player:' + counter, 60_000]));
 });
 
 it('reads the state without a player and rejects an invalid one', async () => {
@@ -61,7 +82,7 @@ it('rejects malformed JSON, invalid ids and extra fields before calling services
 });
 
 it('keeps errors and rate limits private', async () => {
-  jest.mocked(withRateLimit).mockResolvedValueOnce(NextResponse.json({}, { status: 429 }));
+  countRequests(61);
   jest.mocked(getMyPlayerState).mockRejectedValueOnce(new UnauthorizedError());
   jest.mocked(claimPlayer).mockRejectedValueOnce(new NotFoundError());
   jest.mocked(unlinkPlayer).mockRejectedValueOnce(new ConflictError());
@@ -82,7 +103,6 @@ it('trims the note, keeps its line breaks and accepts 1 to 500 characters', asyn
     expect(await response.json()).toEqual(state);
     expect(reportPlayer).toHaveBeenLastCalledWith({ playerId: id, note: sent });
   }
-  expect(withStrictRateLimit).toHaveBeenCalledWith(expect.any(Request), 'me:player:report');
 });
 
 it('rejects invalid reports without echoing or logging the note', async () => {
@@ -107,7 +127,7 @@ it('rejects invalid reports without echoing or logging the note', async () => {
 });
 
 it('keeps report errors and rate limits private', async () => {
-  jest.mocked(withStrictRateLimit).mockResolvedValueOnce(NextResponse.json({}, { status: 429 }));
+  countRequests(11);
   jest.mocked(reportPlayer).mockRejectedValueOnce(new UnauthorizedError())
     .mockRejectedValueOnce(new NotFoundError()).mockRejectedValueOnce(new ConflictError());
   for (const status of [429, 401, 404, 409]) {
