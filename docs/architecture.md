@@ -382,6 +382,16 @@ Migrations reach the hosted projects only through CI (`.github/workflows/ci.yml`
   - Vercel → Settings → Deployment Checks: add `Migrate production DB` for Production.
   - Before enabling, check `supabase migration list --remote=<url>` on both projects. Record hand-applied migrations with `supabase migration repair --status applied <version>`.
 
+### Releases
+
+Every push to `main` is a production release. After `migrate-production` passes, the `release` job in `ci.yml` runs semantic-release (`tools/release/`, its own `package.json` and lockfile on Node 26). It reads the commits since the last `v*` tag, tags the commit and publishes a GitHub Release. It never commits to `main`, and no version is stored in the repo.
+
+- **Version:** the highest-impact commit decides. `fix`, `perf` and reverts give a patch, `feat` a minor, and a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) a major. Other types release nothing. See "Commit messages and PR titles" in `AGENTS.md`.
+- **Overlapping pushes:** `release` jobs queue one at a time. A job whose commit is behind `main` exits successfully without releasing, and the newest run releases every commit since the last tag.
+- **Recovery:**
+  - If the newest run on `main` failed or was cancelled, rerun its failed jobs. Rerunning an older run releases nothing.
+  - If the tag exists but its GitHub Release does not, a rerun won't create it. Run `gh release create <tag> --verify-tag --generate-notes`.
+
 ### Backups
 
 The production project is on the Supabase Free plan, which has no backups or PITR. The homelab dumps it nightly (roles, schema, and data including `auth.users`) and keeps copies on a Longhorn volume and in encrypted Google Drive. Restore steps: [homelab `docs/restore-drill.md`](https://github.com/Dustin-Klein/homelab/blob/main/docs/restore-drill.md#supabase-dg-putting-league). Changing the production `postgres` password breaks that dump until the homelab secret `kubernetes/apps/supabase-backup/supabase-backup-secrets.sops.yaml` is updated. Auth settings are project config, not database rows, so a restore re-enters them by hand.
