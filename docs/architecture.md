@@ -382,6 +382,14 @@ Migrations reach the hosted projects only through CI (`.github/workflows/ci.yml`
   - Vercel → Settings → Deployment Checks: add `Migrate production DB` for Production.
   - Before enabling, check `supabase migration list --remote=<url>` on both projects. Record hand-applied migrations with `supabase migration repair --status applied <version>`.
 
+### Production domain
+
+Vercel serves production at `https://dgputtingleague.app`. In Cloudflare, keep the apex and
+`www` records set to **DNS only**. Vercel redirects both `www.dgputtingleague.app` and
+`dg-putting-league.vercel.app` to the production domain with HTTP 307. Keep these redirects
+in place to preserve paths and query strings for bookmarks and scoring QR codes such as
+`/score?code=TEST`. Preview deployments use their own Vercel URLs and the preview Supabase project.
+
 ### Releases
 
 Every push to `main` is a production release. After `migrate-production` passes, the `release` job in `ci.yml` runs semantic-release (`tools/release/`, its own `package.json` and lockfile on Node 26). It reads the commits since the last `v*` tag, tags the commit and publishes a GitHub Release. It never commits to `main`, and no version is stored in the repo.
@@ -396,13 +404,15 @@ Every push to `main` is a production release. After `migrate-production` passes,
 
 The production project is on the Supabase Free plan, which has no backups or PITR. The homelab dumps it nightly (roles, schema, and data including `auth.users`) and keeps copies on a Longhorn volume and in encrypted Google Drive. Restore steps: [homelab `docs/restore-drill.md`](https://github.com/Dustin-Klein/homelab/blob/main/docs/restore-drill.md#supabase-dg-putting-league). Changing the production `postgres` password breaks that dump until the homelab secret `kubernetes/apps/supabase-backup/supabase-backup-secrets.sops.yaml` is updated. Auth settings are project config, not database rows, so a restore re-enters them by hand.
 
-Production auth settings (Dashboard → Authentication; recorded 2026-10-19 from the Management API `config/auth`). Anything not listed is the Supabase default.
+Production auth settings (Supabase Dashboard → Authentication). The URLs and providers reflect
+the 2026-12-28 domain move. The remaining settings come from the 2026-10-19 Management API
+`config/auth` snapshot. Verify them against the dashboard before a restore.
 
 | Setting | Value |
 |---|---|
-| Site URL | `https://dg-putting-league-dustin-kleins-projects.vercel.app/` |
-| Redirect URLs | `https://dg-putting-league-dustin-kleins-projects.vercel.app/`, `https://dg-putting-league-dustin-kleins-projects.vercel.app/**`, `https://dg-*-putting-league-dustin-kleins-projects.vercel.app`, `https://dg-*-putting-league-dustin-kleins-projects.vercel.app/**` |
-| Providers | Email only |
+| Site URL | `https://dgputtingleague.app` |
+| Redirect URLs | `https://dgputtingleague.app/auth/callback`, `https://dgputtingleague.app/auth/update-password`, `https://dgputtingleague.app/leagues` |
+| Providers | Email, Google |
 | Allow new users to sign up | On |
 | Confirm email | Off (`mailer_autoconfirm = true`); a new project defaults to on |
 | SMTP | None (Supabase built-in mailer) |
@@ -413,6 +423,10 @@ Production auth settings (Dashboard → Authentication; recorded 2026-10-19 from
 
 Update this table when a dashboard auth setting changes. To compare with production: `curl -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" https://api.supabase.com/v1/projects/bhnltoseabypzxnotsye/config/auth`.
 
+During the transition, allow `https://dg-putting-league.vercel.app/**` in production too.
+After a week of successful sign-ins and password resets, remove the old Vercel URLs from
+the production Supabase allowlist. Keep the Vercel domain redirects in place.
+
 ### Google sign-in
 
 Set this up for the production and the preview Supabase project. Until the provider is enabled, "Continue with Google" lands on a raw Supabase error (`provider is not enabled`).
@@ -422,7 +436,9 @@ Set this up for the production and the preview Supabase project. Until the provi
 3. Production only, recommended before enabling the provider, because Supabase links a Google identity to an existing account with the same email: set up custom SMTP (the built-in mailer only delivers to members of the Supabase organization), turn on **Confirm email**, then review the existing accounts. Update the table above to match.
 4. In that Supabase project, open Authentication → Providers → Google, enter the client ID and secret, and enable it.
 5. Under Authentication → URL Configuration, check that the redirect URLs match `<app origin>/auth/callback` for every origin in use. Supabase sends users to the Site URL when they don't match, and sign-in never finishes.
-6. Once production is enabled, change **Providers** in the table above to "Email, Google" and update its recorded date.
+6. In Google Auth Platform → Branding for production, add `dgputtingleague.app` as an authorized
+   domain. Use `https://dgputtingleague.app` for the home page, `https://dgputtingleague.app/privacy`
+   for the privacy policy and `https://dgputtingleague.app/terms` for the terms of service.
 
 ---
 

@@ -34,7 +34,7 @@ export function ScorePanel({ accessCode, docked = false }: ScorePanelProps) {
       <div className="min-w-0">
         <p className="text-[0.75em]/[1.3334] font-bold tracking-[0.08em] text-muted-foreground uppercase">Submit scores at</p>
         {origin && (
-          // Fits dg-putting-league.vercel.app/score on one line; longer preview hosts wrap.
+          // Fits dgputtingleague.app/score on one line. Longer preview hosts wrap.
           <p className={`max-w-[35ch] font-mono font-semibold wrap-anywhere ${docked ? 'text-[0.9375em]/[1.35]' : ''}`}>
             {new URL(origin).host}
             {docked && <wbr />}
