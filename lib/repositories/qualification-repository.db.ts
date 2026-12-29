@@ -65,16 +65,18 @@ function mapFrame(row: typeof qualification_frames.$inferSelect): QualificationF
 export async function lockQualificationEvent(ex: Executor, eventId: string): Promise<{
   status: string;
   qualification_round_enabled: boolean;
+  qualification_distance_ft: number | null;
   qualification_frame_count: number;
   bonus_point_enabled: boolean;
 } | null> {
   const [row] = await ex.select({
     status: events.status,
     qualification_round_enabled: events.qualification_round_enabled,
+    qualification_distance_ft: events.qualification_distance_ft,
     qualification_frame_count: events.qualification_frame_count,
     bonus_point_enabled: events.bonus_point_enabled,
   }).from(events).where(eq(events.id, eventId)).for('share');
-  return row ?? null;
+  return row ? { ...row, qualification_distance_ft: toNumber(row.qualification_distance_ft) } : null;
 }
 
 /**
@@ -181,9 +183,16 @@ export async function getQualificationFrameAggregations(
   }]));
 }
 
+function qualificationStamp(eventPlayerId: string, distance: number | null) {
+  return distance == null
+    ? entryZoneStamp(eventPlayerId)
+    : { putt_distance_ft: String(distance), zone_period_id: null };
+}
+
 export async function recordQualificationFrame(
   ex: Executor,
   data: {
+    qualificationDistanceFt: number | null;
     qualificationRoundId: string;
     eventId: string;
     eventPlayerId: string;
@@ -207,7 +216,7 @@ export async function recordQualificationFrame(
     points_earned: data.pointsEarned,
     recorded_by: data.recordedBy ?? null,
     recorded_at: sql`now()`,
-    ...entryZoneStamp(data.eventPlayerId),
+    ...qualificationStamp(data.eventPlayerId, data.qualificationDistanceFt),
   }).onConflictDoUpdate({
     target: [qualification_frames.event_player_id, qualification_frames.frame_number],
     set: {
@@ -231,6 +240,7 @@ export async function recordQualificationFrame(
 export async function recordQualificationFrames(
   ex: Executor,
   rows: Array<{
+    qualificationDistanceFt: number | null;
     qualificationRoundId: string;
     eventId: string;
     eventPlayerId: string;
@@ -249,7 +259,7 @@ export async function recordQualificationFrames(
     points_earned: row.pointsEarned,
     recorded_by: null,
     recorded_at: sql`now()`,
-    ...entryZoneStamp(row.eventPlayerId),
+    ...qualificationStamp(row.eventPlayerId, row.qualificationDistanceFt),
   }))).onConflictDoUpdate({
     target: [qualification_frames.event_player_id, qualification_frames.frame_number],
     set: {

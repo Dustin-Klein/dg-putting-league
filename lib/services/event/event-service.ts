@@ -716,8 +716,7 @@ export async function updateEventSettingsTx(
   // Last in the transaction: both take the league handicap lock, which comes after
   // every event, match and lane lock.
   if (current.status === 'created' && patch.status === 'pre-bracket') {
-    // The authoritative refresh: qualification runs in pre-bracket, so this is the
-    // last moment before any putt can be recorded.
+    // Refresh before entry-based qualifying frames can freeze snapshots.
     await refreshEntrySnapshots(tx, eventId);
   }
   const handicapSummary = patch.status === 'completed' ? await evaluateEventHandicaps(tx, eventId) : null;
@@ -991,8 +990,7 @@ export async function startBracket(
     await eventDb.setEventStatus(tx, eventId, 'bracket', { clearReopenedTeamDraft: true });
     await createBracketTx(tx, eventId, current);
     await autoAssignLanesTx(tx, eventId);
-    // Best effort, for entries still without frames (e.g. a zone change during a
-    // pre-bracket with no qualification). Last: it takes the league handicap lock.
+    // Authoritative for shared-distance qualification. Run last for the league handicap lock.
     await refreshEntrySnapshots(tx, eventId);
   });
 }

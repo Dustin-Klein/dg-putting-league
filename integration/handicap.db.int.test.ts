@@ -39,6 +39,11 @@ import {
   updateEventZoneDistances,
   updateHandicapSettings,
 } from '@/lib/services/handicap/settings-service';
+import { getEventByAccessCode } from '@/lib/repositories/event-repository.db';
+import {
+  getBatchPlayerQualificationData, getPlayerQualificationData, getPlayersForQualification,
+  recordQualificationScoreDb, recordQualificationScoresDb, toQualificationEventInfo,
+} from '@/lib/services/qualification/qualification-service';
 import { lockQualificationEvent, recordQualificationFrame } from '@/lib/repositories/qualification-repository.db';
 import {
   getLeagueHandicapRoster,
@@ -64,6 +69,9 @@ jest.mock('@/lib/services/auth', () => ({
   authorizeLeagueAdmin: async () => ({ user: { id: mockAuth.userId }, pg: mockAuth.pg }),
   authorizeEventView: async (eventId: string) => ({
     user: { id: mockAuth.userId }, event: { id: eventId }, isAdmin: true, pg: mockAuth.pg,
+  }),
+  authorizeAccessCode: async (code: string) => ({
+    event: await getEventByAccessCode(mockAuth.pg!, code), pg: mockAuth.pg,
   }),
   authorizePublicRead: () => ({ pg: mockAuth.pg }),
   getViewer: async () => mockAuth.viewer ?? null,
@@ -329,6 +337,66 @@ describe('entry snapshots', () => {
     });
   });
 
+  it('leaves shared qualifiers editable through bracket start and counts only bracket putts toward zones', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId, { count_qualification_putts: true });
+      const event = await handicapEvent(tx, leagueId, await newPlayers(tx, 8));
+      const { eventId, eventPlayerIds, playerIds } = event;
+      const [row] = await tx.update(events).set({
+        qualification_round_enabled: true, qualification_frame_count: 1, qualification_distance_ft: '24.50',
+      }).where(eq(events.id, eventId)).returning();
+      const info = toQualificationEventInfo((await getEventByAccessCode(tx, row.access_code!))!);
+      expect(info).toMatchObject({ qualification_distance_ft: 24.5, team_size: 2, team_assignment: 'random_pairing' });
+      expect(await entryOf(tx, eventId, playerIds[0])).toMatchObject({ zone: 2, putt_distance_ft: '27.00' });
+      const expected = { event_player_id: eventPlayerIds[0], zone: null, putt_distance_ft: 24.5 };
+      const roster = await getPlayersForQualification(row.access_code!);
+      expect(roster.find(player => player.event_player_id === eventPlayerIds[0])).toMatchObject(expected);
+      expect((await getPlayerQualificationData(row.access_code!, eventPlayerIds[0])).player).toMatchObject(expected);
+      expect((await getBatchPlayerQualificationData(row.access_code!, eventPlayerIds)).players)
+        .toContainEqual(expect.objectContaining(expected));
+
+      const { results } = await recordQualificationScoresDb(tx, info, 1,
+        eventPlayerIds.map(eventPlayerId => ({ eventPlayerId, puttsMade: 2 })));
+      expect(results[0].player).toMatchObject({ zone: null, putt_distance_ft: 24.5 });
+      const frames = await tx.select().from(qualification_frames).where(eq(qualification_frames.event_id, eventId));
+      expect(frames).toHaveLength(8);
+      for (const frame of frames) expect(frame).toMatchObject({ zone_period_id: null, putt_distance_ft: '24.50' });
+
+      expect(await seedPlayerZones(leagueId, [{ player_id: playerIds[0], zone: 3 }]))
+        .toMatchObject({ skipped: [{ player_id: playerIds[0], reason: 'putted' }] });
+      await updateEventZoneDistances(eventId, [
+        { zone: 1, distance_ft: 20 }, { zone: 2, distance_ft: 26 }, { zone: 3, distance_ft: 32 },
+      ]);
+      await updateEntryHandicap(eventId, eventPlayerIds[1], { putt_distance_ft: 25 });
+      await setPlayerZone(leagueId, playerIds[0], 3, 'Promoted after qualification');
+      await playEvent(tx, event);
+      expect(await entryOf(tx, eventId, playerIds[0])).toMatchObject({ zone: 3, putt_distance_ft: '32.00' });
+      expect(await entryOf(tx, eventId, playerIds[1])).toMatchObject({ putt_distance_ft: '25.00' });
+      await complete(tx, eventId);
+      const bracket = await tx.select().from(frame_results).where(eq(frame_results.event_player_id, eventPlayerIds[1]));
+      const evaluation = (await evaluationsOf(tx, eventId)).find(row => row.player_id === playerIds[1]);
+      expect(evaluation?.stats).toMatchObject({ putts_attempted: bracket.length * 3 });
+    });
+  });
+
+  it('uses the shared event distance for single saves despite an entry override', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      const event = await handicapEvent(tx, leagueId, await newPlayers(tx, 1), { handicap: false });
+      const [row] = await tx.update(events).set({ qualification_round_enabled: true, qualification_distance_ft: '15' })
+        .where(eq(events.id, event.eventId)).returning();
+      const [id] = event.eventPlayerIds;
+      await updateEntryHandicap(event.eventId, id, { putt_distance_ft: 20 });
+      const { player } = await recordQualificationScoreDb(tx, row, id, 1, 1);
+      expect(player).toMatchObject({ zone: null, putt_distance_ft: 15 });
+      expect(await tx.select().from(qualification_frames).where(eq(qualification_frames.event_player_id, id)))
+        .toMatchObject([{ zone_period_id: null, putt_distance_ft: '15.00' }]);
+    });
+  });
+
   it('freezes an entry from its first putt: a promotion after qualification is not applied at bracket start', async () => {
     await withRollback(db, async (tx) => {
       mockAuth.pg = tx;
@@ -436,7 +504,7 @@ describe('moving an entry to a zone from the event page', () => {
       // A re-score of a frame putted before the move keeps its stamp.
       const [round] = await tx.select().from(qualification_rounds).where(eq(qualification_rounds.event_id, event.eventId));
       await recordQualificationFrame(tx, {
-        qualificationRoundId: round.id, eventId: event.eventId, eventPlayerId: entry.id,
+        qualificationDistanceFt: null, qualificationRoundId: round.id, eventId: event.eventId, eventPlayerId: entry.id,
         frameNumber: 2, puttsMade: 2, pointsEarned: 2,
       });
       const qualStamps = await tx.select({
