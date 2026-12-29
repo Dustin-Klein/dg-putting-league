@@ -141,8 +141,8 @@ export const leagueNightPage: GuidePage = {
             list, check the names and confirm to take them all off at once.
           </p>
           <p>
-            On a handicap night, the <Ui>Zone</Ui> column shows where each player putts from. To
-            fix one, see <GuideLink to="handicaps-night#zone-on-the-night">Fix someone’s zone on the night</GuideLink>.
+            On a handicap night, the <Ui>Zone</Ui> column shows where each player putts from in
+            the bracket. To fix one, see <GuideLink to="handicaps-night#zone-on-the-night">Fix someone’s zone on the night</GuideLink>.
           </p>
         </>
       ),
@@ -203,6 +203,12 @@ export const leagueNightPage: GuidePage = {
           <p>
             If the night has a qualification round, every player has to finish it before the
             bracket can start. Their total decides the pools and seeds.
+          </p>
+          <p>
+            Everyone putts from the same distance, even on a zone night. The scoring page shows it:{' '}
+            <Ui dynamic>Everyone putts from 27 ft</Ui>. On a zone night, you can{' '}
+            <GuideLink to="handicaps-night#distances-tonight">change it on the event page</GuideLink>{' '}
+            until the first qualifying frame.
           </p>
           <Steps>
             <li>Mark players paid first. Unpaid players can’t be picked for qualification.</li>

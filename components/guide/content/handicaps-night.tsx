@@ -23,7 +23,8 @@ export const handicapsNightPage: GuidePage = {
               The <Ui>Tonight</Ui> chip above the Players list opens the same thing.
             </li>
             <li>
-              In <Ui>Zone distances tonight</Ui>, type the new distances.
+              In <Ui>Zone distances tonight</Ui>, type the new distances. If the night has a
+              qualification round, <Ui>Qualifying, everyone</Ui> is where everyone qualifies from.
             </li>
             <li>Tap <Ui>Save distances</Ui>.</li>
           </Steps>
@@ -33,18 +34,25 @@ export const handicapsNightPage: GuidePage = {
               than 2 ft from the league ladder gets a warning, but you can still save.
             </li>
             <li>
-              It applies to everyone except players with a{' '}
-              <GuideLink to="handicaps-night#zone-on-the-night">custom distance</GuideLink>.
+              Zone distances apply in the bracket, to everyone except players with a{' '}
+              <GuideLink to="handicaps-night#zone-on-the-night">custom distance</GuideLink>. The
+              qualifying distance applies to everyone.
             </li>
             <li>Players keep their zone and their record, so a shorter room doesn’t reset anyone.</li>
           </ul>
           <Callout kind="warning">
             <p>
-              Distances are <Ui>Fixed</Ui> once the first frame is recorded, including a
-              qualification frame, or once the bracket starts. Measure the lines before anyone
-              putts.
+              The qualifying distance is fixed after the first qualifying frame. Zone distances are
+              fixed when the bracket starts. Measure the lines before anyone putts.
             </p>
           </Callout>
+          <p>
+            Does a zone night with a qualification round have no <Ui>Qualifying, everyone</Ui> row?
+            It was created before this option and finishes the old way: players qualify from their own
+            zone, those putts can count toward zone moves, and the first qualifying frame fixes the
+            zone distances. A custom distance is fixed
+            at that player’s first frame.
+          </p>
         </>
       ),
     },
@@ -67,8 +75,8 @@ export const handicapsNightPage: GuidePage = {
           <ul className="list-disc space-y-2 pl-6">
             <li>
               This changes their zone in the league, not just tonight. Before you complete the
-              event, they putt from the new zone from their next frame. Frames already scored stay
-              with the old zone.
+              event, they putt from the new zone from their next frame. In qualification, they
+              still putt from the shared distance. Frames already scored don’t change.
             </li>
             <li>After the event is completed, the move applies from their next event.</li>
             <li>A move clears any custom distance they had.</li>
@@ -85,8 +93,8 @@ export const handicapsNightPage: GuidePage = {
           </Steps>
           <p>
             Use it for one player who can’t use their zone’s line, such as a station off the
-            ladder. They keep their zone, and tonight’s putts still count toward it. You can set
-            it only before the bracket starts and before that player’s first frame.
+            ladder. They keep their zone, and their bracket putts still count toward it. You can set
+            it until the bracket starts. It doesn’t change where they qualify.
           </p>
           <Callout kind="tip">
             <p>
@@ -141,7 +149,8 @@ export const handicapsNightPage: GuidePage = {
           <ul className="list-disc space-y-2 pl-6">
             <li>
               It uses their putts since they entered their current zone, tonight included, up to
-              the league’s <Ui>Most recent putts</Ui>.
+              the league’s <Ui>Most recent putts</Ui>. Putts from a shared qualifying distance don’t
+              count toward zones.
             </li>
             <li>Players short of the league minimums stay where they are.</li>
             <li>

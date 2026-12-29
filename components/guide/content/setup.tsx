@@ -104,7 +104,7 @@ export const setupPage: GuidePage = {
             </li>
             <li>
               <strong>Distance:</strong> one distance for everyone, or each player putts from their
-              handicap zone. Zones are a league setting. Once they’re on, each night can still choose{' '}
+              handicap zone in the bracket. Zones are a league setting. Once they’re on, each night can still choose{' '}
               <Ui>One distance for everyone</Ui> instead of <Ui>From handicap zones</Ui>.
             </li>
           </ul>
@@ -210,8 +210,9 @@ export const setupPage: GuidePage = {
           <ul className="list-disc space-y-2 pl-6">
             <li>
               <strong>Yes:</strong> everyone putts a short round before the bracket (
-              <Ui>Qualification frames</Ui>, 5 by default). Their total sets the seeds. Only paid
-              players can qualify.
+              <Ui>Qualification frames</Ui>, 5 by default). Their total sets the seeds. Everyone
+              putts from the same distance, so the totals compare fairly. Only paid players can
+              qualify.
             </li>
             <li>
               <strong>No:</strong> the app uses each player’s past average (PFA): putts made per
@@ -219,6 +220,13 @@ export const setupPage: GuidePage = {
               distance from leagues a site admin has marked <Ui>Verified history</Ui>.
             </li>
           </ul>
+          <p>
+            With one distance for everyone, players qualify from that distance. On a zone night, set
+            the <Ui>Qualifying distance</Ui> when you create the event. It starts at the distance of
+            your league’s <Ui>Starting zone</Ui>, or at your last zone night’s qualifying distance if
+            you use <Ui>Same as last event</Ui>. Staying close to the starting zone shows best how
+            new players will putt in the bracket. Qualifying putts don’t count toward zone moves.
+          </p>
           <p>
             A player with no frames in that window shows as “X” in the team preview and counts as
             0. See <GuideLink to="glossary#pfa">PFA</GuideLink>.
