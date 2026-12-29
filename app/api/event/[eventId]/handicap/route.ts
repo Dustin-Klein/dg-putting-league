@@ -20,7 +20,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   }
 }
 
-/** Event admin: set tonight's zone distances (until the first frame is recorded). */
+/** Event admin: set tonight's zone and qualifying distances. */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   const rateLimitResponse = await withStrictRateLimit(request, 'event:handicap:distances');
   if (rateLimitResponse) return rateLimitResponse;
@@ -32,7 +32,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     if (!parsed.success) {
       throw new BadRequestError(parsed.error.issues[0]?.message ?? 'Invalid request data');
     }
-    return NextResponse.json(await updateEventZoneDistances(eventId, parsed.data.zones));
+    return NextResponse.json(await updateEventZoneDistances(eventId, parsed.data.zones, parsed.data.qualification_distance_ft));
   } catch (error) {
     return handleError(error);
   }

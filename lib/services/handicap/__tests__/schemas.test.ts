@@ -1,5 +1,5 @@
 import { DEFAULT_HANDICAP_SETTINGS } from '@/lib/types/handicap';
-import { handicapSettingsSchema, seedZonesSchema } from '../schemas';
+import { eventZoneDistancesSchema, handicapSettingsSchema, seedZonesSchema } from '../schemas';
 
 const PLAYER = '00000000-0000-4000-8000-000000000002';
 
@@ -28,4 +28,10 @@ it('accepts settings with or without the retired qualification switch and discar
   const settings = handicapSettingsSchema.parse(DEFAULT_HANDICAP_SETTINGS);
   expect(settings).not.toHaveProperty('count_qualification_putts');
   expect(handicapSettingsSchema.parse(settings)).toEqual(settings);
+});
+
+it.each([0, 0.001, 12.345, 1000, null, 0.01, 999.99, undefined])('checks qualifying distance %s', (distance) => {
+  const zones = [{ zone: 1, distance_ft: 21 }, { zone: 2, distance_ft: 27 }];
+  expect(eventZoneDistancesSchema.safeParse({ zones, qualification_distance_ft: distance }).success)
+    .toBe(distance === undefined || distance === 0.01 || distance === 999.99);
 });

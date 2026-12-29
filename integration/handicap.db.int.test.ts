@@ -58,7 +58,7 @@ import {
 } from '@/lib/services/handicap/zone-service';
 import { BadRequestError, ConflictError, NotFoundError } from '@/lib/errors';
 import { DEFAULT_HANDICAP_SETTINGS, type HandicapSettings } from '@/lib/types/handicap';
-import { closeDb, createTestDb, withRollback } from './db/harness';
+import { closeDb, createTestDb, waitForBlockedBy, withRollback } from './db/harness';
 import { playOutBracket } from './db/play';
 import { buildDeterministicPairings, cleanupLeague, seedLeague, type SeededEvent } from './db/seed';
 import { testUsers } from './db/users';
@@ -600,7 +600,11 @@ describe('event zone distances', () => {
         qualification_round_enabled: true, bracket_frame_count: 5, qualification_frame_count: 5,
         ...patch,
       });
-      expect((await create({})).qualification_distance_ft).toBe(34.5);
+      const created = await create({});
+      expect(created.qualification_distance_ft).toBe(34.5);
+      expect(await updateEventZoneDistances(created.id, zones, 25.25)).toMatchObject({
+        qualification_distance_ft: 25.25, qualification_editable: true,
+      });
       const sent = { qualification_distance_ft: 24.75 };
       expect((await create(sent)).qualification_distance_ft).toBe(24.75);
       expect((await create({ ...sent, handicap_enabled: false })).qualification_distance_ft).toBe(15);
@@ -1493,6 +1497,40 @@ describe('starting zones from past scoring', () => {
 });
 
 describe('race: handicap writers in one league', () => {
+  it.each(['edit', 'frame'])('locks the shared distance with the %s first', async (first) => {
+    const { leagueId } = await seedLeague(db);
+    const playerIds = await newPlayers(db, 1);
+    committed.push({ leagueId, playerIds });
+    await enableHandicaps(db, leagueId);
+    const { eventId, eventPlayerIds } = await handicapEvent(db, leagueId, playerIds);
+    await db.update(events).set({ qualification_round_enabled: true, qualification_distance_ft: '27' })
+      .where(eq(events.id, eventId));
+    const zones = [{ zone: 1, distance_ft: 20 }, { zone: 2, distance_ft: 26 }, { zone: 3, distance_ft: 32 }];
+    const edit = () => updateEventZoneDistances(eventId, zones, 25);
+    const score = (ex: Executor) => recordQualificationScoresDb(ex, { id: eventId }, 1,
+      [{ eventPlayerId: eventPlayerIds[0], puttsMade: 0 }], 27);
+    let second!: Promise<unknown>;
+    await withTransaction(db, async (tx) => {
+      mockAuth.pg = tx;
+      if (first === 'edit') await edit();
+      else await score(tx);
+      mockAuth.pg = db;
+      second = (first === 'edit' ? score(db) : edit()).catch(error => error);
+      await waitForBlockedBy(tx);
+    });
+    expect(await second).toBeInstanceOf(ConflictError);
+    const view = await getEventHandicap(eventId);
+    expect(view).toMatchObject({
+      qualification_distance_ft: first === 'edit' ? 25 : 27, qualification_editable: first === 'edit', editable: true,
+    });
+    const frames = await db.select().from(qualification_frames).where(eq(qualification_frames.event_id, eventId));
+    expect(frames).toHaveLength(first === 'edit' ? 0 : 1);
+    if (first === 'frame') {
+      expect(view.zones[0].distance_ft).toBe(21);
+      expect((await updateEventZoneDistances(eventId, zones, 27)).zones[0].distance_ft).toBe(20);
+    }
+  });
+
   it('two events sharing players complete concurrently: each player evaluated once per event, no deadlock', async () => {
     const { leagueId } = await seedLeague(db);
     const playerIds = await newPlayers(db, 8);
@@ -1508,8 +1546,9 @@ describe('race: handicap writers in one league', () => {
     const [a, b] = [await evaluationsOf(db, first.eventId), await evaluationsOf(db, second.eventId)];
     expect(a).toHaveLength(8);
     expect(b).toHaveLength(8);
-    const firstDone = a[0].created_at <= b[0].created_at ? a : b;
+    const firstDone = a.some((row) => row.applied) ? a : b;
     const later = firstDone === a ? b : a;
+    expect(later.some((row) => row.applied)).toBe(false);
     const movedEarlier = new Set(firstDone.filter((row) => row.applied).map((row) => row.player_id));
     expect(movedEarlier.size).toBeGreaterThan(0);
     for (const row of later) {

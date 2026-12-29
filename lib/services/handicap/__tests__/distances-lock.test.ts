@@ -21,7 +21,7 @@ const EVENT = '00000000-0000-4000-8000-000000000003';
 
 function setup(status: string, hasFrames: boolean, handicapEnabled = true) {
   jest.mocked(handicapDb.getEventHandicapContext).mockResolvedValue(
-    { league_id: 'league', status, handicap_enabled: handicapEnabled } as never
+    { league_id: 'league', status, handicap_enabled: handicapEnabled, qualification_distance_ft: null } as never
   );
   jest.mocked(handicapDb.eventHasFrames).mockResolvedValue(hasFrames);
   jest.mocked(handicapDb.getEventZoneDistances).mockResolvedValue([]);
@@ -45,6 +45,11 @@ describe('why an event distances are fixed', () => {
       editable: reason === null,
       locked_reason: reason,
     });
+  });
+
+  it.each([true, false])('refuses adding a shared distance to an existing event (zones: %s)', async enabled => {
+    setup('created', false, enabled);
+    await expect(updateEventZoneDistances(EVENT, [], 27)).rejects.toThrow(BadRequestError);
   });
 
   it.each([

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidDistance } from '@/lib/utils/event-setup';
 import { MAX_ZONES } from '@/lib/types/handicap';
 
 /** Request schemas shared by the handicap routes (and their tests). */
@@ -50,7 +51,10 @@ export const resolveSuggestionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('dismiss'), note: z.string().trim().min(1, 'A note is required to dismiss').max(1000) }),
 ]);
 
-export const eventZoneDistancesSchema = z.object({ zones: zoneListSchema });
+export const eventZoneDistancesSchema = z.object({
+  zones: zoneListSchema,
+  qualification_distance_ft: z.number().refine(isValidDistance, 'Enter 0.01 to 999.99 ft with up to 2 decimals').optional(),
+});
 
 export const entryHandicapSchema = z.object({
   putt_distance_ft: distanceFt.nullable().optional(),

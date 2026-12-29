@@ -156,6 +156,16 @@ export async function getEventHandicapContext(ex: Executor, eventId: string): Pr
   } : null;
 }
 
+export async function eventHasQualificationFrames(ex: Executor, eventId: string): Promise<boolean> {
+  const rows = await ex.select({ id: qualification_frames.id }).from(qualification_frames)
+    .where(eq(qualification_frames.event_id, eventId)).limit(1);
+  return rows.length > 0;
+}
+
+export async function setQualificationDistance(ex: Executor, eventId: string, distanceFt: number): Promise<void> {
+  await ex.update(events).set({ qualification_distance_ft: String(distanceFt) }).where(eq(events.id, eventId));
+}
+
 export async function getEventZoneDistances(ex: Executor, eventId: string): Promise<ZoneDefinition[]> {
   const rows = await ex.select({ zone: event_zone_distances.zone, distance_ft: event_zone_distances.distance_ft })
     .from(event_zone_distances)
