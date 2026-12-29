@@ -116,6 +116,19 @@ export function teamFormatLabel(teamSize: number, assignment: TeamAssignment): s
   return phrase ? `${teamSizeLabel(teamSize)}, ${phrase}` : teamSizeLabel(teamSize);
 }
 
+/** What the qualifying scores decide, by how teams form. */
+export function qualificationPurpose(teamSize: number, assignment: TeamAssignment): string {
+  if (!teamAssignmentApplies(teamSize) || assignment === 'random_flat') return 'Scores set seeds';
+  return assignment === 'manual'
+    ? 'Scores set seeds and show while teams are built'
+    : 'Scores set Pool A and Pool B, and seeds';
+}
+
+/** Where everyone qualifies from, on an event with a shared qualifying distance. */
+export function sharedDistanceLabel(distanceFt: number): string {
+  return `Everyone putts from ${distanceFt} ft`;
+}
+
 /** "zones 21 / 27 / 33 ft", "20 ft", or "20 ft for everyone" when the league could have used zones. */
 export function distanceLabel(values: Pick<EventSetupValues, 'putt_distance_ft' | 'handicap_enabled'>, ctx: EventSetupContext): string {
   if (values.handicap_enabled) return `zones ${zoneLadderLabel(ctx.zones)}`;

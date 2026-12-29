@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils/utils';
 import { ScoringBoard, ScoringFooter } from '@/app/score/components/scoring-wizard/scoring-board';
 import { formatDisplayDate } from '@/lib/utils/date-utils';
 import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
+import { sharedDistanceLabel } from '@/lib/utils/event-setup';
 import { ZoneBadge } from '@/components/zone-badge';
 import { useIdentityGrace } from '@/lib/hooks/use-identity-grace';
 import { useMyPlayer } from '@/lib/hooks/use-my-player';
@@ -33,6 +34,7 @@ interface EventInfo {
   event_date: string;
   location: string | null;
   qualification_round_enabled: boolean;
+  qualification_distance_ft: number | null;
   status: string;
 }
 
@@ -218,6 +220,9 @@ export default function QualificationPage() {
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {event.qualification_distance_ft != null && (
+            <p className="text-[15px] font-bold">{sharedDistanceLabel(event.qualification_distance_ft)}</p>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex justify-between text-[13px] font-semibold">

@@ -7,6 +7,7 @@ import {
   eventFormatParts,
   formatMoney,
   generateAccessCode,
+  qualificationPurpose,
   setupFieldApplies,
   setupSummary,
   templateToSetupValues,
@@ -222,4 +223,14 @@ describe('toCreateEventBody', () => {
 
 it('generates codes without look-alike characters', () => {
   for (let i = 0; i < 50; i++) expect(generateAccessCode()).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+});
+
+it.each([
+  [1, 'random_pairing', 'Scores set seeds'],
+  [2, 'random_pairing', 'Scores set Pool A and Pool B, and seeds'],
+  [2, 'random_flat', 'Scores set seeds'],
+  [3, 'random_flat', 'Scores set seeds'],
+  [2, 'manual', 'Scores set seeds and show while teams are built'],
+] as const)('says what qualifying decides for teams of %s, %s', (size, assignment, text) => {
+  expect(qualificationPurpose(size, assignment)).toBe(text);
 });

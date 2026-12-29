@@ -8,6 +8,7 @@ import { validateCsrfOrigin } from '@/lib/utils';
 const recordFramesSchema = z.object({
   access_code: z.string().min(1).max(50),
   frame_number: z.number().int().min(1),
+  qualification_distance_ft: z.number().nullable().optional(),
   scores: z
     .array(
       z.object({
@@ -38,7 +39,8 @@ export async function POST(req: Request) {
     const result = await recordQualificationScores(
       parsed.data.access_code,
       parsed.data.frame_number,
-      parsed.data.scores.map((score) => ({ eventPlayerId: score.event_player_id, puttsMade: score.putts_made }))
+      parsed.data.scores.map((score) => ({ eventPlayerId: score.event_player_id, puttsMade: score.putts_made })),
+      parsed.data.qualification_distance_ft
     );
 
     return NextResponse.json(result);

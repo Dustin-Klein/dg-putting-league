@@ -358,7 +358,7 @@ describe('entry snapshots', () => {
         .toContainEqual(expect.objectContaining(expected));
 
       const { results } = await recordQualificationScoresDb(tx, info, 1,
-        eventPlayerIds.map(eventPlayerId => ({ eventPlayerId, puttsMade: 2 })));
+        eventPlayerIds.map(eventPlayerId => ({ eventPlayerId, puttsMade: 2 })), 24.5);
       expect(results[0].player).toMatchObject({ zone: null, putt_distance_ft: 24.5 });
       const frames = await tx.select().from(qualification_frames).where(eq(qualification_frames.event_id, eventId));
       expect(frames).toHaveLength(8);
@@ -390,7 +390,7 @@ describe('entry snapshots', () => {
         .where(eq(events.id, event.eventId)).returning();
       const [id] = event.eventPlayerIds;
       await updateEntryHandicap(event.eventId, id, { putt_distance_ft: 20 });
-      const { player } = await recordQualificationScoreDb(tx, row, id, 1, 1);
+      const { player } = await recordQualificationScoreDb(tx, row, id, 1, 1, 15);
       expect(player).toMatchObject({ zone: null, putt_distance_ft: 15 });
       expect(await tx.select().from(qualification_frames).where(eq(qualification_frames.event_player_id, id)))
         .toMatchObject([{ zone_period_id: null, putt_distance_ft: '15.00' }]);

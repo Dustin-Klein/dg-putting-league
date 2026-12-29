@@ -24,6 +24,8 @@ interface QualificationPlayerInfo {
 interface ReviewSubmitProps {
   players: QualificationPlayerInfo[];
   frameCount: number;
+  /** What the scores decide, e.g. "Scores set seeds". */
+  purpose: string;
   isSubmitting: boolean;
   onSubmit: () => void;
   onEditFrame: (frameNumber: number) => void;
@@ -33,6 +35,7 @@ interface ReviewSubmitProps {
 export function QualificationReviewSubmit({
   players,
   frameCount,
+  purpose,
   isSubmitting,
   onSubmit,
   onEditFrame,
@@ -106,7 +109,7 @@ export function QualificationReviewSubmit({
           </p>
         </div>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Qualifying totals set Pool A and Pool B when the organizer starts bracket play.
+          {purpose}.
         </p>
       </div>
 

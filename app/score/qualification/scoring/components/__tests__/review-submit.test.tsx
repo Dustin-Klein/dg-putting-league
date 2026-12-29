@@ -30,6 +30,7 @@ describe('QualificationReviewSubmit', () => {
       <QualificationReviewSubmit
         players={players}
         frameCount={1}
+        purpose="Scores set seeds"
         isSubmitting
         onSubmit={onSubmit}
         onEditFrame={onEditFrame}

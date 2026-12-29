@@ -545,3 +545,89 @@ describe('your row on the qualification page', () => {
     expect(router.push).toHaveBeenCalledWith('/score/qualification/scoring');
   });
 });
+
+describe('shared qualifying distance', () => {
+  const originalFetch = global.fetch;
+  const player = {
+    event_player_id: 'p1', player_id: 'ann', full_name: 'Ann', nickname: null, player_number: 1,
+    zone: null, putt_distance_ft: 27, frames_completed: 0, total_frames_required: 5, total_points: 0, is_complete: false,
+  };
+  const at = (qualification_distance_ft: number | null, nextFrameNumber = 1) => reply({
+    event: { ...event, bonus_point_enabled: true, qualification_distance_ft }, player, frames: [], nextFrameNumber,
+  });
+  const putts = (n: number) => screen.getByRole('radio', { name: new RegExp(`^${n} putts made`) });
+  const saves = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mockIdentity.current = signedOut;
+    localStorage.clear();
+    global.fetch = fetchMock;
+    rememberScoringSession({ code: 'MAIN01', location: 'Club Hall', eventDate: '2026-12-24' });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it.each([[27, 'Everyone putts from 27 ft'], [null, null]])('lists players with a shared distance of %s', async (distance, text) => {
+    fetchMock.mockResolvedValue(reply({
+      mode: 'qualification', event: { ...event, qualification_distance_ft: distance },
+      players: [{ ...player, zone: distance === null ? 2 : null }],
+    }));
+    render(<QualificationPage />);
+    await screen.findByText('Ann');
+    if (text) expect(screen.getByText(text)).toBeInTheDocument();
+    else expect(screen.queryByText(/everyone putts from/i)).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/^Zone 2/)).toHaveLength(text ? 0 : 1);
+  });
+
+  it('reloads the single-player page after a refused save without sending the frame again', async () => {
+    fetchMock
+      .mockResolvedValueOnce(at(27))
+      .mockResolvedValueOnce(reply({ error: 'The putting distance changed' }, 409))
+      .mockResolvedValueOnce(at(24.5));
+    render(<PlayerQualificationPage />);
+    expect(await screen.findByText('Everyone putts from 27 ft')).toBeInTheDocument();
+    await userEvent.click(putts(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Record Score' }));
+
+    expect(await screen.findByText('Everyone putts from 24.5 ft')).toBeInTheDocument();
+    expect(putts(2)).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Record Score' })).toBeDisabled();
+    expect(saves()).toEqual([{ access_code: 'MAIN01', frame_number: 1, putts_made: 2, qualification_distance_ft: 27 }]);
+  });
+
+  it.each([[27, true], [24.5, false]])('after a refresh to %s ft keeps the tapped score: %s', async (next, kept) => {
+    fetchMock.mockResolvedValueOnce(at(27)).mockResolvedValueOnce(at(next));
+    render(<PlayerQualificationPage />);
+    await screen.findByText('Everyone putts from 27 ft');
+    await userEvent.click(putts(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await screen.findByText(`Everyone putts from ${next} ft`);
+    expect(putts(2).getAttribute('aria-checked')).toBe(String(kept));
+  });
+
+  it('forgets a tapped score when the distance changes and then changes back', async () => {
+    fetchMock.mockResolvedValueOnce(at(27)).mockResolvedValueOnce(at(24.5)).mockResolvedValueOnce(at(27));
+    render(<PlayerQualificationPage />);
+    await screen.findByText('Everyone putts from 27 ft');
+    await userEvent.click(putts(2));
+    for (const next of [24.5, 27]) {
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await screen.findByText(`Everyone putts from ${next} ft`);
+    }
+    expect(putts(2)).not.toBeChecked();
+  });
+
+  it.each([27, null])('forgets a tapped score when a refresh moves on to the next frame (shared %s)', async (distance) => {
+    fetchMock.mockResolvedValueOnce(at(distance)).mockResolvedValueOnce(at(distance, 2));
+    render(<PlayerQualificationPage />);
+    await screen.findByRole('heading', { name: 'Frame 1' });
+    await userEvent.click(putts(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByRole('heading', { name: 'Frame 2' });
+    expect(putts(2)).not.toBeChecked();
+  });
+});

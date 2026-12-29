@@ -45,6 +45,9 @@ function createBatchResponse() {
       event_date: '2026-03-15',
       location: 'Test Venue',
       bonus_point_enabled: true,
+      qualification_distance_ft: null,
+      team_size: 1,
+      team_assignment: 'random_pairing',
     },
     round: {
       id: 'round-1',
@@ -125,6 +128,9 @@ describe('QualificationScoringPage', () => {
         event_date: '2026-03-15',
         location: 'Test Venue',
         bonus_point_enabled: true,
+        qualification_distance_ft: null,
+        team_size: 1,
+        team_assignment: 'random_pairing',
       },
       round: {
         id: 'round-1',
@@ -227,6 +233,8 @@ describe('QualificationScoringPage', () => {
 
     expect(screen.getByRole('button', { name: /submit scores/i })).toBeInTheDocument();
     expect(screen.getByTitle('Edit frame 1')).toBeInTheDocument();
+    expect(screen.getByText('Scores set seeds.')).toBeInTheDocument();
+    expect(screen.queryByText(/pool/i)).not.toBeInTheDocument();
 
     // Both players' scores went in one request.
     const saves = fetchMock.mock.calls.filter(([url]) => String(url) === '/api/score/qualification/frames');
@@ -234,6 +242,7 @@ describe('QualificationScoringPage', () => {
     expect(JSON.parse(String((saves[0] as unknown as [string, RequestInit])[1].body))).toEqual({
       access_code: 'code-123',
       frame_number: 1,
+      qualification_distance_ft: null,
       scores: [
         { event_player_id: 'player-1', putts_made: 1 },
         { event_player_id: 'player-2', putts_made: 1 },
@@ -307,6 +316,9 @@ describe('QualificationScoringPage', () => {
           event_date: '2026-03-15',
           location: 'Test Venue',
           bonus_point_enabled: true,
+          qualification_distance_ft: null,
+          team_size: 1,
+          team_assignment: 'random_pairing',
         },
         round: {
           id: 'round-1',
@@ -381,6 +393,9 @@ describe('QualificationScoringPage', () => {
               event_date: '2026-03-15',
               location: 'Test Venue',
               bonus_point_enabled: true,
+              qualification_distance_ft: null,
+              team_size: 1,
+              team_assignment: 'random_pairing',
             },
             round: {
               id: 'round-1',
@@ -461,4 +476,45 @@ describe('QualificationScoringPage', () => {
     });
   });
 
+  it('shows a changed distance after a refused save and waits for the frame to be entered again', async () => {
+    let distance = 27;
+    let refuse = true;
+    const saves: unknown[] = [];
+    global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/score/qualification/batch') {
+        const data = createBatchResponse();
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ...data, event: { ...data.event, qualification_distance_ft: distance } }),
+        };
+      }
+      saves.push(JSON.parse(String(init?.body)));
+      if (!refuse) return { ok: true, status: 200, json: async () => ({ results: [] }) };
+      refuse = false;
+      distance = 24.5;
+      return { ok: false, status: 409, json: async () => ({ error: 'The putting distance changed' }) };
+    }) as unknown as typeof fetch;
+
+    const user = userEvent.setup();
+    render(<QualificationScoringPage />);
+    expect(await screen.findByText('Everyone putts from 27 ft')).toBeInTheDocument();
+    const group = () => screen.getByRole('radiogroup', { name: /putts made by player one/i });
+    await user.click(within(group()).getByRole('radio', { name: /^1 putts made/ }));
+    await user.click(screen.getByRole('button', { name: /next frame/i }));
+
+    expect(await screen.findByText('Everyone putts from 24.5 ft')).toBeInTheDocument();
+    expect(toast).toHaveBeenCalledWith({ title: 'Distance changed', description: 'The putting distance changed' });
+    expect(within(group()).queryByRole('radio', { checked: true })).toBeNull();
+    expect(screen.getByRole('button', { name: /next frame/i })).toBeDisabled();
+    expect(saves).toEqual([expect.objectContaining({ qualification_distance_ft: 27 })]);
+
+    await user.click(within(group()).getByRole('radio', { name: /^2 putts made/ }));
+    await user.click(screen.getByRole('button', { name: /next frame/i }));
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toMatchObject({
+      qualification_distance_ft: 24.5,
+      scores: [{ event_player_id: 'player-1', putts_made: 2 }],
+    });
+  });
 });
