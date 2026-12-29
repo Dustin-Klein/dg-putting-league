@@ -1,4 +1,5 @@
-import { seedZonesSchema } from '../schemas';
+import { DEFAULT_HANDICAP_SETTINGS } from '@/lib/types/handicap';
+import { handicapSettingsSchema, seedZonesSchema } from '../schemas';
 
 const PLAYER = '00000000-0000-4000-8000-000000000002';
 
@@ -21,4 +22,10 @@ describe('seedZonesSchema', () => {
   ])('refuses %s', (_name, body) => {
     expect(seedZonesSchema.safeParse(body).success).toBe(false);
   });
+});
+
+it('accepts settings with or without the retired qualification switch and discards it', () => {
+  const settings = handicapSettingsSchema.parse(DEFAULT_HANDICAP_SETTINGS);
+  expect(settings).not.toHaveProperty('count_qualification_putts');
+  expect(handicapSettingsSchema.parse(settings)).toEqual(settings);
 });
