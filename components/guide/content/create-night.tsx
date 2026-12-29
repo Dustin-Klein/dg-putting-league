@@ -41,7 +41,8 @@ export const createNightPage: GuidePage = {
               The steps are <Ui>Night</Ui> (date, location, <Ui>Lanes</Ui>), <Ui>Format</Ui> (team
               size, <GuideLink to="setup#team-formats">team forming</GuideLink>,{' '}
               <GuideLink to="setup#seeding">qualification</GuideLink>), <Ui>Scoring</Ui> (
-              <Ui>Frames per match</Ui>, <Ui>How far do players putt?</Ui>,{' '}
+              <Ui>Frames per match</Ui>, <Ui>How far do players putt?</Ui>, including the{' '}
+              <GuideLink to="setup#seeding">qualifying distance</GuideLink> on a zone night,{' '}
               <Ui>Bracket format</Ui>), <Ui>Money</Ui> and <Ui>Review</Ui>.
             </li>
             <li>
@@ -104,7 +105,8 @@ export const createNightPage: GuidePage = {
             <p>
               Once a night is created, admins can’t change its date, location, team size, team
               forming (except switching a random draw to hand-built teams, below), qualification
-              round, frames per match, bracket format, putting distance, fees or scoring code.
+              round, frames per match, bracket format, the distance on a one-distance night, fees or scoring
+              code.
             </p>
           </Callout>
           <p>If you got one wrong:</p>
@@ -141,8 +143,8 @@ export const createNightPage: GuidePage = {
               <GuideLink to="bracket-play#grand-final-reset">Grand final reset</GuideLink>.
             </li>
             <li>
-              Zone distances, until the bracket starts or the first frame is scored, whichever
-              comes first:{' '}
+              On a zone night, the qualifying distance until the first qualifying frame, and zone
+              distances until the bracket starts:{' '}
               <GuideLink to="handicaps-night#distances-tonight">Change distances for one night</GuideLink>.
             </li>
           </ul>
@@ -217,7 +219,7 @@ export const createNightPage: GuidePage = {
             </li>
             <li>
               <strong>Distance:</strong> leave room for 25 to 33 ft. With zones, tape a line for
-              each zone on your ladder.
+              each zone on your ladder, and one for the qualifying distance if no zone uses it.
             </li>
             <li>
               <strong>TV:</strong> show the roster at check-in and the bracket during play. See{' '}

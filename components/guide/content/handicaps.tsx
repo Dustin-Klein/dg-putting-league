@@ -14,19 +14,24 @@ export const handicapsPage: GuidePage = {
       body: (
         <>
           <p>
-            With handicaps, each player putts from their zone’s distance. Stronger putters stand
-            farther back. Scoring doesn’t change: same frames, same points, same bonus point. The
+            With handicaps, each player putts from their zone’s distance in the bracket. Stronger
+            putters stand farther back. Scoring doesn’t change: same frames, same points, same bonus point. The
             distance is the handicap.
           </p>
           <ul className="list-disc space-y-2 pl-6">
             <li>
               Zones are numbered from the basket out: Zone 1 is closest. Scorers see each
-              player’s zone and distance on the scoring screen.
+              player’s zone and distance when they score a match.
             </li>
             <li>
               A player’s record belongs to their zone, not to a distance. Their make % counts
               only the putts since they entered their current zone. Moving zones starts a fresh
               count.
+            </li>
+            <li>
+              In a qualification round, everyone putts from{' '}
+              <GuideLink to="setup#seeding">one shared distance</GuideLink>, whatever their zone.
+              Those putts don’t count toward zone moves.
             </li>
             <li>
               Nothing moves during a live event unless you move someone by hand. Zones change when

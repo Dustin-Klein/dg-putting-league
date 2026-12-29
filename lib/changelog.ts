@@ -19,6 +19,10 @@ export const changelog: ChangelogRelease[] = [
       {
         title: 'New',
         items: [
+          'On new zone nights with a qualification round, everyone qualifies from the same distance, so scores compare fairly. Qualifying putts don’t count toward zone moves, so the Count qualification putts setting is gone.',
+          'Organizers choose the qualifying distance when they create a zone night. It starts at the starting zone’s distance, and can be changed on the event page until the first qualifying frame.',
+          'On those nights, zone distances and distances set by hand can now change until the bracket starts.',
+          'Events created before this update finish the old way.',
           'DG Putting League has a new address, dgputtingleague.app. Your existing bookmarks, shared links and scoring QR codes still work.',
         ],
       },
