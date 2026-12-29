@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 /** Newest first. One entry without a version per date: add to it if the date already has one. */
 export const changelog: ChangelogRelease[] = [
   {
+    date: '2026-12-28',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'DG Putting League has a new address, dgputtingleague.app. Your existing bookmarks, shared links and scoring QR codes still work.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-12-27',
     sections: [
       {

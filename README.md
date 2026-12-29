@@ -1,6 +1,6 @@
 # DG Putting League
 
-A web application for managing disc golf putting leagues, tracking scores, and running double-elimination bracket tournaments.
+[DG Putting League](https://dgputtingleague.app) is a web application for managing disc golf putting leagues, tracking scores, and running double-elimination bracket tournaments.
 
 ## Features
 
