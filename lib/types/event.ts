@@ -28,6 +28,7 @@ export interface Event {
   putt_distance_ft: number;
   qualification_round_enabled: boolean;
   bracket_frame_count: number | null;
+  qualification_distance_ft: number | null;
   qualification_frame_count: number;
   double_grand_final: boolean;
   bracket_format: BracketFormat;
@@ -71,6 +72,7 @@ export interface EventWithDetails {
   bonus_point_enabled: boolean;
   qualification_round_enabled: boolean;
   bracket_frame_count: number | null;
+  qualification_distance_ft: number | null;
   qualification_frame_count: number;
   double_grand_final: boolean;
   bracket_format: BracketFormat;

@@ -1,0 +1,1 @@
+-- Disable shared distances for new events only. Running events and deletion copies need the column.

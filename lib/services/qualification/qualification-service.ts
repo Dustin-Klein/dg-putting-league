@@ -30,6 +30,9 @@ export interface PublicQualificationEventInfo {
   bonus_point_enabled: boolean;
   qualification_round_enabled: boolean;
   qualification_frame_count: number;
+  qualification_distance_ft: number | null;
+  team_size: number;
+  team_assignment: AccessCodeEvent['team_assignment'];
   status: string;
 }
 
@@ -69,8 +72,17 @@ export function toQualificationEventInfo(event: AccessCodeEvent): PublicQualific
     bonus_point_enabled: event.bonus_point_enabled,
     qualification_round_enabled: event.qualification_round_enabled,
     qualification_frame_count: event.qualification_frame_count,
+    qualification_distance_ft: event.qualification_distance_ft,
+    team_size: event.team_size,
+    team_assignment: event.team_assignment,
     status: event.status,
   };
+}
+
+function qualifyingDistance(distance: number | null, entry: { zone?: number | null; putt_distance_ft?: number | null }) {
+  return distance == null
+    ? { zone: entry.zone ?? null, putt_distance_ft: entry.putt_distance_ft ?? 0 }
+    : { zone: null, putt_distance_ft: distance };
 }
 
 /**
@@ -123,8 +135,7 @@ export async function getPlayersForQualificationDb(
       full_name: ep.player.full_name,
       nickname: ep.player.nickname,
       player_number: ep.player.player_number,
-      zone: ep.zone,
-      putt_distance_ft: ep.putt_distance_ft,
+      ...qualifyingDistance(event.qualification_distance_ft, ep),
       frames_completed: playerData.count,
       total_frames_required: round.frame_count,
       total_points: playerData.totalPoints,
@@ -176,8 +187,7 @@ export async function getPlayerQualificationData(
       full_name: eventPlayer.player.full_name,
       nickname: eventPlayer.player.nickname ?? null,
       player_number: eventPlayer.player.player_number ?? null,
-      zone: eventPlayer.zone ?? null,
-      putt_distance_ft: eventPlayer.putt_distance_ft ?? 0,
+      ...qualifyingDistance(event.qualification_distance_ft, eventPlayer),
       frames_completed: framesCompleted,
       total_frames_required: round.frame_count,
       total_points: totalPoints,
@@ -218,7 +228,7 @@ export async function recordQualificationScore(
 /** Transactional qualification writer, exposed for direct-Postgres integration tests. */
 export async function recordQualificationScoreDb(
   pg: Executor,
-  event: PublicQualificationEventInfo,
+  event: Pick<PublicQualificationEventInfo, 'id'>,
   eventPlayerId: string,
   frameNumber: number,
   puttsMade: number
@@ -229,7 +239,7 @@ export async function recordQualificationScoreDb(
     throw new BadRequestError('Putts must be between 0 and 3');
   }
 
-  const { eventPlayer, round, frame, updatedFrames } = await withTransaction(pg, async (tx) => {
+  const { eventPlayer, round, frame, updatedFrames, current } = await withTransaction(pg, async (tx) => {
     const current = await lockQualificationScoring(tx, event.id);
     const eventPlayer = await eventPlayerRepo.getEventPlayer(tx, event.id, eventPlayerId, { excludeSubstitutedOut: true });
     if (eventPlayer.event_id !== event.id) throw new ForbiddenError('Player does not belong to this event');
@@ -248,6 +258,7 @@ export async function recordQualificationScoreDb(
     }
 
     const frame = await qualificationRepo.recordQualificationFrame(tx, {
+      qualificationDistanceFt: current.qualification_distance_ft,
       qualificationRoundId: round.id,
       eventId: event.id,
       eventPlayerId,
@@ -259,7 +270,7 @@ export async function recordQualificationScoreDb(
       await qualificationRepo.updateQualificationRoundStatus(tx, event.id, round.id, 'in_progress');
     }
     const updatedFrames = await qualificationRepo.getPlayerQualificationFrames(tx, event.id, eventPlayerId);
-    return { eventPlayer, round, frame, updatedFrames };
+    return { eventPlayer, round, frame, updatedFrames, current };
   });
   const framesCompleted = updatedFrames.length;
   const totalPoints = updatedFrames.reduce((sum, f) => sum + f.points_earned, 0);
@@ -272,8 +283,7 @@ export async function recordQualificationScoreDb(
       full_name: eventPlayer.player.full_name,
       nickname: eventPlayer.player.nickname ?? null,
       player_number: eventPlayer.player.player_number ?? null,
-      zone: eventPlayer.zone ?? null,
-      putt_distance_ft: eventPlayer.putt_distance_ft ?? 0,
+      ...qualifyingDistance(current.qualification_distance_ft, eventPlayer),
       frames_completed: framesCompleted,
       total_frames_required: round.frame_count,
       total_points: totalPoints,
@@ -306,7 +316,7 @@ export async function recordQualificationScores(
 /** Transactional group qualification writer, exposed for direct-Postgres integration tests. */
 export async function recordQualificationScoresDb(
   pg: Executor,
-  event: PublicQualificationEventInfo,
+  event: Pick<PublicQualificationEventInfo, 'id'>,
   frameNumber: number,
   entries: QualificationFrameEntry[]
 ): Promise<{ results: Array<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> }> {
@@ -321,7 +331,7 @@ export async function recordQualificationScoresDb(
   }
   const playerIds = entries.map((entry) => entry.eventPlayerId);
 
-  const { eventPlayers, round, frames, updatedFrames } = await withTransaction(pg, async (tx) => {
+  const { eventPlayers, round, frames, updatedFrames, current } = await withTransaction(pg, async (tx) => {
     const current = await lockQualificationScoring(tx, event.id);
     const eventPlayers = await eventPlayerRepo.getEventPlayersBulk(tx, event.id, playerIds, { excludeSubstitutedOut: true });
     const playerById = new Map(eventPlayers.map((ep) => [ep.id, ep]));
@@ -350,6 +360,7 @@ export async function recordQualificationScoresDb(
     const frames = await qualificationRepo.recordQualificationFrames(
       tx,
       entries.map((entry) => ({
+        qualificationDistanceFt: current.qualification_distance_ft,
         qualificationRoundId: round.id,
         eventId: event.id,
         eventPlayerId: entry.eventPlayerId,
@@ -362,7 +373,7 @@ export async function recordQualificationScoresDb(
       await qualificationRepo.updateQualificationRoundStatus(tx, event.id, round.id, 'in_progress');
     }
     const updatedFrames = await qualificationRepo.getQualificationFramesBulk(tx, event.id, playerIds);
-    return { eventPlayers: playerById, round, frames, updatedFrames };
+    return { eventPlayers: playerById, round, frames, updatedFrames, current };
   });
 
   const frameByPlayer = new Map(frames.map((frame) => [frame.event_player_id, frame]));
@@ -379,8 +390,7 @@ export async function recordQualificationScoresDb(
           full_name: eventPlayer.player.full_name,
           nickname: eventPlayer.player.nickname ?? null,
           player_number: eventPlayer.player.player_number ?? null,
-          zone: eventPlayer.zone ?? null,
-          putt_distance_ft: eventPlayer.putt_distance_ft ?? 0,
+          ...qualifyingDistance(current.qualification_distance_ft, eventPlayer),
           frames_completed: framesCompleted,
           total_frames_required: round.frame_count,
           total_points: playerFrames.reduce((sum, f) => sum + f.points_earned, 0),
@@ -471,8 +481,7 @@ export async function getBatchPlayerQualificationData(
       full_name: eventPlayer.player.full_name,
       nickname: eventPlayer.player.nickname ?? null,
       player_number: eventPlayer.player.player_number ?? null,
-      zone: eventPlayer.zone ?? null,
-      putt_distance_ft: eventPlayer.putt_distance_ft ?? 0,
+      ...qualifyingDistance(event.qualification_distance_ft, eventPlayer),
       frames_completed: framesCompleted,
       total_frames_required: round.frame_count,
       total_points: totalPoints,

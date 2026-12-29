@@ -22,6 +22,7 @@ export interface EventData {
   bonus_point_enabled: boolean;
   qualification_round_enabled: boolean;
   bracket_frame_count: number;
+  qualification_distance_ft: number | null;
   qualification_frame_count: number;
   double_grand_final: boolean;
   bracket_format: BracketFormat;
@@ -54,7 +55,10 @@ export interface AccessCodeEvent {
   bonus_point_enabled: boolean;
   bracket_frame_count: number;
   qualification_round_enabled: boolean;
+  qualification_distance_ft: number | null;
   qualification_frame_count: number;
+  team_size: number;
+  team_assignment: TeamAssignment;
   status: EventStatus;
 }
 
@@ -69,6 +73,7 @@ const eventSelection = {
   bonus_point_enabled: events.bonus_point_enabled,
   qualification_round_enabled: events.qualification_round_enabled,
   bracket_frame_count: events.bracket_frame_count,
+  qualification_distance_ft: events.qualification_distance_ft,
   qualification_frame_count: events.qualification_frame_count,
   double_grand_final: events.double_grand_final,
   bracket_format: events.bracket_format,
@@ -93,6 +98,7 @@ type SelectedEventRow = {
 function mapEvent(row: SelectedEventRow): EventData {
   return {
     ...row,
+    qualification_distance_ft: toNumber(row.qualification_distance_ft),
     putt_distance_ft: toNumber(row.putt_distance_ft),
     entry_fee_per_player: toNumber(row.entry_fee_per_player),
     admin_fees: toNumber(row.admin_fees),
@@ -543,7 +549,7 @@ export async function updateEventPayouts(
 
 /** Get the event an access code belongs to. The code must already be normalized. */
 export async function getEventByAccessCode(ex: Executor, accessCode: string): Promise<AccessCodeEvent | null> {
-  const rows = await ex.select({
+  const [row] = await ex.select({
     id: events.id,
     event_date: events.event_date,
     location: events.location,
@@ -551,10 +557,13 @@ export async function getEventByAccessCode(ex: Executor, accessCode: string): Pr
     bonus_point_enabled: events.bonus_point_enabled,
     bracket_frame_count: events.bracket_frame_count,
     qualification_round_enabled: events.qualification_round_enabled,
+    qualification_distance_ft: events.qualification_distance_ft,
+    team_size: events.team_size,
+    team_assignment: events.team_assignment,
     qualification_frame_count: events.qualification_frame_count,
     status: events.status,
   }).from(events).where(eq(events.access_code, accessCode)).limit(1);
-  return rows[0] ?? null;
+  return row ? { ...row, qualification_distance_ft: toNumber(row.qualification_distance_ft) } : null;
 }
 
 export interface EventBracketConfig {

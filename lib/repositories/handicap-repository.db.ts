@@ -134,6 +134,7 @@ export interface EventHandicapContext {
   league_id: string;
   status: EventStatus;
   handicap_enabled: boolean;
+  qualification_distance_ft: number | null;
   putt_distance_ft: number;
   parent_event_id: string | null;
 }
@@ -144,10 +145,15 @@ export async function getEventHandicapContext(ex: Executor, eventId: string): Pr
     league_id: events.league_id,
     status: events.status,
     handicap_enabled: events.handicap_enabled,
+    qualification_distance_ft: events.qualification_distance_ft,
     putt_distance_ft: events.putt_distance_ft,
     parent_event_id: events.parent_event_id,
   }).from(events).where(eq(events.id, eventId)).limit(1);
-  return row ? { ...row, putt_distance_ft: toNumber(row.putt_distance_ft) } : null;
+  return row ? {
+    ...row,
+    putt_distance_ft: toNumber(row.putt_distance_ft),
+    qualification_distance_ft: toNumber(row.qualification_distance_ft),
+  } : null;
 }
 
 export async function getEventZoneDistances(ex: Executor, eventId: string): Promise<ZoneDefinition[]> {
@@ -169,7 +175,7 @@ export async function replaceEventZoneDistances(
     .values(zones.map((zone) => ({ event_id: eventId, zone: zone.zone, distance_ft: String(zone.distance_ft) })));
 }
 
-/** Whether any frame (bracket or qualification) has been recorded for the event. */
+/** Whether any frame used an entry distance. */
 export async function eventHasFrames(ex: Executor, eventId: string): Promise<boolean> {
   const rows = await ex.execute<{ has_frames: boolean }>(sql`
     select exists (
@@ -177,7 +183,9 @@ export async function eventHasFrames(ex: Executor, eventId: string): Promise<boo
       join ${event_players} ep on ep.id = fr.event_player_id
       where ep.event_id = ${eventId}
     ) or exists (
-      select 1 from ${qualification_frames} qf where qf.event_id = ${eventId}
+      select 1 from ${qualification_frames} qf
+      join ${events} e on e.id = qf.event_id
+      where qf.event_id = ${eventId} and e.qualification_distance_ft is null
     ) as has_frames`);
   return Boolean(rows[0]?.has_frames);
 }
@@ -352,7 +360,13 @@ export interface EntrySnapshotState {
 const entryHasFrames = sql<boolean>`(exists (select 1 from ${frame_results} fr where fr.event_player_id = putting_league.event_players.id)
   or exists (select 1 from ${qualification_frames} qf where qf.event_player_id = putting_league.event_players.id))`;
 
-/** The event's entries (or the given ones) with their snapshot and whether they have frames. */
+function entryFrozen(id: SQL) {
+  return sql<boolean>`(exists (select 1 from ${frame_results} fr where fr.event_player_id = ${id})
+    or exists (select 1 from ${qualification_frames} qf
+      join ${events} e on e.id = qf.event_id
+      where qf.event_player_id = ${id} and e.qualification_distance_ft is null))`;
+}
+
 export async function getEntrySnapshotStates(
   ex: Executor,
   eventId: string,
@@ -367,7 +381,7 @@ export async function getEntrySnapshotStates(
     putt_distance_ft: event_players.putt_distance_ft,
     distance_override: event_players.distance_override,
     exclude_from_handicap: event_players.exclude_from_handicap,
-    has_frames: entryHasFrames,
+    has_frames: entryFrozen(sql`putting_league.event_players.id`),
   }).from(event_players).where(and(
     eq(event_players.event_id, eventId),
     entryIds ? inArray(event_players.id, [...entryIds]) : undefined
@@ -384,8 +398,7 @@ export interface EntrySnapshot {
 }
 
 /**
- * Write entry snapshots in one statement per chunk. An entry with a recorded frame
- * is never changed (the first putt freezes the snapshot), whatever the caller read,
+ * An entry used by a frame stays frozen even if the caller read it before scoring,
  * unless `includeFramed` (a mid-event zone move: frames keep their own stamp).
  * Returns the ids actually updated.
  */
@@ -407,9 +420,7 @@ export async function applyEntrySnapshots(
           putt_distance_ft = v.putt_distance_ft, distance_override = v.distance_override
       from (values ${values}) as v(id, zone, zone_period_id, putt_distance_ft, distance_override)
       where ep.id = v.id and ep.event_id = ${eventId}
-        ${opts.includeFramed ? sql`` : sql`
-        and not exists (select 1 from ${frame_results} fr where fr.event_player_id = ep.id)
-        and not exists (select 1 from ${qualification_frames} qf where qf.event_player_id = ep.id)`}
+        ${opts.includeFramed ? sql`` : sql`and not ${entryFrozen(sql`ep.id`)}`}
       returning ep.id`);
     updated.push(...rows.map((row) => row.id));
   }

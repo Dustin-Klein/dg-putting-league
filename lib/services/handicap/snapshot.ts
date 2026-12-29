@@ -9,12 +9,11 @@ import type { ZoneDefinition } from '@/lib/types/handicap';
  * entry's zone / putt_distance_ft / zone_period_id, never the player's live zone, so
  * a later zone change can't rewrite what a player did.
  *
- * Two rules:
- * 1. Refresh before the first putt: at `created → pre-bracket` (authoritative) and at
- *    bracket start (best effort), entries pick up any zone change since they were written.
- * 2. Freeze from the first recorded frame: no write changes zone, distance or period
- *    of an entry that has a frame (`applyEntrySnapshots` enforces it in SQL), except an
- *    admin's mid-event zone move (`moveEntryZone`). That is safe because every frame
+ * Shared qualifying frames use no entry snapshot and never freeze it.
+ * 1. Refresh at pre-bracket and bracket start. Bracket start is authoritative for shared-distance qualification.
+ * 2. Freeze from the first entry-based frame: no write changes zone, distance or period
+ *    of an entry used by a frame (`applyEntrySnapshots` enforces it in SQL), except an
+ *    admin's mid-event zone move (`moveEntryZone`). That is safe because each such frame
  *    stamps the entry's period and distance when it is first scored, and stats read
  *    the stamp: frames before the move stay with the old zone.
  *
@@ -36,7 +35,7 @@ export function zoneDistanceLookup(
 
 /**
  * Bring the event's entries (or the given ones) in line with the players' current
- * zones. Entries with recorded frames are left alone unless `includeFramed`. For an
+ * zones. Entries with frozen snapshots are left alone unless `includeFramed`. For an
  * event without handicaps every entry putts from the event distance and has no zone.
  */
 export async function refreshEntrySnapshots(

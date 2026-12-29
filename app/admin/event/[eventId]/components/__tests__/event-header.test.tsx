@@ -42,6 +42,7 @@ function event(overrides: Partial<EventWithDetails> = {}): EventWithDetails {
     qualification_round_enabled: false,
     bracket_frame_count: 5,
     qualification_frame_count: 5,
+    qualification_distance_ft: null,
     bracket_format: 'double_elimination',
     double_grand_final: true,
     third_place_match: false,

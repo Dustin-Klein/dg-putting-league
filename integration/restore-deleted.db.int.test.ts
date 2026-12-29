@@ -26,7 +26,7 @@ async function remove(tx: Tx, target: string, league = false) {
 it.each(['event', 'league'])('restores exact rows for a completed handicap %s copy', kind =>
   withRollback(db, async tx => {
     const { eventId, leagueId, playerIds } = await seedBracket(tx, { teams: 4 });
-    await tx.update(events).set({ status: 'completed', handicap_enabled: true }).where(eq(events.id, eventId));
+    await tx.update(events).set({ status: 'completed', handicap_enabled: true, qualification_distance_ft: '24.50' }).where(eq(events.id, eventId));
     const player = { league_id: leagueId, player_id: playerIds[0], zone: 2 };
     const [period] = await tx.insert(player_zone_periods).values({
       ...player, distance_ft: '25', start_reason: 'initial', started_by_event_id: eventId,
@@ -173,12 +173,12 @@ it('checks schema drift and rolls back a late constraint failure', () => withRol
   expect(failure.message).not.toContain(seed.accessCode);
   expect(failure.cause).toBeUndefined();
   expect(await tx.select().from(events).where(eq(events.id, seed.eventId))).toHaveLength(0);
-  const older = await alterCopy(tx, id, sql`(rows #- '{events,0,bonus_point_enabled}' #- '{events,0,location}') - 'lane_loans'`);
+  const older = await alterCopy(tx, id, sql`(rows #- '{events,0,bonus_point_enabled}' #- '{events,0,location}' #- '{events,0,qualification_distance_ft}') - 'lane_loans'`);
   const { report } = await restore(tx, older);
   expect(report.filter(line => line.includes('events.location'))).toEqual(['events.location is newer than this copy, restoring as NULL']);
   expect(report).toContain('lane_loans is newer than this copy, treating as empty');
   expect(await tx.select().from(events).where(eq(events.id, seed.eventId)))
-    .toMatchObject([{ location: null, bonus_point_enabled: true }]);
+    .toMatchObject([{ location: null, qualification_distance_ft: null, bonus_point_enabled: true }]);
 }));
 
 it('skips a missing owner and clears a missing scorer', () => withRollback(db, async tx => {

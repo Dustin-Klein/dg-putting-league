@@ -65,6 +65,7 @@ describe('qualification transactional scoring', () => {
       bonus_point_enabled: true,
       qualification_round_enabled: true,
       qualification_frame_count: 3,
+      qualification_distance_ft: null, team_size: 2, team_assignment: 'random_pairing',
       status: 'pre-bracket',
     };
     const results = await Promise.allSettled([
@@ -93,6 +94,7 @@ describe('group qualification saves', () => {
     bonus_point_enabled: true,
     qualification_round_enabled: true,
     qualification_frame_count: frameCount,
+    qualification_distance_ft: null, team_size: 2, team_assignment: 'random_pairing',
     status: 'pre-bracket',
   });
 
