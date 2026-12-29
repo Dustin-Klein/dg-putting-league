@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useFormContext, useWatch } from 'react-hook-form';
+import { useWatch } from 'react-hook-form';
 import { Users } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils/utils';
@@ -10,6 +10,8 @@ import {
   describeEventSetup,
   distanceLabel,
   formatMoney,
+  qualificationDistance,
+  qualificationLabel,
   teamFormatLabel,
   templateToSetupValues,
   type EventSetupContext,
@@ -23,13 +25,16 @@ import {
   DistanceField,
   EntryFeeField,
   EventDateField,
+  FieldError,
   BracketFormatField,
   LanesField,
   LocationField,
+  QualificationDistanceField,
   QualificationField,
   Question,
   TeamAssignmentField,
   TeamSizeField,
+  useErrorProps,
 } from './fields';
 import type { CreateEventField, CreateEventFormValues } from './schema';
 
@@ -43,10 +48,11 @@ export interface TemplateEvent extends EventSetupValues {
 export type StartChoice = 'template' | 'scratch';
 
 function templateChips(template: TemplateEvent, ctx: EventSetupContext): string[] {
-  const distance = distanceLabel(templateToSetupValues(template, ctx), ctx);
+  const setup = templateToSetupValues(template, ctx);
+  const distance = distanceLabel(setup, ctx);
   return [
     teamFormatLabel(template.team_size, template.team_assignment),
-    ...(template.qualification_round_enabled ? [`Qualification ${template.qualification_frame_count} frames`] : []),
+    ...(template.qualification_round_enabled ? [qualificationLabel(template.qualification_frame_count, qualificationDistance(setup, ctx))] : []),
     `Matches ${template.bracket_frame_count} frames`,
     `${template.lane_count} lane${template.lane_count === 1 ? '' : 's'}`,
     distance.charAt(0).toUpperCase() + distance.slice(1),
@@ -143,6 +149,7 @@ const EDIT_FIELDS: Record<SetupEdit, CreateEventField[]> = {
   team_size: ['team_size'],
   team_assignment: ['team_assignment'],
   qualification: ['qualification_round_enabled', 'qualification_frame_count'],
+  qualification_distance: ['qualification_distance_ft'],
   bracket_frames: ['bracket_frame_count'],
   bracket_format: ['bracket_format', 'double_grand_final', 'third_place_match'],
   lanes: ['lane_count'],
@@ -156,6 +163,7 @@ const EDIT_TITLES: Record<SetupEdit, string> = {
   team_size: 'Team size',
   team_assignment: 'How teams are formed',
   qualification: 'Qualification round',
+  qualification_distance: 'Qualifying distance',
   bracket_frames: 'Match length',
   bracket_format: 'Bracket format',
   lanes: 'Lanes',
@@ -170,6 +178,7 @@ function EditFields({ edit, ctx }: { edit: SetupEdit; ctx: EventSetupContext }) 
     case 'team_size': return <TeamSizeField />;
     case 'team_assignment': return <TeamAssignmentField />;
     case 'qualification': return <QualificationField />;
+    case 'qualification_distance': return <QualificationDistanceField ctx={ctx} />;
     case 'bracket_frames': return <BracketFramesField />;
     case 'bracket_format': return <BracketFormatField />;
     case 'lanes': return <LanesField />;
@@ -180,16 +189,30 @@ function EditFields({ edit, ctx }: { edit: SetupEdit; ctx: EventSetupContext }) 
   }
 }
 
-function SentenceToken({ text, edit, ctx }: { text: string; edit: SetupEdit; ctx: EventSetupContext }) {
-  const [open, setOpen] = useState(false);
-  const { formState } = useFormContext<CreateEventFormValues>();
-  const invalid = EDIT_FIELDS[edit].some((field) => formState.errors[field]);
+function SentenceToken({
+  text,
+  edit,
+  fields,
+  ctx,
+  open,
+  setOpen,
+}: {
+  text: string;
+  edit: SetupEdit;
+  /** The fields whose errors this token shows. */
+  fields: CreateEventField[];
+  ctx: EventSetupContext;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  const { 'aria-invalid': invalid, 'aria-describedby': describedBy } = useErrorProps(...fields);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           aria-label={`${EDIT_TITLES[edit]}: ${text}. Change`}
+          aria-describedby={describedBy}
           className={cn(
             'rounded-sm border-b-2 border-dotted px-0.5 font-bold text-foreground hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden',
             invalid ? 'border-destructive text-destructive' : 'border-info',
@@ -227,6 +250,11 @@ export function SentenceReview({
 }) {
   const values = useWatch<CreateEventFormValues>() as CreateEventFormValues;
   const parts = describeEventSetup(values, ctx, values.location);
+  const hasAdminFeesToken = parts.some((part) => part.edit === 'admin_fees');
+  // Without an entry fee the sentence has no admin fees token, but the entry fee popover still edits them.
+  const fieldsFor = (edit: SetupEdit) =>
+    edit === 'entry_fee' && !hasAdminFeesToken ? [...EDIT_FIELDS.entry_fee, ...EDIT_FIELDS.admin_fees] : EDIT_FIELDS[edit];
+  const [openEdit, setOpenEdit] = useState<SetupEdit | null>(null);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -240,10 +268,15 @@ export function SentenceReview({
       <p className="text-xl leading-[1.75] text-muted-foreground sm:text-[22px]">
         {parts.map((part, index) =>
           part.edit
-            ? <SentenceToken key={index} text={part.text} edit={part.edit} ctx={ctx} />
+            ? <SentenceToken key={part.edit} text={part.text} edit={part.edit} fields={fieldsFor(part.edit)} ctx={ctx}
+                open={openEdit === part.edit}
+                setOpen={(open) => setOpenEdit((current) => (open ? part.edit! : current === part.edit ? null : current))}
+              />
             : <span key={index}>{part.text}</span>
         )}
       </p>
+      {/* An open popover shows its own message. */}
+      {openEdit === null && Object.values(EDIT_FIELDS).flat().map((field) => <FieldError key={field} name={field} />)}
       <div className="flex flex-col gap-2.5">
         {copyPlayers && (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-muted py-2.5 pr-2 pl-4">

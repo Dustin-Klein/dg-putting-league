@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CreateEventDialog } from '../create-event-dialog';
 import { EventsContent } from '../events-content';
 import type { TemplateEvent } from '../create-event-wizard/repeat-event';
@@ -6,6 +6,7 @@ import { DEFAULT_EVENT_SETUP, type EventSetupContext } from '@/lib/utils/event-s
 
 const push = jest.fn();
 const refresh = jest.fn();
+const scrollIntoView = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 
 jest.mock('@/components/ui/calendar', () => ({
@@ -21,6 +22,7 @@ const ZONES: EventSetupContext = {
     { zone: 2, distance_ft: 27 },
     { zone: 3, distance_ft: 33 },
   ],
+  default_zone: 2,
 };
 
 const TEMPLATE: TemplateEvent = {
@@ -45,11 +47,13 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   };
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 
 beforeEach(() => {
   push.mockReset();
   refresh.mockReset();
+  scrollIntoView.mockReset();
   fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'new-event' }) });
   global.fetch = fetchMock;
 });
@@ -160,6 +164,230 @@ describe('CreateEventDialog: guided steps', () => {
     expect(postedBody()).toMatchObject({ handicap_enabled: false, putt_distance_ft: 20 });
   });
 
+  it('asks for one qualifying distance on a zone night, starting from the starting zone', async () => {
+    render(<CreateEventDialog leagueId="league-1" handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    await pickDate();
+    next();
+    await screen.findByRole('heading', { name: 'How is the night played?' });
+    const yes = () => screen.getByRole('radio', { name: /^Yes/ });
+    expect(yes()).toHaveAccessibleName(/Scores set Pool A and Pool B, and seeds/);
+    fireEvent.click(screen.getByRole('radio', { name: 'Singles' }));
+    expect(yes()).toHaveAccessibleName(/Scores set seeds\.$/);
+
+    next();
+    await screen.findByRole('heading', { name: 'How long and how far?' });
+    const distance = () => screen.queryByLabelText('Qualifying distance in feet');
+    expect(distance()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^Yes/ }));
+    next();
+    await screen.findByRole('heading', { name: 'How long and how far?' });
+    expect(distance()).toHaveValue(27);
+
+    fireEvent.click(screen.getByRole('radio', { name: /One distance for everyone/ }));
+    expect(distance()).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Putt distance in feet'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('radio', { name: /From handicap zones/ }));
+    expect(distance()).toHaveValue(27);
+
+    for (const bad of ['', '0', '1000', '27.125']) {
+      fireEvent.change(distance()!, { target: { value: bad } });
+      next();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Enter a qualifying distance from 0.01 to 999.99 ft');
+      await waitFor(() => expect(distance()).toHaveFocus());
+      expect(distance()).toHaveAccessibleDescription(/Enter a qualifying distance/);
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('alert'));
+      act(() => distance()!.blur());
+    }
+    fireEvent.change(distance()!, { target: { value: '29' } });
+    expect(screen.queryByText(/New players start in Zone 2/)).not.toBeInTheDocument();
+    fireEvent.change(distance()!, { target: { value: '31.25' } });
+    expect(screen.getByText(/New players start in Zone 2, at 27 ft/)).toBeInTheDocument();
+    for (const heading of ['Any fees?', 'Ready to create']) {
+      next();
+      await screen.findByRole('heading', { name: heading });
+    }
+    expect(screen.getByText('Singles · 5-frame qualification from 31.25 ft')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).toMatchObject({ handicap_enabled: true, qualification_distance_ft: 31.25 });
+  });
+
+  it('ignores a cleared qualifying distance once the night no longer asks for it', async () => {
+    render(<CreateEventDialog leagueId="league-1" templateEvent={TEMPLATE} handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: /^Qualifying distance: 27 ft/ }));
+    fireEvent.change(await screen.findByLabelText('Qualifying distance in feet'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: /^Qualifying distance: no distance set/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a qualifying distance');
+    const token = screen.getByRole('button', { name: /^Qualifying distance: no distance set/ });
+    await waitFor(() => expect(token).toHaveFocus());
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('alert'));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(token);
+    expect(await screen.findByLabelText('Qualifying distance in feet')).toBeInvalid();
+    expect(screen.getAllByText(/Enter a qualifying distance/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Putt distance: each player's/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /One distance for everyone/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).not.toHaveProperty('qualification_distance_ft');
+  });
+
+  it('checks the putt distance only while the night uses it', async () => {
+    render(<CreateEventDialog leagueId="league-1" handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    await pickDate();
+    next();
+    await screen.findByRole('heading', { name: 'How is the night played?' });
+    next();
+    await screen.findByRole('heading', { name: 'How long and how far?' });
+    fireEvent.click(screen.getByRole('radio', { name: /One distance for everyone/ }));
+    for (const bad of ['1000', '27.125', '']) {
+      fireEvent.change(screen.getByLabelText('Putt distance in feet'), { target: { value: bad } });
+      next();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Enter a putt distance from 0.01 to 999.99 ft, with up to 2 decimals');
+      await waitFor(() => expect(screen.getByLabelText('Putt distance in feet')).toHaveFocus());
+      act(() => screen.getByLabelText('Putt distance in feet').blur());
+    }
+    fireEvent.click(screen.getByRole('radio', { name: /From handicap zones/ }));
+    for (const heading of ['Any fees?', 'Ready to create']) {
+      next();
+      await screen.findByRole('heading', { name: heading });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).toMatchObject({ handicap_enabled: true, putt_distance_ft: 15 });
+  });
+
+  it('explains a cleared putt distance on a copied night, and drops it with zones', async () => {
+    const template = { ...TEMPLATE, handicap_enabled: false, putt_distance_ft: 20 };
+    render(<CreateEventDialog leagueId="league-1" templateEvent={template} handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: /^Putt distance: 20 ft/ }));
+    fireEvent.change(await screen.findByLabelText('Putt distance in feet'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a putt distance');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Putt distance: no distance set/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /From handicap zones/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).toMatchObject({ handicap_enabled: true, putt_distance_ft: 15, qualification_distance_ft: 27 });
+  });
+
+  it('rechecks a refused field as it changes, and only that field', async () => {
+    render(<CreateEventDialog leagueId="league-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    await screen.findByText('Choose a date for the event');
+    await pickDate();
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    for (const heading of ['How is the night played?', 'How long and how far?', 'Any fees?']) {
+      next();
+      await screen.findByRole('heading', { name: heading });
+    }
+
+    const fee = screen.getByLabelText('Entry fee per player');
+    const type = async (input: HTMLElement, value: string) => {
+      await act(async () => { fireEvent.change(input, { target: { value } }); });
+    };
+    await type(fee, '-5');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    next();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't be negative");
+    await waitFor(() => expect(fee).toHaveFocus());
+
+    fireEvent.click(screen.getByRole('switch', { name: /Admin fees/ }));
+    const adminFee = screen.getByLabelText('Per player');
+    adminFee.focus();
+    await type(adminFee, '-1');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await type(fee, '-2');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await type(fee, '5');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(adminFee).toHaveFocus();
+  });
+
+  it('drops admin fee errors when admin fees are turned off', async () => {
+    render(<CreateEventDialog leagueId="league-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    await pickDate();
+    for (const heading of ['How is the night played?', 'How long and how far?', 'Any fees?']) {
+      next();
+      await screen.findByRole('heading', { name: heading });
+    }
+    const adminFees = screen.getByRole('switch', { name: /Admin fees/ });
+    fireEvent.click(adminFees);
+    fireEvent.change(screen.getByLabelText('Per player'), { target: { value: '-1' } });
+    fireEvent.change(screen.getByLabelText('Per event'), { target: { value: '-1' } });
+    next();
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    fireEvent.click(adminFees);
+    fireEvent.click(adminFees);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Per player')).toHaveValue(null);
+    expect(screen.getByLabelText('Per event')).toHaveValue(null);
+  });
+
+  it('drops an admin fee error from the sentence when admin fees are turned off', async () => {
+    render(<CreateEventDialog leagueId="league-1" templateEvent={TEMPLATE} handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: /^Admin fees: / }));
+    fireEvent.change(await screen.findByLabelText('Per player'), { target: { value: '-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't be negative");
+    fireEvent.click(screen.getByRole('button', { name: /^Admin fees: / }));
+    fireEvent.click(await screen.findByRole('switch', { name: /Admin fees/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).toMatchObject({ admin_fee_per_player: null, admin_fees: null });
+  });
+
+  it.each([
+    ['the entry fee when it stands in for admin fees', null, /^Entry fee: No entry fee/],
+    ['admin fees when they have their own place', 10, /^Admin fees: /],
+  ])('ties an admin fee error in the sentence to %s', async (_name, entryFee, token) => {
+    render(
+      <CreateEventDialog
+        leagueId="league-1"
+        templateEvent={{ ...TEMPLATE, entry_fee_per_player: entryFee, admin_fee_per_player: 1 }}
+        handicap={ZONES}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: token }));
+    fireEvent.change(await screen.findByLabelText('Per player'), { target: { value: '-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+
+    expect(await screen.findAllByText("Can't be negative")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: token })).toHaveFocus());
+    const described = screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-describedby'));
+    expect(described).toEqual([screen.getByRole('button', { name: token })]);
+    expect(described[0]).toHaveAccessibleDescription("Can't be negative");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('returns to review with the server error', async () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'An event with this access code already exists' }) });
     render(<CreateEventDialog leagueId="league-1" />);
@@ -190,6 +418,7 @@ describe('CreateEventDialog: repeat last event', () => {
     next();
     expect(await screen.findByText(/tap anything underlined/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Lanes: 4 lanes/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Qualifying distance: 27 ft/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Putt distance: each player's handicap zone/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
 
@@ -242,6 +471,34 @@ describe('CreateEventDialog: repeat last event', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(postedBody()).toMatchObject({ handicap_enabled: false, putt_distance_ft: 20 });
+  });
+
+  it.each([
+    ['keeps the shared distance of a zone night', { qualification_distance_ft: 24.5 }, 24.5],
+    ['uses the starting zone for an older zone night', { qualification_distance_ft: null }, 27],
+  ])('%s', async (_name, overrides, expected) => {
+    render(<CreateEventDialog leagueId="league-1" templateEvent={{ ...TEMPLATE, ...overrides }} handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    expect(await screen.findByText(`5-frame qualification from ${expected} ft`)).toBeInTheDocument();
+    next();
+    await screen.findByRole('button', { name: new RegExp(`^Qualifying distance: ${expected} ft`) });
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).toMatchObject({ handicap_enabled: true, qualification_distance_ft: expected });
+  });
+
+  it('switches a copied one-distance night to zones with the starting zone distance', async () => {
+    const template = { ...TEMPLATE, handicap_enabled: false, putt_distance_ft: 20, qualification_distance_ft: 20 };
+    render(<CreateEventDialog leagueId="league-1" templateEvent={template} handicap={ZONES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: /^Putt distance: 20 ft/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /From handicap zones/ }));
+    expect(screen.getByLabelText('Qualifying distance in feet')).toHaveValue(27);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(postedBody()).toMatchObject({ handicap_enabled: true, qualification_distance_ft: 27 });
   });
 
   it('falls through to the guided steps from scratch', async () => {
