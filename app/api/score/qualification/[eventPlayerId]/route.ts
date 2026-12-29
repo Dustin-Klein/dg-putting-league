@@ -11,6 +11,7 @@ import { validateCsrfOrigin } from '@/lib/utils';
 const recordScoreSchema = z.object({
   access_code: z.string().min(1),
   frame_number: z.number().int().min(1),
+  qualification_distance_ft: z.number().nullable().optional(),
   putts_made: z.number().int().min(0).max(3),
 });
 
@@ -66,7 +67,8 @@ export async function POST(
       parsed.data.access_code,
       eventPlayerId,
       parsed.data.frame_number,
-      parsed.data.putts_made
+      parsed.data.putts_made,
+      parsed.data.qualification_distance_ft
     );
 
     return NextResponse.json(result);

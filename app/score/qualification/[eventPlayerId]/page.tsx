@@ -11,6 +11,7 @@ import { PuttScoreRow } from '@/app/score/components/scoring-wizard/putt-score-r
 import { MAX_PUTTS } from '@/app/score/components/scoring-wizard/scoring-utils';
 import { useToast } from '@/components/ui/use-toast';
 import { forgetScoringCode, readScoringSession } from '@/lib/utils/scoring-session';
+import { sharedDistanceLabel } from '@/lib/utils/event-setup';
 import { ZoneBadge } from '@/components/zone-badge';
 
 interface PlayerInfo {
@@ -40,6 +41,7 @@ interface EventInfo {
   event_date: string;
   location: string | null;
   bonus_point_enabled: boolean;
+  qualification_distance_ft: number | null;
 }
 
 export default function QualificationScoringPage() {
@@ -56,7 +58,10 @@ export default function QualificationScoringPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedPutts, setSelectedPutts] = useState<number | null>(null);
+  /** Kept with what it was tapped for, so a refresh can't carry it to another distance or frame. */
+  const [selection, setSelection] = useState<{ putts: number; distanceFt: number | null; frameNumber: number } | null>(null);
+  const sharedDistanceFt = event?.qualification_distance_ft ?? null;
+  const selectedPutts = selection?.putts ?? null;
 
   const fetchPlayerData = useCallback(async (code: string) => {
     try {
@@ -75,6 +80,11 @@ export default function QualificationScoringPage() {
       setPlayer(data.player);
       setFrames(data.frames || []);
       setNextFrameNumber(data.nextFrameNumber);
+      setSelection((prev) =>
+        prev?.distanceFt === (data.event.qualification_distance_ft ?? null) && prev?.frameNumber === data.nextFrameNumber
+          ? prev
+          : null
+      );
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load player data');
@@ -105,11 +115,18 @@ export default function QualificationScoringPage() {
           access_code: accessCode,
           frame_number: nextFrameNumber,
           putts_made: selectedPutts,
+          qualification_distance_ft: sharedDistanceFt,
         }),
       });
 
       if (!response.ok) {
         const data = await response.json();
+        if (response.status === 409) {
+          setSelection(null);
+          await fetchPlayerData(accessCode);
+          toast({ title: 'Distance changed', description: data.error });
+          return;
+        }
         throw new Error(data.error || 'Failed to record score');
       }
 
@@ -119,7 +136,7 @@ export default function QualificationScoringPage() {
       setPlayer(data.player);
       setFrames((prev) => [...prev, data.frame].sort((a, b) => a.frame_number - b.frame_number));
       setNextFrameNumber((prev) => prev + 1);
-      setSelectedPutts(null);
+      setSelection(null);
 
     } catch (err) {
       toast({
@@ -205,6 +222,9 @@ export default function QualificationScoringPage() {
             <span className="text-xs text-muted-foreground">points</span>
           </div>
         </div>
+        {sharedDistanceFt !== null && (
+          <p className="text-[15px] font-bold">{sharedDistanceLabel(sharedDistanceFt)}</p>
+        )}
       </ScoringBoard>
 
       <div className="flex-1 w-full max-w-2xl mx-auto p-4 flex flex-col gap-4">
@@ -239,8 +259,8 @@ export default function QualificationScoringPage() {
               bonusPointEnabled={bonusPointEnabled}
               frameNumber={nextFrameNumber}
               disabled={isSaving}
-              onChange={setSelectedPutts}
-              onClear={() => setSelectedPutts(null)}
+              onChange={(putts) => setSelection({ putts, distanceFt: sharedDistanceFt, frameNumber: nextFrameNumber })}
+              onClear={() => setSelection(null)}
             />
             <Button
               className="h-14 w-full rounded-[14px] text-[17px]"

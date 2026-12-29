@@ -22,6 +22,8 @@ import {
 import { useWizardActionState } from '@/app/score/components/scoring-wizard/use-wizard-action-state';
 import { QualificationReviewSubmit } from './components/review-submit';
 import { readScoringSession } from '@/lib/utils/scoring-session';
+import { qualificationPurpose, sharedDistanceLabel } from '@/lib/utils/event-setup';
+import type { TeamAssignment } from '@/lib/types/event';
 import { ZoneBadge } from '@/components/zone-badge';
 
 interface FrameInfo {
@@ -52,6 +54,9 @@ interface EventInfo {
   event_date: string;
   location: string | null;
   bonus_point_enabled: boolean;
+  qualification_distance_ft: number | null;
+  team_size: number;
+  team_assignment: TeamAssignment;
 }
 
 interface RoundInfo {
@@ -250,6 +255,7 @@ export default function QualificationScoringPage() {
         body: JSON.stringify({
           access_code: accessCode,
           frame_number: frameNumber,
+          qualification_distance_ft: event?.qualification_distance_ft ?? null,
           scores: frameEntries.map(({ player, puttsMade }) => ({
             event_player_id: player.event_player_id,
             putts_made: puttsMade,
@@ -259,6 +265,11 @@ export default function QualificationScoringPage() {
 
       if (!response.ok) {
         const data = await response.json();
+        if (response.status === 409) {
+          await fetchPlayersData(accessCode, players.map((player) => player.event_player_id), false);
+          toast({ title: 'Distance changed', description: data.error });
+          return false;
+        }
         throw new Error(data.error || 'Failed to save scores');
       }
 
@@ -303,7 +314,7 @@ export default function QualificationScoringPage() {
 
       return false;
     }
-  }, [accessCode, localScores, players, toast]);
+  }, [accessCode, event, fetchPlayersData, localScores, players, toast]);
 
   const handleScoreChange = (eventPlayerId: string, frameNumber: number, puttsMade: number) => {
     setLocalScores((previousScores) => {
@@ -344,7 +355,7 @@ export default function QualificationScoringPage() {
     );
   }
 
-  if (error || !round) {
+  if (error || !round || !event) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <Card className="w-full max-w-md">
@@ -362,6 +373,7 @@ export default function QualificationScoringPage() {
       <QualificationReviewSubmit
         players={players}
         frameCount={round.frame_count}
+        purpose={qualificationPurpose(event.team_size, event.team_assignment)}
         isSubmitting={isSaving}
         onSubmit={() => void runAction(handleSubmit)}
         onEditFrame={(frameNumber) => {
@@ -386,7 +398,7 @@ export default function QualificationScoringPage() {
   const scoredFrames = new Set(
     frameNumbers.filter((frameNumber) => players.every((player) => getPlayerScore(player, frameNumber) !== null))
   );
-  const bonusPointEnabled = event?.bonus_point_enabled ?? false;
+  const bonusPointEnabled = event.bonus_point_enabled;
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -412,12 +424,15 @@ export default function QualificationScoringPage() {
               Scoring {players.length} Player{players.length !== 1 ? 's' : ''}
             </span>
             <span>
-              {[event?.location, event?.event_date && formatDisplayDate(event.event_date)]
+              {[event.location, event.event_date && formatDisplayDate(event.event_date)]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
           </div>
         </div>
+        {event.qualification_distance_ft != null && (
+          <p className="text-[15px] font-bold">{sharedDistanceLabel(event.qualification_distance_ft)}</p>
+        )}
         <FrameNavigation
           frameNumbers={frameNumbers}
           currentFrame={currentFrame}

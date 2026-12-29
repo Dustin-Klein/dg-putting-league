@@ -5,7 +5,8 @@ import {
   recordQualificationScoresDb,
   type PublicQualificationEventInfo,
 } from '@/lib/services/qualification/qualification-service';
-import { closeDb, createCountingTestDb, createTestDb, withRollback } from './db/harness';
+import type { Executor } from '@/lib/db/tx';
+import { closeDb, createCountingTestDb, createTestDb, waitForBlockedBy, withRollback } from './db/harness';
 import { cleanupLeague, getBracketSnapshot, getParticipantPlayers, seedBracket, seedEvent, type SeededEvent } from './db/seed';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { getEventPlayersQualificationStatus, getPaidEventPlayers, getQualificationFrameAggregations } from '@/lib/repositories/qualification-repository.db';
@@ -287,5 +288,60 @@ describe('group qualification saves', () => {
       );
       expect(await framesOf(tx, [a, b])).toHaveLength(0);
     });
+  });
+});
+
+describe('shared distance on screen', () => {
+  const changed = { name: 'ConflictError', message: 'Everyone now putts from 24.5 ft. Nothing was saved, so enter this frame again.' };
+  const missing = { name: 'ConflictError', message: "Reload this page to see tonight's putting distance" };
+
+  async function seedShared(ex: Executor, distance: string | null) {
+    const event = await seedEvent(ex, { players: 2, status: 'pre-bracket' });
+    await ex.update(events).set({
+      qualification_round_enabled: true, qualification_frame_count: 3, qualification_distance_ft: distance,
+    }).where(eq(events.id, event.eventId));
+    return event;
+  }
+  const writers = {
+    group: (ex: Executor, e: SeededEvent, shown?: number | null) => recordQualificationScoresDb(ex, { id: e.eventId }, 1,
+      e.eventPlayerIds.map(eventPlayerId => ({ eventPlayerId, puttsMade: 2 })), shown),
+    single: (ex: Executor, e: SeededEvent, shown?: number | null) =>
+      recordQualificationScoreDb(ex, { id: e.eventId }, e.eventPlayerIds[0], 1, 2, shown),
+  };
+  const written = async (ex: Executor, { eventId }: SeededEvent) => [
+    ...await ex.select().from(qualification_rounds).where(eq(qualification_rounds.event_id, eventId)),
+    ...await ex.select().from(qualification_frames).where(eq(qualification_frames.event_id, eventId)),
+  ];
+
+  it.each(['group', 'single'] as const)('refuses a stale or missing distance and writes nothing (%s)', (kind) =>
+    withRollback(db, async (tx) => {
+      const event = await seedShared(tx, '24.50');
+      await expect(writers[kind](tx, event, 27)).rejects.toMatchObject(changed);
+      await expect(writers[kind](tx, event, null)).rejects.toMatchObject(changed);
+      await expect(writers[kind](tx, event)).rejects.toMatchObject(missing);
+      expect(await written(tx, event)).toEqual([]);
+      await writers[kind](tx, event, 24.5);
+      expect(await written(tx, event)).not.toEqual([]);
+    }));
+
+  it.each(['group', 'single'] as const)('ignores the distance on an event without a shared one (%s)', (kind) =>
+    withRollback(db, async (tx) => {
+      const event = await seedShared(tx, null);
+      for (const shown of [undefined, null, 27]) await writers[kind](tx, event, shown);
+      const frames = await tx.select().from(qualification_frames).where(eq(qualification_frames.event_id, event.eventId));
+      expect(frames).toHaveLength(kind === 'group' ? 2 : 1);
+    }));
+
+  it.each(['group', 'single'] as const)('refuses a save that waited for the distance to change (%s)', async (kind) => {
+    const event = await seedShared(db, '27');
+    seeded.push(event);
+    let save!: Promise<unknown>;
+    await db.transaction(async (tx) => {
+      await tx.update(events).set({ qualification_distance_ft: '24.50' }).where(eq(events.id, event.eventId));
+      save = writers[kind](db, event, 27).then(() => 'saved', (error: unknown) => error);
+      await waitForBlockedBy(tx);
+    });
+    expect(await save).toMatchObject(changed);
+    expect(await written(db, event)).toEqual([]);
   });
 });

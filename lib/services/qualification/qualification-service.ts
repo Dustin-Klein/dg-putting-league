@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from '@/lib/errors';
@@ -198,15 +199,25 @@ export async function getPlayerQualificationData(
   };
 }
 
+/** The shared distance on the scorer's screen; undefined when the page doesn't send one. */
+type ShownDistance = number | null | undefined;
+
 /**
  * Inside a write transaction: lock the event and return its current scoring settings,
  * or reject if it no longer accepts qualification scores (e.g. bracket play started
- * after the access code was authorized).
+ * after the access code was authorized) or the scorer was shown another shared distance.
  */
-async function lockQualificationScoring(tx: Executor, eventId: string) {
+async function lockQualificationScoring(tx: Executor, eventId: string, shownDistanceFt: ShownDistance) {
   const current = await qualificationRepo.lockQualificationEvent(tx, eventId);
   if (!current || current.status !== 'pre-bracket' || !current.qualification_round_enabled) {
     throw new BadRequestError('Event is not accepting qualification scores');
+  }
+  if (current.qualification_distance_ft !== null && current.qualification_distance_ft !== shownDistanceFt) {
+    throw new ConflictError(
+      shownDistanceFt === undefined
+        ? "Reload this page to see tonight's putting distance"
+        : `Everyone now putts from ${current.qualification_distance_ft} ft. Nothing was saved, so enter this frame again.`
+    );
   }
   return current;
 }
@@ -218,11 +229,12 @@ export async function recordQualificationScore(
   accessCode: string,
   eventPlayerId: string,
   frameNumber: number,
-  puttsMade: number
+  puttsMade: number,
+  shownDistanceFt?: ShownDistance
 ): Promise<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> {
   const { event, pg } = await authorizeQualificationScorer(accessCode);
 
-  return recordQualificationScoreDb(pg, event, eventPlayerId, frameNumber, puttsMade);
+  return recordQualificationScoreDb(pg, event, eventPlayerId, frameNumber, puttsMade, shownDistanceFt);
 }
 
 /** Transactional qualification writer, exposed for direct-Postgres integration tests. */
@@ -231,7 +243,8 @@ export async function recordQualificationScoreDb(
   event: Pick<PublicQualificationEventInfo, 'id'>,
   eventPlayerId: string,
   frameNumber: number,
-  puttsMade: number
+  puttsMade: number,
+  shownDistanceFt?: ShownDistance
 ): Promise<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> {
 
   // Validate putts
@@ -240,7 +253,7 @@ export async function recordQualificationScoreDb(
   }
 
   const { eventPlayer, round, frame, updatedFrames, current } = await withTransaction(pg, async (tx) => {
-    const current = await lockQualificationScoring(tx, event.id);
+    const current = await lockQualificationScoring(tx, event.id, shownDistanceFt);
     const eventPlayer = await eventPlayerRepo.getEventPlayer(tx, event.id, eventPlayerId, { excludeSubstitutedOut: true });
     if (eventPlayer.event_id !== event.id) throw new ForbiddenError('Player does not belong to this event');
     if (eventPlayer.payment_type === null) {
@@ -306,11 +319,12 @@ export interface QualificationFrameEntry {
 export async function recordQualificationScores(
   accessCode: string,
   frameNumber: number,
-  entries: QualificationFrameEntry[]
+  entries: QualificationFrameEntry[],
+  shownDistanceFt?: ShownDistance
 ): Promise<{ results: Array<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> }> {
   const { event, pg } = await authorizeQualificationScorer(accessCode);
 
-  return recordQualificationScoresDb(pg, event, frameNumber, entries);
+  return recordQualificationScoresDb(pg, event, frameNumber, entries, shownDistanceFt);
 }
 
 /** Transactional group qualification writer, exposed for direct-Postgres integration tests. */
@@ -318,7 +332,8 @@ export async function recordQualificationScoresDb(
   pg: Executor,
   event: Pick<PublicQualificationEventInfo, 'id'>,
   frameNumber: number,
-  entries: QualificationFrameEntry[]
+  entries: QualificationFrameEntry[],
+  shownDistanceFt?: ShownDistance
 ): Promise<{ results: Array<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> }> {
   if (entries.length === 0) {
     throw new BadRequestError('At least one score is required');
@@ -332,7 +347,7 @@ export async function recordQualificationScoresDb(
   const playerIds = entries.map((entry) => entry.eventPlayerId);
 
   const { eventPlayers, round, frames, updatedFrames, current } = await withTransaction(pg, async (tx) => {
-    const current = await lockQualificationScoring(tx, event.id);
+    const current = await lockQualificationScoring(tx, event.id, shownDistanceFt);
     const eventPlayers = await eventPlayerRepo.getEventPlayersBulk(tx, event.id, playerIds, { excludeSubstitutedOut: true });
     const playerById = new Map(eventPlayers.map((ep) => [ep.id, ep]));
     for (const id of playerIds) {
