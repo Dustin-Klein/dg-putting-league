@@ -502,7 +502,9 @@ export function DistanceField({ ctx }: { ctx: EventSetupContext }) {
           <ZoneLadder zones={ctx.zones} />
           <span className="flex items-start gap-2 text-[13px] text-muted-foreground">
             <Ruler className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
-            You can adjust tonight&apos;s zone distances on the event page until the first frame is scored.
+            {setupFieldApplies('qualification_distance_ft', values)
+              ? 'On the event page, you can change the qualifying distance until the first qualifying frame and zone distances until bracket play starts.'
+              : "You can adjust tonight's zone distances on the event page until the first frame is scored or bracket play starts."}
           </span>
         </div>
       ) : (

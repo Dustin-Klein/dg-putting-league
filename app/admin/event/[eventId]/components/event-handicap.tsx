@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Ban, Loader2, Lock, Pencil, Ruler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { ZoneBadge, formatDistanceFt, zoneColorClass } from '@/components/zone-badge';
 import { cn } from '@/lib/utils/utils';
+import { isValidDistance, sharedDistanceLabel } from '@/lib/utils/event-setup';
 import { formatPct } from '@/lib/utils/handicap-format';
 import { eventZoneDistancesError, zoneDistanceWarnings } from '@/lib/services/handicap/validation';
 import {
@@ -29,7 +30,8 @@ type EventHandicapView = EventZoneDistances & { summary: EvaluationSummary | nul
 interface EventHandicapContextValue {
   event: EventWithDetails;
   view: EventHandicapView | null;
-  setView: (view: EventHandicapView) => void;
+  load: () => Promise<void>;
+  applySavedView: (view: EventHandicapView) => void;
   /** Re-fetch the event after a write changed its entries. */
   onEntriesChanged: () => void;
 }
@@ -70,19 +72,28 @@ export function EventHandicapProvider({
   children: React.ReactNode;
 }) {
   const [view, setView] = useState<EventHandicapView | null>(null);
+  const latestLoad = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++latestLoad.current;
     const response = await fetch(`/api/event/${event.id}/handicap`);
     if (!response.ok) return;
-    setView(await response.json());
+    const data = await response.json();
+    if (request === latestLoad.current) setView(data);
   }, [event.id]);
+
+  function applySavedView(saved: EventHandicapView) {
+    // A refresh started when the popover opened can still be in flight.
+    latestLoad.current++;
+    setView(saved);
+  }
 
   useEffect(() => {
     load();
   }, [load, event.status]);
 
   return (
-    <EventHandicapContext.Provider value={{ event, view, setView, onEntriesChanged }}>
+    <EventHandicapContext.Provider value={{ event, view, load, applySavedView, onEntriesChanged }}>
       {children}
     </EventHandicapContext.Provider>
   );
@@ -94,35 +105,42 @@ const LOCKED_COPY: Record<DistancesLockedReason, string> = {
   frames: 'Fixed: frames have been recorded for this event.',
 };
 
-/** Tonight's distances, editable until the first recorded frame or bracket start. */
 function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
   const handicap = useEventHandicap();
   const view = handicap?.view;
-  const [distances, setDistances] = useState<Record<number, string>>(() =>
-    Object.fromEntries((view?.zones ?? []).map((zone) => [zone.zone, String(zone.distance_ft)]))
-  );
+  const [distances, setDistances] = useState<Record<number, string>>({});
+  const [qualifying, setQualifying] = useState<string>();
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
 
   if (!handicap || !view) return null;
 
-  const edited = view.zones.map((zone) => ({ zone: zone.zone, distance_ft: Number(distances[zone.zone]) }));
+  const drafts = view.editable ? distances : {};
+  const edited = view.zones.map((zone) => ({ zone: zone.zone, distance_ft: Number(drafts[zone.zone] ?? zone.distance_ft) }));
   const league = view.zones.flatMap((zone) =>
     zone.league_distance_ft !== null ? [{ zone: zone.zone, distance_ft: zone.league_distance_ft }] : []
   );
-  const error = eventZoneDistancesError(edited, league);
+  const shared = view.qualification_distance_ft;
+  const qualifyingChanged = view.qualification_editable && qualifying !== undefined && Number(qualifying) !== shared;
+  const error = qualifyingChanged && !isValidDistance(Number(qualifying))
+    ? 'Enter a qualifying distance from 0.01 to 999.99 ft, with up to 2 decimals'
+    : eventZoneDistancesError(edited, league);
   const warnings = new Set(zoneDistanceWarnings(edited, league));
-  const changed = view.zones.some((zone) => Number(distances[zone.zone]) !== zone.distance_ft);
+  const changed = qualifyingChanged || edited.some((zone, i) => zone.distance_ft !== view.zones[i].distance_ft);
 
   const save = async () => {
     setSaving(true);
     try {
-      const data = (await sendJson(`/api/event/${handicap.event.id}/handicap`, 'PUT', { zones: edited })) as EventHandicapView;
-      handicap.setView(data);
-      toast({ title: 'Saved', description: "Tonight's zone distances updated" });
+      const data = (await sendJson(`/api/event/${handicap.event.id}/handicap`, 'PUT', {
+        zones: edited,
+        ...(qualifyingChanged && { qualification_distance_ft: Number(qualifying) }),
+      })) as EventHandicapView;
+      handicap.applySavedView(data);
+      toast({ title: 'Saved', description: "Tonight's distances updated" });
       handicap.onEntriesChanged();
       onDone();
     } catch (saveError) {
+      void handicap.load();
       toast({
         title: 'Error',
         description: saveError instanceof Error ? saveError.message : 'Failed to save distances',
@@ -144,6 +162,32 @@ function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
           </span>
         )}
       </div>
+      {shared != null && (
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-1.5 text-sm">
+            <span className="font-semibold whitespace-nowrap">Qualifying, everyone</span>
+            <Input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              className="h-9 w-24 tabular-nums"
+              aria-label="Qualifying distance"
+              disabled={!view.qualification_editable}
+              value={view.qualification_editable ? qualifying ?? shared : shared}
+              onChange={(e) => setQualifying(e.target.value)}
+            />
+            ft
+            {!view.qualification_editable && <Lock className="size-3 shrink-0" aria-label="Fixed" />}
+          </label>
+          {view.editable && (
+            <p className="text-xs text-muted-foreground">
+              {view.qualification_editable
+                ? 'Fixed after the first qualifying frame.'
+                : 'Fixed because a qualifying frame has been scored.'}
+            </p>
+          )}
+        </div>
+      )}
       {view.zones.map((zone) => (
         <div key={zone.zone} className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
@@ -155,7 +199,7 @@ function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
               className="h-9 w-20 tabular-nums"
               aria-label={`Zone ${zone.zone} distance tonight`}
               disabled={!view.editable}
-              value={distances[zone.zone] ?? ''}
+              value={drafts[zone.zone] ?? zone.distance_ft}
               onChange={(e) => setDistances((current) => ({ ...current, [zone.zone]: e.target.value }))}
             />
             <span className="text-sm text-muted-foreground">
@@ -174,7 +218,9 @@ function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
       <p className="text-xs text-muted-foreground">
         {view.locked_reason
           ? LOCKED_COPY[view.locked_reason]
-          : 'Applies to everyone without a hand-set distance. Fixed once the first frame is recorded or bracket play starts.'}
+          : shared != null
+            ? 'Zone distances apply in the bracket unless set by hand. Fixed when bracket play starts.'
+            : 'Applies to everyone without a hand-set distance. Fixed once the first frame is recorded or bracket play starts.'}
       </p>
       {view.editable && error && <p className="text-sm text-destructive">{error}</p>}
       {view.editable && (
@@ -190,8 +236,12 @@ function ZoneDistancesForm({ onDone }: { onDone: () => void }) {
 /** Opens tonight's distances from any trigger (the header tile, the roster's ladder chip). */
 export function ZoneDistancesPopover({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const handicap = useEventHandicap();
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => {
+      if (next) void handicap?.load();
+      setOpen(next);
+    }}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-80">
         <ZoneDistancesForm onDone={() => setOpen(false)} />
@@ -240,7 +290,7 @@ export function zoneLadderText(view: EventHandicapView | null | undefined): stri
   return view.zones.map((zone) => formatDistanceFt(zone.distance_ft)).join(' / ');
 }
 
-/** Move the player to another zone: league-wide, and tonight from their next frame. */
+/** Move the player to another zone in the league and any remaining zone play tonight. */
 function EntryZonePicker({ entry, busy, setBusy }: {
   entry: EventPlayer;
   busy: string | null;
@@ -254,6 +304,8 @@ function EntryZonePicker({ entry, busy, setBusy }: {
 
   const name = entry.player.full_name;
   const tonight = event.status !== 'completed';
+  const shared = isBeforeBracket(event) ? view.qualification_distance_ft : null;
+  const qualifyingNote = shared != null ? `They still qualify from ${shared} ft.` : '';
   const targetDistance = view.zones.find((zone) => zone.zone === target)?.distance_ft;
 
   const move = async () => {
@@ -266,9 +318,11 @@ function EntryZonePicker({ entry, busy, setBusy }: {
       })) as { applied_tonight: boolean };
       toast({
         title: 'Zone changed',
-        description: result.applied_tonight
-          ? `${name} putts from Zone ${target} tonight and in future events`
-          : `${name} is in Zone ${target} from their next event`,
+        description: !result.applied_tonight
+          ? `${name} is in Zone ${target} from their next event`
+          : qualifyingNote
+            ? `${name} moves to Zone ${target} for tonight’s bracket and future events. ${qualifyingNote}`
+            : `${name} putts from Zone ${target} tonight and in future events`,
       });
       setTarget(null);
       setNote('');
@@ -314,7 +368,9 @@ function EntryZonePicker({ entry, busy, setBusy }: {
       {target === null ? (
         <p className="text-xs text-muted-foreground">
           Changes their zone in the league
-          {tonight ? ', and tonight from their next frame.' : ' from their next event.'}
+          {qualifyingNote
+            ? ` and for tonight’s bracket. ${qualifyingNote}`
+            : tonight ? ', and tonight from their next frame.' : ' from their next event.'}
         </p>
       ) : (
         <>
@@ -337,9 +393,11 @@ function EntryZonePicker({ entry, busy, setBusy }: {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {tonight
-              ? `From ${targetDistance !== undefined ? `${formatDistanceFt(targetDistance)} ft` : `Zone ${target}`} on their next frame tonight and in future events. Frames already scored stay with their current zone.`
-              : 'Applies from their next event.'}
+            {!tonight
+              ? 'Applies from their next event.'
+              : qualifyingNote
+                ? `Applies to tonight’s bracket and future events. ${qualifyingNote}`
+                : `From ${targetDistance !== undefined ? `${formatDistanceFt(targetDistance)} ft` : `Zone ${target}`} on their next frame tonight and in future events. Frames already scored stay with their current zone.`}
           </p>
         </>
       )}
@@ -359,6 +417,7 @@ function EntryHandicapForm({ entry }: { entry: EventPlayer }) {
   const excluded = entry.exclude_from_handicap ?? false;
   const zoneDistance = view?.zones.find((zone) => zone.zone === entry.zone)?.distance_ft;
   const distanceEditable = isBeforeBracket(event);
+  const shared = view?.qualification_distance_ft ?? event.qualification_distance_ft;
 
   const patch = async (kind: 'distance' | 'exclude' | 'note', body: Record<string, unknown>) => {
     setBusy(kind);
@@ -432,6 +491,8 @@ function EntryHandicapForm({ entry }: { entry: EventPlayer }) {
             : entry.distance_override
               ? 'Set by hand for this player.'
               : 'Only for a station off the zone ladder. Tonight only; keeps their zone.'}
+          {distanceEditable && shared != null &&
+            ` You can change it until bracket play starts. ${sharedDistanceLabel(shared)} in qualification.`}
         </p>
       </div>
 

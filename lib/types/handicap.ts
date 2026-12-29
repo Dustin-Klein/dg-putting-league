@@ -77,7 +77,8 @@ export interface EventZoneDistances {
   event_id: string;
   handicap_enabled: boolean;
   zones: Array<ZoneDefinition & { league_distance_ft: number | null }>;
-  /** Distances can change until the first frame is recorded or the bracket starts. */
+  qualification_distance_ft: number | null;
+  qualification_editable: boolean;
   editable: boolean;
   /** Null exactly when `editable`. */
   locked_reason: DistancesLockedReason | null;

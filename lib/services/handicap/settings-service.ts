@@ -116,8 +116,9 @@ export async function getEventHandicap(eventId: string): Promise<EventHandicapVi
   const { pg } = await authorizeEventAdmin(eventId);
   const event = await handicapDb.getEventHandicapContext(pg, eventId);
   if (!event) throw new NotFoundError('Event not found');
-  const [hasFrames, summary] = await Promise.all([
+  const [hasFrames, hasQualifiers, summary] = await Promise.all([
     handicapDb.eventHasFrames(pg, eventId),
+    event.qualification_distance_ft != null && handicapDb.eventHasQualificationFrames(pg, eventId),
     event.status === 'completed' && event.handicap_enabled ? getEvaluationSummary(pg, eventId) : Promise.resolve(null),
   ]);
   const lockedReason = distancesLockedReason(event, hasFrames);
@@ -126,6 +127,8 @@ export async function getEventHandicap(eventId: string): Promise<EventHandicapVi
     event_id: eventId,
     handicap_enabled: event.handicap_enabled,
     zones: await readEventDistances(pg, eventId, event.league_id, editable),
+    qualification_distance_ft: event.qualification_distance_ft,
+    qualification_editable: editable && event.qualification_distance_ft != null && !hasQualifiers,
     editable,
     locked_reason: lockedReason,
     summary,
@@ -145,14 +148,10 @@ function distancesLockedReason(
   return hasFrames ? 'frames' : null;
 }
 
-/**
- * Set what each zone measures at this event. Allowed until the first frame or bracket start;
- * the zones must be the league's, increasing, with the minimum step. Entries are
- * re-snapshotted to the new distances.
- */
 export async function updateEventZoneDistances(
   eventId: string,
-  zones: ZoneDefinition[]
+  zones: ZoneDefinition[],
+  qualificationDistanceFt?: number
 ): Promise<EventHandicapView> {
   const { pg } = await authorizeEventAdmin(eventId);
 
@@ -164,6 +163,9 @@ export async function updateEventZoneDistances(
     if (!config || !event) throw new NotFoundError('Event not found');
     const lockedReason = distancesLockedReason(event, await handicapDb.eventHasFrames(tx, eventId));
     if (lockedReason === 'handicaps_off') throw new BadRequestError('This event does not use handicaps');
+    if (qualificationDistanceFt !== undefined && event.qualification_distance_ft == null) {
+      throw new BadRequestError('This event has no shared qualifying distance');
+    }
     if (lockedReason === 'bracket_started') {
       throw new ConflictError('Zone distances are fixed once bracket play has started');
     }
@@ -175,6 +177,12 @@ export async function updateEventZoneDistances(
     const error = eventZoneDistancesError(zones, leagueZones);
     if (error) throw new BadRequestError(error);
 
+    if (qualificationDistanceFt !== undefined && qualificationDistanceFt !== event.qualification_distance_ft) {
+      if (await handicapDb.eventHasQualificationFrames(tx, eventId)) {
+        throw new ConflictError('The qualifying distance is fixed after the first qualifying frame');
+      }
+      await handicapDb.setQualificationDistance(tx, eventId, qualificationDistanceFt);
+    }
     await handicapDb.replaceEventZoneDistances(tx, eventId, [...zones].sort((a, b) => a.zone - b.zone));
     await refreshEntrySnapshots(tx, eventId);
   });
@@ -216,7 +224,10 @@ export async function updateEntryHandicap(
     }
 
     if (patch.putt_distance_ft !== undefined) {
-      if (!isBeforeBracket(event.status) || entry.has_frames) {
+      if (!isBeforeBracket(event.status)) {
+        throw new ConflictError("A player's distance is fixed once bracket play has started");
+      }
+      if (entry.has_frames) {
         throw new ConflictError("A player's distance is fixed once they have recorded a frame");
       }
       if (patch.putt_distance_ft === null) {
