@@ -57,7 +57,7 @@ import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import type { EvaluationSummary } from '@/lib/types/handicap';
 import { getDefaultPayoutStructure, calculatePayouts, PayoutBreakdown } from './payout-calculator';
 import { logger } from '@/lib/utils/logger';
-import { BRACKET_NOT_DECIDED_MESSAGE } from '@/lib/constants/event';
+import { BRACKET_NOT_DECIDED_MESSAGE, SHARED_QUALIFICATION_ENABLED } from '@/lib/constants/event';
 import {
   computeEventPlacements,
   isBracketDecided,
@@ -186,6 +186,7 @@ export async function createEvent(data: {
   location: string | null;
   lane_count: number;
   putt_distance_ft: number;
+  qualification_distance_ft?: number;
   access_code: string;
   qualification_round_enabled: boolean;
   bracket_frame_count: number;
@@ -243,8 +244,17 @@ export async function createEvent(data: {
         throw new BadRequestError('This league does not use distance handicaps');
       }
       const handicapEnabled = leagueHandicaps && handicap_enabled !== false;
+      const zones = handicapEnabled ? await handicapDb.getLeagueZones(tx, data.league_id) : [];
+      let qualificationDistance = null;
+      if (SHARED_QUALIFICATION_ENABLED && data.qualification_round_enabled) {
+        qualificationDistance = handicapEnabled
+          ? data.qualification_distance_ft ?? zones.find((zone) => zone.zone === handicap?.settings.default_zone)?.distance_ft
+          : data.putt_distance_ft;
+        if (qualificationDistance == null) throw new BadRequestError('The starting zone has no distance');
+      }
       const created = await eventDb.createEvent(tx, {
         ...eventData,
+        qualification_distance_ft: qualificationDistance,
         ...bracketSettings,
         access_code: accessCode,
         event_date: formattedDate,
@@ -257,7 +267,7 @@ export async function createEvent(data: {
       attemptedEventId = created.id;
       if (handicapEnabled) {
         // Tonight's distances start from the league ladder; organizers adjust from there.
-        await handicapDb.replaceEventZoneDistances(tx, created.id, await handicapDb.getLeagueZones(tx, data.league_id));
+        await handicapDb.replaceEventZoneDistances(tx, created.id, zones);
       }
       if (copy_players_from_event_id) {
         await eventDb.copyEventPlayers(tx, copy_players_from_event_id, created.id, created.putt_distance_ft);

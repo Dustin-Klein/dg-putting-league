@@ -10,6 +10,9 @@ import { validateCsrfOrigin } from '@/lib/utils';
 import { withStrictRateLimit } from '@/lib/middleware/rate-limit';
 import { TEAM_SIZE_MAX, TEAM_SIZE_MIN } from '@/lib/types/event';
 import { BRACKET_FORMATS } from '@/lib/brackets/format';
+import { isValidDistance } from '@/lib/utils/event-setup';
+
+const distanceFt = z.number().refine(isValidDistance, 'Enter 0.01 to 999.99 ft with up to 2 decimals');
 
 const eventSchema = z.object({
   event_date: z.string().refine((val) => {
@@ -19,7 +22,8 @@ const eventSchema = z.object({
   }),
   location: z.string().nullable(),
   lane_count: z.number().int().positive(),
-  putt_distance_ft: z.number().positive(),
+  putt_distance_ft: distanceFt,
+  qualification_distance_ft: distanceFt.optional(),
   access_code: z.string().trim().min(6).max(50),
   qualification_round_enabled: z.boolean().optional().default(false),
   double_grand_final: z.boolean().optional(),

@@ -20,7 +20,6 @@ export const handicapSettingsSchema = z.object({
   min_putts: z.number().int().min(0).max(100000),
   min_matches: z.number().int().min(0).max(1000),
   window_putts: z.number().int().positive().max(100000).nullable(),
-  count_qualification_putts: z.boolean(),
   auto_demote_enabled: z.boolean(),
 }).refine((s) => s.demote_below_pct < s.promote_above_pct, {
   message: 'The demotion threshold must be below the promotion threshold',

@@ -46,7 +46,7 @@ export async function getHandicapSettings(leagueId: string): Promise<LeagueHandi
  */
 export async function updateHandicapSettings(
   leagueId: string,
-  input: { settings: HandicapSettings; zones?: ZoneDefinition[] }
+  input: { settings: Omit<HandicapSettings, 'count_qualification_putts'>; zones?: ZoneDefinition[] }
 ): Promise<LeagueHandicapConfig> {
   const { user, pg } = await authorizeLeagueAdmin(leagueId);
 
@@ -57,7 +57,11 @@ export async function updateHandicapSettings(
 
     const ladderError = zoneLadderError(zones);
     if (ladderError) throw new BadRequestError(ladderError);
-    const settingsError = handicapSettingsError(input.settings, zones);
+    const settings = {
+      ...input.settings,
+      count_qualification_putts: current.settings.count_qualification_putts,
+    };
+    const settingsError = handicapSettingsError(settings, zones);
     if (settingsError) throw new BadRequestError(settingsError);
 
     const kept = new Set(zones.map((zone) => zone.zone));
@@ -68,7 +72,7 @@ export async function updateHandicapSettings(
       );
     }
 
-    await handicapDb.upsertLeagueHandicapSettings(tx, leagueId, input.settings, user.id);
+    await handicapDb.upsertLeagueHandicapSettings(tx, leagueId, settings, user.id);
     await handicapDb.replaceLeagueZones(tx, leagueId, zones);
     return readLeagueConfig(tx, leagueId);
   });

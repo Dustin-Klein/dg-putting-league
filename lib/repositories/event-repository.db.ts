@@ -419,6 +419,7 @@ export interface CreateEventData {
   location: string | null;
   lane_count: number;
   putt_distance_ft: number;
+  qualification_distance_ft?: number | null;
   access_code: string;
   qualification_round_enabled: boolean;
   bracket_frame_count: number;
@@ -441,6 +442,7 @@ export async function createEvent(ex: Executor, data: CreateEventData): Promise<
   const rows = await ex.insert(events).values({
     ...data,
     putt_distance_ft: String(data.putt_distance_ft),
+    qualification_distance_ft: data.qualification_distance_ft == null ? null : String(data.qualification_distance_ft),
     entry_fee_per_player: data.entry_fee_per_player == null ? null : String(data.entry_fee_per_player),
     admin_fees: data.admin_fees == null ? null : String(data.admin_fees),
     admin_fee_per_player: data.admin_fee_per_player == null ? null : String(data.admin_fee_per_player),

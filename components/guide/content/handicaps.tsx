@@ -128,10 +128,6 @@ export const handicapsPage: GuidePage = {
               complete the event.
             </li>
             <li>
-              <Ui>Count qualification putts</Ui> (default on). Qualification putts count toward
-              make %. They never count as matches.
-            </li>
-            <li>
               <Ui>Move up above (%)</Ui> (default 75). A player above this make % moves one zone
               back. This is always automatic. Players in the farthest zone stay there.
             </li>

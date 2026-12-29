@@ -3,6 +3,7 @@
  * freeze, evaluation at event completion, the demotion review queue, admin changes,
  * completed-event immutability, and concurrent completions in one league.
  */
+import * as eventConstants from '@/lib/constants/event';
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
@@ -64,6 +65,7 @@ import { testUsers } from './db/users';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 
 const mockAuth: { pg?: Executor; userId?: string; viewer?: { id: string } | null } = {};
+jest.mock('@/lib/constants/event', () => ({ __esModule: true, ...jest.requireActual('@/lib/constants/event') }));
 jest.mock('@/lib/services/auth', () => ({
   authorizeEventAdmin: async () => ({ user: { id: mockAuth.userId }, event: {}, pg: mockAuth.pg }),
   authorizeLeagueAdmin: async () => ({ user: { id: mockAuth.userId }, pg: mockAuth.pg }),
@@ -583,6 +585,37 @@ describe('moving an entry to a zone from the event page', () => {
 });
 
 describe('event zone distances', () => {
+  it('stores the shared distance only for new qualifying events while enabled', async () => {
+    await withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      const settings = { ...TEST_SETTINGS, default_zone: 3, count_qualification_putts: false };
+      const zones = [{ zone: 1, distance_ft: 21 }, { zone: 2, distance_ft: 27 }, { zone: 3, distance_ft: 34.5 }];
+      const saved = await updateHandicapSettings(leagueId, { settings, zones });
+      expect(saved.settings.count_qualification_putts).toBe(true);
+
+      const create = (patch: Partial<Parameters<typeof createEvent>[0]>) => createEvent({
+        league_id: leagueId, event_date: '2026-10-15', location: null, lane_count: 2,
+        putt_distance_ft: 15, access_code: randomUUID().slice(0, 8),
+        qualification_round_enabled: true, bracket_frame_count: 5, qualification_frame_count: 5,
+        ...patch,
+      });
+      expect((await create({})).qualification_distance_ft).toBe(34.5);
+      const sent = { qualification_distance_ft: 24.75 };
+      expect((await create(sent)).qualification_distance_ft).toBe(24.75);
+      expect((await create({ ...sent, handicap_enabled: false })).qualification_distance_ft).toBe(15);
+      expect((await create({ ...sent, qualification_round_enabled: false })).qualification_distance_ft).toBeNull();
+
+      const flag = jest.replaceProperty(eventConstants, 'SHARED_QUALIFICATION_ENABLED', false);
+      try {
+        expect((await create(sent)).qualification_distance_ft).toBeNull();
+        expect((await create({ handicap_enabled: false })).qualification_distance_ft).toBeNull();
+      } finally {
+        flag.restore();
+      }
+    });
+  });
+
   it('are seeded from the ladder at creation, editable before the first frame and fixed after', async () => {
     await withRollback(db, async (tx) => {
       mockAuth.pg = tx;
@@ -1068,6 +1101,7 @@ describe('completed handicap events', () => {
         access_code: `sc${randomUUID().replace(/-/g, '').slice(0, 10)}`,
       });
       expect(child.handicap_enabled).toBe(true);
+      expect(child.qualification_distance_ft).toBeNull();
       await syncSecondChancePlayers(child.id);
       const entries = await tx.select().from(event_players).where(eq(event_players.event_id, child.id));
       expect(entries.length).toBeGreaterThan(0);
@@ -1224,7 +1258,7 @@ describe('starting zones from past scoring', () => {
       });
     });
 
-    it('applies count_qualification_putts', async () => {
+    it('preserves zone, career and seed history when an old client tries to enable qualification putts', async () => {
       await withRollback(db, async (tx) => {
         mockAuth.pg = tx;
         const { leagueId } = await seedLeague(tx);
@@ -1243,6 +1277,23 @@ describe('starting zones from past scoring', () => {
         const withoutQualification = await getZoneSeedCandidates(leagueId, sourceId);
         expect(withoutQualification.candidates.map((row) => row.player_id)).toEqual([played]);
         expect(withoutQualification.candidates[0].history).toMatchObject({ frames: 5, points: 10 });
+
+        const [local] = await newPlayers(tx, 1);
+        const night = await handicapEvent(tx, leagueId, [local]);
+        await addImportedFrames(tx, night.eventPlayerIds[0], [2]);
+        await addQualificationFrame(tx, night.eventId, night.eventPlayerIds[0], 3);
+        await tx.update(events).set({ status: 'completed' }).where(eq(events.id, night.eventId));
+        const before = await getPlayerHandicap(local, leagueId);
+        expect(before.period.stats.putts_attempted).toBe(3);
+        expect(before.career).toMatchObject([{ distance_ft: 27, putts_attempted: 3 }]);
+
+        const saved = await updateHandicapSettings(leagueId, { settings: { ...TEST_SETTINGS, min_putts: 30 } });
+        expect(saved.settings).toMatchObject({ min_putts: 30, count_qualification_putts: false });
+        const after = await getPlayerHandicap(local, leagueId);
+        expect(after.period.stats).toEqual(before.period.stats);
+        expect(after.career).toEqual(before.career);
+        expect((await getZoneSeedCandidates(leagueId, sourceId)).candidates.map((row) => row.history))
+          .toEqual(withoutQualification.candidates.map((row) => row.history));
 
         await setSettings(tx, leagueId, { count_qualification_putts: true });
         const withQualification = await getZoneSeedCandidates(leagueId, sourceId);

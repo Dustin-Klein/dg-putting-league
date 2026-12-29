@@ -51,6 +51,16 @@ describe('bracket format on event routes', () => {
     expect(input.double_grand_final).toBeUndefined();
   });
 
+  it('passes a shared qualification distance through on create', async () => {
+    expect((await post({ ...baseEvent, qualification_distance_ft: 27.25 })).status).toBe(201);
+    expect(createEvent).toHaveBeenCalledWith(expect.objectContaining({ qualification_distance_ft: 27.25 }));
+  });
+
+  it.each([0, -1, 0.001, 27.125, 1000, '27'])('rejects an invalid qualification distance %p', async (distance) => {
+    expect((await post({ ...baseEvent, qualification_distance_ft: distance })).status).toBe(400);
+    expect(createEvent).not.toHaveBeenCalled();
+  });
+
   it('rejects an unknown format on create', async () => {
     expect((await post({ ...baseEvent, bracket_format: 'round_robin' })).status).toBe(400);
     expect(createEvent).not.toHaveBeenCalled();

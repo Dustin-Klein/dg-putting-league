@@ -100,13 +100,6 @@ export function HandicapSettingsForm({ leagueId, config, onSaved }: HandicapSett
         checked={settings.auto_demote_enabled}
         onCheckedChange={(checked) => update('auto_demote_enabled', checked)}
       />
-      <SettingSwitch
-        id="count-qualification"
-        label="Count qualification putts"
-        help="Qualification rounds never count as matches."
-        checked={settings.count_qualification_putts}
-        onCheckedChange={(checked) => update('count_qualification_putts', checked)}
-      />
 
       <div className="flex flex-col gap-2 border-t border-muted pt-3">
         <h3 className="text-sm font-semibold">Zones</h3>
