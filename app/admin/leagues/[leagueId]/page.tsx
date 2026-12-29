@@ -54,7 +54,11 @@ export default async function LeagueEventsPage({
       isAdmin={isAdmin}
       canManageAdmins={canManage}
       isSiteAdmin={isSiteAdmin}
-      handicap={{ leagueHandicaps: handicapConfig.settings.enabled, zones: handicapConfig.zones }}
+      handicap={{
+        leagueHandicaps: handicapConfig.settings.enabled,
+        zones: handicapConfig.zones,
+        default_zone: handicapConfig.settings.default_zone,
+      }}
       leagueId={params.leagueId}
       plan={plan}
       initialTab={initialTab((await searchParams).tab, isAdmin, canManage)}

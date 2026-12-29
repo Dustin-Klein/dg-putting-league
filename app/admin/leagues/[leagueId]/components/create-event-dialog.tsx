@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -45,7 +45,7 @@ interface CreateEventDialogProps {
 
 type Screen = 'start' | 'sentence' | 'steps';
 
-const NO_HANDICAP: EventSetupContext = { leagueHandicaps: false, zones: [] };
+const NO_HANDICAP: EventSetupContext = { leagueHandicaps: false, zones: [], default_zone: 1 };
 
 function blankValues(ctx: EventSetupContext): Partial<CreateEventFormValues> {
   return { ...defaultEventSetup(ctx), event_date: undefined, location: '', access_code: generateAccessCode() };
@@ -74,7 +74,29 @@ export function CreateEventDialog({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(createEventSchema) as any,
     defaultValues: blankValues(handicap),
+    shouldFocusError: false,
   });
+  const { subscribe, getFieldState, trigger } = form;
+
+  // Next only triggers validation, and React Hook Form rechecks edited fields only after a real submit.
+  useEffect(() => subscribe({
+    formState: { values: true },
+    callback: ({ name }) => {
+      const field = name as CreateEventField | undefined;
+      if (field && getFieldState(field).error) void trigger(field);
+    },
+  }), [subscribe, getFieldState, trigger]);
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [refusals, setRefusals] = useState(0);
+  // Runs after the refused fields have rendered, which may be on an earlier step.
+  useEffect(() => {
+    const message = refusals > 0 && bodyRef.current?.querySelector('[role="alert"]');
+    if (!message) return;
+    bodyRef.current?.querySelector<HTMLElement>(`[aria-describedby="${message.id}"]`)?.focus();
+    message.scrollIntoView({ block: 'nearest' });
+  }, [refusals]);
+  const showRefusal = () => setRefusals((count) => count + 1);
 
   const copySources: CopySource[] = useMemo(() => completedEvents.map((event) => ({
     id: event.id,
@@ -123,7 +145,7 @@ export function CreateEventDialog({
       const response = await fetch(`/api/league/${leagueId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(toCreateEventBody(values, copyPlayersFrom)),
+        body: JSON.stringify(toCreateEventBody(values, handicap, copyPlayersFrom)),
       });
       const data = await response.json().catch(() => ({}));
       const refusal: CoverageRefusal | undefined =
@@ -155,7 +177,8 @@ export function CreateEventDialog({
 
   const next = async () => {
     if (screen === 'start') {
-      if (!(await form.trigger(['event_date', 'location']))) return;
+      if (!(await form.trigger(['event_date', 'location']))) return showRefusal();
+      form.clearErrors();
       if (startChoice === 'template' && templateEvent) {
         const setup = templateToSetupValues(templateEvent, handicap);
         for (const [key, value] of Object.entries(setup)) {
@@ -174,7 +197,8 @@ export function CreateEventDialog({
     }
     if (screen === 'steps' && step < STEPS.length - 1) {
       const fields = stepFields(STEPS[step].id, form.getValues(), handicap);
-      if (await form.trigger(fields)) setStep(step + 1);
+      if (!(await form.trigger(fields))) return showRefusal();
+      setStep(step + 1);
     }
   };
 
@@ -204,7 +228,7 @@ export function CreateEventDialog({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                if (isFinal) void form.handleSubmit(submit, onInvalid)(event);
+                if (isFinal) void form.handleSubmit(submit, onInvalid)(event).then(showRefusal);
                 else void next();
               }}
               className="flex min-h-0 flex-1 flex-col"
@@ -212,7 +236,7 @@ export function CreateEventDialog({
             >
               {screen === 'steps' && <StepProgress current={step} onJump={setStep} />}
 
-              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-7">
+              <div ref={bodyRef} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-7">
                 {screen === 'start' && templateEvent && (
                   <StartScreen
                     ctx={handicap}

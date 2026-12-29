@@ -13,15 +13,32 @@ import { formatDisplayDate, isFutureOrToday } from '@/lib/utils/date-utils';
 import type { BracketFormat } from '@/lib/brackets/format';
 import { TEAM_SIZE_MAX, TEAM_SIZE_MIN } from '@/lib/types/event';
 import { teamAssignmentOptions } from '@/lib/utils/team-utils';
-import { generateAccessCode, teamSizeLabel, type EventSetupContext } from '@/lib/utils/event-setup';
+import {
+  generateAccessCode,
+  qualificationDistance,
+  qualificationPurpose,
+  setupFieldApplies,
+  startingZoneDistance,
+  teamSizeLabel,
+  type EventSetupContext,
+} from '@/lib/utils/event-setup';
 import { zoneColorClass } from '@/components/zone-badge';
 import type { CreateEventField, CreateEventFormValues } from './schema';
 
-function FieldError({ name }: { name: CreateEventField }) {
+const errorId = (name: CreateEventField) => `create-event-${name}-error`;
+
+/** Ties a control to its message; the dialog also finds the control to focus through it. */
+export function useErrorProps(...names: CreateEventField[]) {
+  const { formState } = useFormContext<CreateEventFormValues>();
+  const invalid = names.find((name) => formState.errors[name]);
+  return invalid ? { 'aria-invalid': true, 'aria-describedby': errorId(invalid) } : {};
+}
+
+export function FieldError({ name }: { name: CreateEventField }) {
   const { formState } = useFormContext<CreateEventFormValues>();
   const message = formState.errors[name]?.message;
   if (!message) return null;
-  return <p role="alert" className="text-sm font-medium text-destructive">{String(message)}</p>;
+  return <p id={errorId(name)} role="alert" className="text-sm font-medium text-destructive">{String(message)}</p>;
 }
 
 export function Question({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
@@ -150,6 +167,7 @@ function StepperRow({
 export function EventDateField({ suggestions = [] }: { suggestions?: Date[] }) {
   const { field } = useController<CreateEventFormValues, 'event_date'>({ name: 'event_date' });
   const [open, setOpen] = useState(false);
+  const errorProps = useErrorProps('event_date');
   const selected = field.value as Date | undefined;
   const sameDay = (a?: Date, b?: Date) => !!a && !!b && a.toDateString() === b.toDateString();
   const otherSelected = !!selected && !suggestions.some((date) => sameDay(date, selected));
@@ -177,6 +195,7 @@ export function EventDateField({ suggestions = [] }: { suggestions?: Date[] }) {
             <Button
               type="button"
               variant="outline"
+              aria-describedby={errorProps['aria-describedby']}
               aria-label={selected ? `Event date, ${formatDisplayDate(selected)}` : 'Pick the event date'}
               className={cn('w-full justify-start pl-3 font-normal', !selected && 'text-muted-foreground')}
             >
@@ -241,7 +260,7 @@ export function LocationField() {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-semibold">Location <span className="font-normal text-muted-foreground">(optional)</span></label>
-      <Input id={id} placeholder="e.g., Central Park" {...register('location')} />
+      <Input id={id} placeholder="e.g., Central Park" {...register('location')} {...useErrorProps('location')} />
       <FieldError name="location" />
     </div>
   );
@@ -312,7 +331,9 @@ export function TeamAssignmentField() {
 }
 
 export function QualificationField() {
+  const [teamSize, assignment] = useWatch<CreateEventFormValues, ['team_size', 'team_assignment']>({ name: ['team_size', 'team_assignment'] });
   const { field } = useController<CreateEventFormValues, 'qualification_round_enabled'>({ name: 'qualification_round_enabled' });
+  const { clearErrors } = useFormContext<CreateEventFormValues>();
   return (
     <div className="flex flex-col gap-2.5">
       <div role="radiogroup" aria-label="Qualification round" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -321,12 +342,15 @@ export function QualificationField() {
           checked={field.value === true}
           onSelect={() => field.onChange(true)}
           title="Yes"
-          description="Everyone putts first; scores set seeds and pools."
+          description={`Everyone putts first. ${qualificationPurpose(Number(teamSize), assignment)}.`}
         />
         <ChoiceCard
           name="qualification_round_enabled"
           checked={field.value === false}
-          onSelect={() => field.onChange(false)}
+          onSelect={() => {
+            field.onChange(false);
+            clearErrors('qualification_distance_ft');
+          }}
           title="No"
           description="Seed from each player's past average."
         />
@@ -376,30 +400,72 @@ function HandicapSettingsLink() {
   );
 }
 
+function DistanceRow({
+  title,
+  description,
+  ...input
+}: { title: string; description: string } & React.ComponentProps<'input'>) {
+  return (
+    <SettingRow title={title} description={description}>
+      <span className="flex items-center gap-2">
+        <Input
+          type="number"
+          step="0.5"
+          min="1"
+          aria-label={`${title} in feet`}
+          className="w-24 text-center font-score text-2xl font-bold md:text-2xl"
+          {...input}
+        />
+        <span className="text-[15px] text-muted-foreground">ft</span>
+      </span>
+    </SettingRow>
+  );
+}
+
 function FixedDistanceInput() {
   const { register } = useFormContext<CreateEventFormValues>();
   return (
     <>
-      <SettingRow title="Putt distance" description="Same line on every lane">
-        <span className="flex items-center gap-2">
-          <Input
-            type="number"
-            step="0.5"
-            min="1"
-            aria-label="Putt distance in feet"
-            className="w-24 text-center font-score text-2xl font-bold md:text-2xl"
-            {...register('putt_distance_ft')}
-          />
-          <span className="text-[15px] text-muted-foreground">ft</span>
-        </span>
-      </SettingRow>
+      <DistanceRow title="Putt distance" description="Same line on every lane" {...register('putt_distance_ft')} {...useErrorProps('putt_distance_ft')} />
       <FieldError name="putt_distance_ft" />
     </>
   );
 }
 
+export function QualificationDistanceField({ ctx }: { ctx: EventSetupContext }) {
+  const { field } = useController<CreateEventFormValues, 'qualification_distance_ft'>({ name: 'qualification_distance_ft' });
+  const values = useWatch<CreateEventFormValues>() as CreateEventFormValues;
+  const distance = qualificationDistance(values, ctx);
+  const start = startingZoneDistance(ctx);
+  const farFromStart = !!distance && start !== null && Math.round(Math.abs(distance - start) * 100) > 200;
+  return (
+    <div className="flex flex-col gap-2.5">
+      <DistanceRow
+        title="Qualifying distance"
+        description="The same for everyone, whatever their zone. These putts don't count toward zone moves."
+        {...field}
+        {...useErrorProps('qualification_distance_ft')}
+        value={field.value ?? start ?? ''}
+      />
+      <FieldError name="qualification_distance_ft" />
+      {farFromStart && (
+        <p className="text-[13px] text-muted-foreground">
+          New players start in Zone {ctx.default_zone}, at {start} ft. Qualifying from about that distance shows best how
+          they&apos;ll putt in the bracket.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function DistanceField({ ctx }: { ctx: EventSetupContext }) {
   const { field } = useController<CreateEventFormValues, 'handicap_enabled'>({ name: 'handicap_enabled' });
+  const values = useWatch<CreateEventFormValues>() as CreateEventFormValues;
+  const { clearErrors } = useFormContext<CreateEventFormValues>();
+  const choose = (zones: boolean) => {
+    field.onChange(zones);
+    clearErrors(['putt_distance_ft', 'qualification_distance_ft']);
+  };
   if (!ctx.leagueHandicaps) {
     return (
       <div className="flex flex-col gap-2.5">
@@ -419,14 +485,14 @@ export function DistanceField({ ctx }: { ctx: EventSetupContext }) {
         <ChoiceCard
           name="handicap_enabled"
           checked={field.value === true}
-          onSelect={() => field.onChange(true)}
+          onSelect={() => choose(true)}
           title="From handicap zones"
           description="Moves players between zones as usual."
         />
         <ChoiceCard
           name="handicap_enabled"
           checked={field.value === false}
-          onSelect={() => field.onChange(false)}
+          onSelect={() => choose(false)}
           title="One distance for everyone"
           description="Nobody changes zone from this event. Results still count in player stats."
         />
@@ -442,6 +508,7 @@ export function DistanceField({ ctx }: { ctx: EventSetupContext }) {
       ) : (
         <FixedDistanceInput />
       )}
+      {setupFieldApplies('qualification_distance_ft', values) && <QualificationDistanceField ctx={ctx} />}
     </div>
   );
 }
@@ -511,6 +578,7 @@ function MoneyInput({ name, label }: { name: 'entry_fee_per_player' | 'admin_fee
           placeholder="0.00"
           name={field.name}
           ref={ref}
+          {...useErrorProps(name)}
           onBlur={field.onBlur}
           value={field.value ?? ''}
           onChange={(event) => field.onChange(event.target.value === '' ? null : Number(event.target.value))}
@@ -527,7 +595,7 @@ export function EntryFeeField() {
 }
 
 export function AdminFeesField() {
-  const { setValue, getValues } = useFormContext<CreateEventFormValues>();
+  const { setValue, getValues, clearErrors } = useFormContext<CreateEventFormValues>();
   const [open, setOpen] = useState(() => getValues('admin_fees') != null || getValues('admin_fee_per_player') != null);
   const id = useId();
   return (
@@ -545,6 +613,7 @@ export function AdminFeesField() {
             if (!next) {
               setValue('admin_fees', null);
               setValue('admin_fee_per_player', null);
+              clearErrors(['admin_fees', 'admin_fee_per_player']);
             }
           }}
           className="data-[state=checked]:bg-success"
@@ -570,6 +639,7 @@ export function AccessCodeField() {
         <Input
           id={id}
           {...register('access_code')}
+          {...useErrorProps('access_code')}
           autoCapitalize="characters"
           spellCheck={false}
           className="h-auto flex-1 border-transparent bg-transparent px-0 font-score text-[40px] leading-none md:text-[40px] font-bold tracking-[0.12em] uppercase focus-visible:border-transparent focus-visible:ring-0"

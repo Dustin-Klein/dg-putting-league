@@ -7,6 +7,7 @@ import {
   eventFormatParts,
   formatMoney,
   generateAccessCode,
+  qualificationDistance,
   qualificationPurpose,
   setupFieldApplies,
   setupSummary,
@@ -17,7 +18,7 @@ import {
   type EventSetupValues,
 } from '../event-setup';
 
-const FLAT: EventSetupContext = { leagueHandicaps: false, zones: [] };
+const FLAT: EventSetupContext = { leagueHandicaps: false, zones: [], default_zone: 1 };
 const ZONES: EventSetupContext = {
   leagueHandicaps: true,
   zones: [
@@ -25,6 +26,7 @@ const ZONES: EventSetupContext = {
     { zone: 1, distance_ft: 21 },
     { zone: 2, distance_ft: 27 },
   ],
+  default_zone: 2,
 };
 
 const setup = (overrides: Partial<EventSetupValues> = {}, ctx = FLAT): EventSetupValues => ({ ...defaultEventSetup(ctx), ...overrides });
@@ -52,6 +54,42 @@ describe('setupFieldApplies', () => {
   });
 });
 
+describe('qualifying distance', () => {
+  const night = (overrides: Partial<EventSetupValues> = {}) => setup({ qualification_round_enabled: true, ...overrides }, ZONES);
+
+  it.each([
+    ['follows the starting zone', night(), 27],
+    ['keeps a chosen distance', night({ qualification_distance_ft: 24.5 }), 24.5],
+    ['is not asked on a one-distance night', night({ handicap_enabled: false, qualification_distance_ft: 24.5 }), null],
+    ['is not asked without qualification', night({ qualification_round_enabled: false, qualification_distance_ft: 24.5 }), null],
+  ])('%s', (_name, values, expected) => {
+    expect(setupFieldApplies('qualification_distance_ft', values)).toBe(expected !== null);
+    expect(qualificationDistance(values, ZONES)).toBe(expected);
+    const body = toCreateEventBody({ ...values, event_date: new Date(2026, 10, 17), access_code: 'K7QM4R' }, ZONES);
+    if (expected === null) expect(body).not.toHaveProperty('qualification_distance_ft');
+    else expect(body).toMatchObject({ qualification_distance_ft: expected });
+    expect(edits(values, ZONES).includes('qualification_distance')).toBe(expected !== null);
+  });
+
+  it("copies a zone night's distance, but never a one-distance night's", () => {
+    expect(templateToSetupValues(night({ qualification_distance_ft: 24.5 }), ZONES).qualification_distance_ft).toBe(24.5);
+    expect(templateToSetupValues(night({ qualification_distance_ft: null }), ZONES).qualification_distance_ft).toBeNull();
+    expect(templateToSetupValues(night({ handicap_enabled: false, qualification_distance_ft: 20 }), ZONES).qualification_distance_ft).toBeNull();
+  });
+
+  it('is never asked or sent while shared qualifying is off', () => {
+    jest.isolateModules(() => {
+      jest.doMock('@/lib/constants/event', () => ({ SHARED_QUALIFICATION_ENABLED: false }));
+      const off = jest.requireActual<typeof import('../event-setup')>('../event-setup');
+      expect(off.setupFieldApplies('qualification_distance_ft', night())).toBe(false);
+      expect(off.setupSummary(night(), ZONES).format).toBe('Doubles, one from each pool · 5-frame qualification');
+      expect(off.toCreateEventBody({ ...night(), event_date: new Date(2026, 10, 17), access_code: 'K7QM4R' }, ZONES))
+        .not.toHaveProperty('qualification_distance_ft');
+      jest.dontMock('@/lib/constants/event');
+    });
+  });
+});
+
 describe('labels', () => {
   it('formats money without needless cents', () => {
     expect(formatMoney(10)).toBe('$10');
@@ -71,7 +109,7 @@ describe('labels', () => {
       ZONES
     );
     expect(summary).toEqual({
-      format: 'Doubles, one from each pool · 5-frame qualification',
+      format: 'Doubles, one from each pool · 5-frame qualification from 27 ft',
       scoring: '5-frame matches · zones 21 / 27 / 33 ft · double elimination with a bracket reset',
       money: '$10 entry · $1 per player to admin',
     });
@@ -94,7 +132,7 @@ describe('describeEventSetup', () => {
       entry_fee_per_player: 10,
       admin_fee_per_player: 1,
     }, ZONES), ZONES)).toBe(
-      'Doubles, one from each pool, seeded by a 5-frame qualification round. Bracket matches are 5 frames, ' +
+      'Doubles, one from each pool, seeded by a 5-frame qualification round from 27 ft. Bracket matches are 5 frames, ' +
       "double elimination with a bracket reset. Played on 4 lanes from each player's handicap zone (21 / 27 / 33 ft) " +
       'at Brewhouse. Entry is $10, $1 per player to admin.'
     );
@@ -118,6 +156,8 @@ describe('eventFormatParts', () => {
     team_assignment: 'random_pairing' as const,
     qualification_round_enabled: false,
     qualification_frame_count: 5,
+    qualification_distance_ft: null,
+    handicap_enabled: false,
     bracket_frame_count: 5,
     bracket_format: 'double_elimination' as const,
     double_grand_final: false,
@@ -129,6 +169,13 @@ describe('eventFormatParts', () => {
     expect(eventFormatParts(event)).toEqual(['Doubles, one from each pool', '5-frame matches']);
     expect(eventFormatParts({ ...event, qualification_round_enabled: true, double_grand_final: true, bonus_point_enabled: true }))
       .toEqual(['Doubles, one from each pool', '5-frame qualification', '5-frame matches', 'bracket reset', 'bonus point for 3 of 3']);
+  });
+
+  it('names the shared qualifying distance only on a zone night', () => {
+    const qualifying = { ...event, qualification_round_enabled: true, qualification_distance_ft: 24.5 };
+    expect(eventFormatParts({ ...qualifying, handicap_enabled: true })).toContain('5-frame qualification from 24.5 ft');
+    expect(eventFormatParts({ ...qualifying, handicap_enabled: true, qualification_distance_ft: null })).toContain('5-frame qualification');
+    expect(eventFormatParts(qualifying)).toContain('5-frame qualification');
   });
 
   it('names single elimination and its third-place match', () => {
@@ -181,7 +228,7 @@ describe('toCreateEventBody', () => {
   };
 
   it('matches the create-event API body', () => {
-    expect(toCreateEventBody(input, 'source-1')).toEqual({
+    expect(toCreateEventBody(input, FLAT, 'source-1')).toEqual({
       event_date: '2026-11-17',
       location: 'Brewhouse',
       lane_count: 1,
@@ -204,20 +251,20 @@ describe('toCreateEventBody', () => {
   });
 
   it('omits the copy source and blank locations', () => {
-    const body = toCreateEventBody({ ...input, location: ' ' }, null);
+    const body = toCreateEventBody({ ...input, location: ' ' }, FLAT, null);
     expect(body.location).toBeNull();
     expect(body).not.toHaveProperty('copy_players_from_event_id');
   });
 
   it('sends only the extra match that fits the format', () => {
-    expect(toCreateEventBody({ ...input, bracket_format: 'single_elimination', double_grand_final: true, third_place_match: true }))
+    expect(toCreateEventBody({ ...input, bracket_format: 'single_elimination', double_grand_final: true, third_place_match: true }, FLAT))
       .toMatchObject({ bracket_format: 'single_elimination', double_grand_final: false, third_place_match: true });
-    expect(toCreateEventBody({ ...input, double_grand_final: false, third_place_match: true }))
+    expect(toCreateEventBody({ ...input, double_grand_final: false, third_place_match: true }, FLAT))
       .toMatchObject({ bracket_format: 'double_elimination', double_grand_final: false, third_place_match: false });
   });
 
   it('always states the handicap choice', () => {
-    expect(toCreateEventBody({ ...input, handicap_enabled: true })).toMatchObject({ handicap_enabled: true });
+    expect(toCreateEventBody({ ...input, handicap_enabled: true }, ZONES)).toMatchObject({ handicap_enabled: true });
   });
 });
 

@@ -52,6 +52,7 @@ export function stepFields(step: StepId, values: CreateEventFormValues, ctx: Eve
         'bracket_frame_count',
         ...(ctx.leagueHandicaps ? ['handicap_enabled' as const] : []),
         ...(setupFieldApplies('putt_distance_ft', values) ? ['putt_distance_ft' as const] : []),
+        ...(setupFieldApplies('qualification_distance_ft', values) ? ['qualification_distance_ft' as const] : []),
         'bracket_format',
         'double_grand_final',
         'third_place_match',

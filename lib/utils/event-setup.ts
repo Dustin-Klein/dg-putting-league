@@ -1,4 +1,5 @@
 import { addDays, startOfDay } from 'date-fns';
+import { SHARED_QUALIFICATION_ENABLED } from '@/lib/constants/event';
 import type { BracketFormat } from '@/lib/brackets/format';
 import type { TeamAssignment } from '@/lib/types/event';
 import type { ZoneDefinition } from '@/lib/types/handicap';
@@ -11,6 +12,8 @@ export interface EventSetupValues {
   putt_distance_ft: number;
   qualification_round_enabled: boolean;
   qualification_frame_count: number;
+  /** Zone nights only: where everyone qualifies from. Null follows the league's starting zone. */
+  qualification_distance_ft: number | null;
   bracket_frame_count: number;
   bracket_format: BracketFormat;
   /** Double elimination only. */
@@ -31,6 +34,8 @@ export interface EventSetupContext {
   leagueHandicaps: boolean;
   /** The league ladder a new handicap event starts from. */
   zones: readonly ZoneDefinition[];
+  /** The zone new players start in. */
+  default_zone: number;
 }
 
 export const DEFAULT_EVENT_SETUP: Omit<EventSetupValues, 'handicap_enabled'> = {
@@ -38,6 +43,7 @@ export const DEFAULT_EVENT_SETUP: Omit<EventSetupValues, 'handicap_enabled'> = {
   putt_distance_ft: 15,
   qualification_round_enabled: false,
   qualification_frame_count: 5,
+  qualification_distance_ft: null,
   bracket_frame_count: 5,
   bracket_format: 'double_elimination',
   double_grand_final: true,
@@ -60,20 +66,46 @@ export function teamAssignmentApplies(teamSize: number): boolean {
 }
 
 /** Settings that only matter given other answers; everything else always applies. */
-export type ConditionalSetupField = 'team_assignment' | 'qualification_frame_count' | 'putt_distance_ft';
+export type ConditionalSetupField = 'team_assignment' | 'qualification_frame_count' | 'qualification_distance_ft' | 'putt_distance_ft';
 
-export function setupFieldApplies(
-  field: ConditionalSetupField,
-  values: Pick<EventSetupValues, 'team_size' | 'qualification_round_enabled' | 'handicap_enabled'>
-): boolean {
+export type SetupAnswers = Pick<EventSetupValues, 'team_size' | 'qualification_round_enabled' | 'handicap_enabled'>;
+
+export function setupFieldApplies(field: ConditionalSetupField, values: SetupAnswers): boolean {
   switch (field) {
     case 'team_assignment':
       return teamAssignmentApplies(values.team_size);
     case 'qualification_frame_count':
       return values.qualification_round_enabled;
+    case 'qualification_distance_ft':
+      return SHARED_QUALIFICATION_ENABLED && values.qualification_round_enabled && values.handicap_enabled;
     case 'putt_distance_ft':
       return !values.handicap_enabled;
   }
+}
+
+/** What the event API accepts and the database stores exactly. */
+export function isValidDistance(distanceFt: number): boolean {
+  return distanceFt >= 0.01 && distanceFt <= 999.99 && Number(distanceFt.toFixed(2)) === distanceFt;
+}
+
+/** The league distance of the zone new players start in. */
+export function startingZoneDistance(ctx: EventSetupContext): number | null {
+  return ctx.zones.find((zone) => zone.zone === ctx.default_zone)?.distance_ft ?? null;
+}
+
+/** Where everyone qualifies from on a new zone night; null when the event doesn't ask. */
+export function qualificationDistance(
+  values: SetupAnswers & Pick<EventSetupValues, 'qualification_distance_ft'>,
+  ctx: EventSetupContext
+): number | null {
+  if (!setupFieldApplies('qualification_distance_ft', values)) return null;
+  const distance = values.qualification_distance_ft ?? startingZoneDistance(ctx);
+  return distance === null ? null : Number(distance);
+}
+
+/** "5-frame qualification", or "5-frame qualification from 27 ft" on a zone night with a shared distance. */
+export function qualificationLabel(frames: number, distanceFt: number | null): string {
+  return `${frames}-frame qualification${distanceFt ? ` from ${distanceFt} ft` : ''}`;
 }
 
 type BracketFormatValues = Pick<EventSetupValues, 'bracket_format' | 'double_grand_final' | 'third_place_match'>;
@@ -132,7 +164,9 @@ export function sharedDistanceLabel(distanceFt: number): string {
 /** "zones 21 / 27 / 33 ft", "20 ft", or "20 ft for everyone" when the league could have used zones. */
 export function distanceLabel(values: Pick<EventSetupValues, 'putt_distance_ft' | 'handicap_enabled'>, ctx: EventSetupContext): string {
   if (values.handicap_enabled) return `zones ${zoneLadderLabel(ctx.zones)}`;
-  return ctx.leagueHandicaps ? `${values.putt_distance_ft} ft for everyone` : `${values.putt_distance_ft} ft`;
+  const distance = Number(values.putt_distance_ft);
+  if (!distance) return 'no distance set';
+  return ctx.leagueHandicaps ? `${distance} ft for everyone` : `${distance} ft`;
 }
 
 /** An existing event's distance, from its own setting: its zone distances may differ from today's ladder. */
@@ -158,7 +192,9 @@ export interface SetupSummary {
 export function setupSummary(values: EventSetupValues, ctx: EventSetupContext): SetupSummary {
   const format = [
     teamFormatLabel(values.team_size, values.team_assignment),
-    values.qualification_round_enabled ? `${values.qualification_frame_count}-frame qualification` : 'seeded by past averages',
+    values.qualification_round_enabled
+      ? qualificationLabel(values.qualification_frame_count, qualificationDistance(values, ctx))
+      : 'seeded by past averages',
   ];
   const scoring = [
     `${values.bracket_frame_count}-frame matches`,
@@ -176,6 +212,7 @@ export type SetupEdit =
   | 'team_size'
   | 'team_assignment'
   | 'qualification'
+  | 'qualification_distance'
   | 'bracket_frames'
   | 'bracket_format'
   | 'lanes'
@@ -203,6 +240,10 @@ export function describeEventSetup(
   parts.push(values.qualification_round_enabled
     ? { text: `a ${values.qualification_frame_count}-frame qualification round`, edit: 'qualification' }
     : { text: 'past averages', edit: 'qualification' });
+  if (setupFieldApplies('qualification_distance_ft', values)) {
+    const distance = qualificationDistance(values, ctx);
+    parts.push({ text: ' from ' }, { text: distance ? `${distance} ft` : 'no distance set', edit: 'qualification_distance' });
+  }
   parts.push(
     { text: '. Bracket matches are ' },
     { text: `${values.bracket_frame_count} frames`, edit: 'bracket_frames' },
@@ -236,6 +277,8 @@ export function eventFormatParts(event: {
   team_assignment: TeamAssignment;
   qualification_round_enabled: boolean;
   qualification_frame_count: number;
+  qualification_distance_ft: number | null;
+  handicap_enabled: boolean;
   bracket_frame_count: number | null;
   bracket_format: BracketFormat;
   double_grand_final: boolean;
@@ -247,7 +290,7 @@ export function eventFormatParts(event: {
     : event.double_grand_final ? ['bracket reset'] : [];
   return [
     teamFormatLabel(event.team_size, event.team_assignment),
-    ...(event.qualification_round_enabled ? [`${event.qualification_frame_count}-frame qualification`] : []),
+    ...(event.qualification_round_enabled ? [qualificationLabel(event.qualification_frame_count, event.handicap_enabled ? event.qualification_distance_ft : null)] : []),
     ...(event.bracket_frame_count ? [`${event.bracket_frame_count}-frame matches`] : []),
     ...bracket,
     ...(event.bonus_point_enabled ? ['bonus point for 3 of 3'] : []),
@@ -257,6 +300,7 @@ export function eventFormatParts(event: {
 /**
  * A previous event's settings for a new one. Date, place, code, players and payouts are
  * not settings. Handicaps follow the template unless the league has since turned them off.
+ * A one-distance night's qualifying distance is its event distance, so it isn't kept for a zone night.
  */
 export function templateToSetupValues(event: EventSetupValues, ctx: EventSetupContext): EventSetupValues {
   return {
@@ -264,6 +308,7 @@ export function templateToSetupValues(event: EventSetupValues, ctx: EventSetupCo
     putt_distance_ft: event.putt_distance_ft,
     qualification_round_enabled: event.qualification_round_enabled,
     qualification_frame_count: event.qualification_frame_count,
+    qualification_distance_ft: event.handicap_enabled ? event.qualification_distance_ft : null,
     bracket_frame_count: event.bracket_frame_count,
     bracket_format: event.bracket_format,
     double_grand_final: event.double_grand_final,
@@ -294,12 +339,18 @@ export interface CreateEventInput extends EventSetupValues {
  * The POST /api/league/[leagueId] body. The handicap choice is always explicit, so a league
  * setting changed after the form loaded is refused rather than silently applied.
  */
-export function toCreateEventBody(values: CreateEventInput, copyPlayersFromEventId?: string | null) {
+export function toCreateEventBody(
+  values: CreateEventInput,
+  ctx: EventSetupContext,
+  copyPlayersFromEventId?: string | null
+) {
+  const qualifyingDistance = qualificationDistance(values, ctx);
   return {
     event_date: formatForDatabase(values.event_date),
     location: values.location?.trim() ? values.location.trim() : null,
     lane_count: values.lane_count,
-    putt_distance_ft: values.putt_distance_ft,
+    // Unused on a zone night, but the API still needs a valid one, even if the hidden input was cleared.
+    putt_distance_ft: isValidDistance(values.putt_distance_ft) ? values.putt_distance_ft : DEFAULT_EVENT_SETUP.putt_distance_ft,
     access_code: values.access_code,
     qualification_round_enabled: values.qualification_round_enabled,
     bracket_format: values.bracket_format,
@@ -313,6 +364,7 @@ export function toCreateEventBody(values: CreateEventInput, copyPlayersFromEvent
     team_size: values.team_size,
     team_assignment: values.team_assignment,
     handicap_enabled: values.handicap_enabled,
+    ...(qualifyingDistance === null ? {} : { qualification_distance_ft: qualifyingDistance }),
     ...(copyPlayersFromEventId ? { copy_players_from_event_id: copyPlayersFromEventId } : {}),
   };
 }
