@@ -283,6 +283,7 @@ export default function PublicBracketPage({
           eventId={eventId}
           open={isDialogOpen}
           onOpenChange={setIsDialogOpen}
+          linkPlayers
         />
       )}
     </div>

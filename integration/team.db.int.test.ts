@@ -15,7 +15,10 @@ describe('team repository (Drizzle)', () => {
 
       const teams = await getTeamsByParticipantIds(tx, event.eventId, participantIds);
       expect([...teams.keys()]).toEqual(participantIds);
-      for (const team of teams.values()) expect(team.players).toHaveLength(2);
+      for (const team of teams.values()) {
+        expect(team.players).toHaveLength(2);
+        for (const { player } of team.players) expect(player.player_number).toEqual(expect.any(Number));
+      }
 
       const publicTeams = await getPublicTeamsByParticipantIds(tx, event.eventId, participantIds);
       expect([...publicTeams.keys()]).toEqual(participantIds);
@@ -23,6 +26,7 @@ describe('team repository (Drizzle)', () => {
         expect(team.players.map((player) => player.player_id))
           .toEqual(teams.get(participantId)!.players.map((member) => member.player.id));
         expect(team.players[0]).not.toHaveProperty('player');
+        expect(team.players[0]).not.toHaveProperty('player_number');
         expect(team.players[0]).not.toHaveProperty('payment_type');
         expect(team.players[0]).not.toHaveProperty('email');
       }

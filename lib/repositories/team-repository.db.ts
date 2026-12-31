@@ -31,7 +31,7 @@ export interface TeamPlayerInfo {
   pool: 'A' | 'B' | null;
   zone: number | null;
   putt_distance_ft: number;
-  player: { id: string; full_name: string; nickname: string | null };
+  player: { id: string; player_number: number; full_name: string; nickname: string | null };
 }
 
 export interface TeamWithPlayers extends TeamData {
@@ -64,6 +64,7 @@ type ParticipantTeamRow = {
   zone: number | null;
   putt_distance_ft: string | null;
   player_id: string | null;
+  player_number: number | null;
   full_name: string | null;
   nickname: string | null;
 };
@@ -86,6 +87,7 @@ async function getParticipantTeamRows(
       zone: event_players.zone,
       putt_distance_ft: event_players.putt_distance_ft,
       player_id: players.id,
+      player_number: players.player_number,
       full_name: players.full_name,
       nickname: players.nickname,
     })
@@ -117,14 +119,19 @@ export async function getTeamsByParticipantIds(
       team = { id: row.team_id, seed: row.seed ?? 0, pool_combo: row.pool_combo ?? '', players: [] };
       result.set(row.participant_id, team);
     }
-    if (row.event_player_id && row.slot !== null && row.player_id && row.full_name !== null) {
+    if (row.event_player_id && row.slot !== null && row.player_id && row.player_number !== null && row.full_name !== null) {
       team.players.push({
         event_player_id: row.event_player_id,
         slot: row.slot,
         pool: row.pool,
         zone: row.zone,
         putt_distance_ft: toNumber(row.putt_distance_ft ?? '0'),
-        player: { id: row.player_id, full_name: row.full_name, nickname: row.nickname },
+        player: {
+          id: row.player_id,
+          player_number: row.player_number,
+          full_name: row.full_name,
+          nickname: row.nickname,
+        },
       });
     }
   }
