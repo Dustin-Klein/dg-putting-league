@@ -79,17 +79,23 @@ describe('LiveEventStats: your stats', () => {
     expect(screen.getByRole('region', { name: 'Your stats' })).toBeInTheDocument();
   });
 
-  it('labels the final place and W–L as the team’s and names the partner', () => {
+  it('labels the final place and W–L as the team’s and links the partner', () => {
     render(<LiveEventStats initial={report()} />);
-    expect(section().getByText('Your team: you and Bo')).toBeInTheDocument();
+    const boLink = section().getByRole('link', { name: 'Bo' });
+    expect(boLink).toHaveAttribute('href', '/player/8');
+    expect(boLink.parentElement).toHaveTextContent('Your team: you and Bo');
     expect(tile('Team place')).toHaveTextContent('3rdof 6 teams');
     expect(tile('Team W–L')).toHaveTextContent('4–2');
   });
 
-  it('lists every teammate on a larger team', () => {
+  it('lists and links every teammate on a larger team', () => {
     const members = [...team.members, { entry_id: 'cy', player_number: 9, name: 'Cy' }];
     render(<LiveEventStats initial={report({ event: { team_size: 3 }, standings: [{ ...team, members }] })} />);
-    expect(section().getByText('Your team: you, Bo, and Cy')).toBeInTheDocument();
+    const boLink = section().getByRole('link', { name: 'Bo' });
+    const cyLink = section().getByRole('link', { name: 'Cy' });
+    expect(boLink).toHaveAttribute('href', '/player/8');
+    expect(cyLink).toHaveAttribute('href', '/player/9');
+    expect(boLink.parentElement).toHaveTextContent('Your team: you, Bo, and Cy');
   });
 
   it('shows the seed and live status during the bracket', () => {

@@ -38,6 +38,8 @@ const fact = (f: MatchFact | null): MatchFact | null =>
     number: f.number,
     side1: f.side1,
     side2: f.side2,
+    side1_members: f.side1_members.map(member),
+    side2_members: f.side2_members.map(member),
     score1: f.score1,
     score2: f.score2,
     overtime: f.overtime,

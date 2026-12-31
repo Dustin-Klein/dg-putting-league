@@ -121,6 +121,8 @@ describe('buildEventStats', () => {
     expect(report.standings.find((t) => t.team_id === 'A')!.line.points_per_match).toBe(20);
     expect(teams.find((t) => t.team_id === 'A')!.zero_frame_members).toEqual([]);
     expect(warnings.filter((w) => w.kind === 'zero_frames')).toEqual([]);
+    expect(report.matches.closest!.side1).toBe('Player a1 & Player a2 & Player a3');
+    expect(report.matches.closest!.side1_members.map((m) => m.entry_id)).toEqual(['a1', 'a2', 'a3']);
   });
 
   it('marks a player who moved zones mid-event and drops their season comparison', () => {
@@ -307,6 +309,28 @@ describe('admin report pieces', () => {
 });
 
 describe('toPublicEventStats', () => {
+  it('sends only the entry, number and name of the players in each match fact', () => {
+    const s = snapshot({
+      ...doubles(),
+      matches: [completed('A', 'B', 23, 22, { id: 1 })],
+      frames: [frames('a1', 1, 5, 2), frames('b1', 1, 5, 2), frames('a1', 1, 1, 3, { overtime: true })],
+    });
+    const model = buildEventStats(s, null);
+    const { closest, highest, overtime } = model.report.matches;
+    for (const f of [closest!, highest!, ...overtime]) {
+      for (const m of [...f.side1_members, ...f.side2_members]) Object.assign(m, { email: 'leak' });
+    }
+    const { matches } = toPublicEventStats(model, { parent: null, children: [] }, 'now');
+    const sides = {
+      side1_members: [{ entry_id: 'a1', player_number: 1, name: 'Player a1' }, { entry_id: 'a2', player_number: 2, name: 'Player a2' }],
+      side2_members: [{ entry_id: 'b1', player_number: 1, name: 'Player b1' }, { entry_id: 'b2', player_number: 2, name: 'Player b2' }],
+    };
+    expect(matches.overtime).toHaveLength(1);
+    for (const f of [matches.closest, matches.highest, matches.overtime[0]]) {
+      expect(f).toEqual({ match_id: 1, number: expect.anything(), side1: 'Player a1 & Player a2', side2: 'Player b1 & Player b2', ...sides, score1: expect.any(Number), score2: expect.any(Number), overtime: true });
+    }
+  });
+
   it('copies only allowlisted fields and links a child only once it is public', () => {
     const s = snapshot({ ...doubles(), matches: [completed('A', 'B', 20, 10, { id: 1 })], frames: [frames('a1', 1, 5, 2)] });
     const model = buildEventStats(s, null);
