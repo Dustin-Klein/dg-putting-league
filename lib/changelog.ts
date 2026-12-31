@@ -26,7 +26,8 @@ export const changelog: ChangelogRelease[] = [
       {
         title: 'Improved',
         items: [
-          'On the public bracket, tap a player’s name to open their page. Tapping anywhere else on a running or finished match still opens its results. On a phone, zoom in to tap the names on those matches.',
+          'Tap a player’s name to open their profile on the public bracket, in match results, on the Lanes view and in event stats. On a phone, zoom in to tap names on running or finished matches, or tap the match and choose a name in its results.',
+          'You can also open teammates’ profiles from a player’s page and the profile you’ve reported as yours from My player. Organizers can follow names in team lists, results, handicap summaries and the Stats tab.',
           'Beside the TV bracket, players already signed up for the second chance now fill the free space, so more names show at once.',
         ],
       },

@@ -172,6 +172,7 @@ export type EntryFlagKind = 'excluded' | 'distance_override' | 'distance_mismatc
 
 export interface EntryFlag {
   entry_id: string;
+  player_number: number;
   name: string;
   flag: EntryFlagKind;
   zone: number | null;
@@ -182,6 +183,7 @@ export interface EntryFlag {
 
 export interface QualificationRow {
   entry_id: string;
+  player_number: number | null;
   name: string;
   frames: number;
   made: number | null;
@@ -191,6 +193,7 @@ export interface QualificationRow {
 
 export interface EvaluationRow {
   player_id: string;
+  player_number: number;
   name: string;
   zone: number;
   new_zone: number | null;

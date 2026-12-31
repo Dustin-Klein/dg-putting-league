@@ -38,6 +38,7 @@ export function buildEntryFlags(snapshot: EventStatsSnapshot, admin: EventStatsA
     const nominal = snapshot.event.handicap_enabled && entry.zone !== null ? zoneDistance.get(entry.zone) ?? null : null;
     const base = {
       entry_id: entry.id,
+      player_number: entry.player_number,
       name: entry.full_name,
       zone: snapshot.event.handicap_enabled ? entry.zone : null,
       zone_distance_ft: nominal,
@@ -61,12 +62,13 @@ export function buildQualification(
 ): QualificationRow[] | null {
   if (!admin.hasQualificationRound) return null;
   const reliable = snapshot.event.putt_counts_reliable;
-  const names = new Map(snapshot.entries.map((entry) => [entry.id, entry.full_name]));
+  const entriesById = new Map(snapshot.entries.map((entry) => [entry.id, entry]));
   return admin.entries
     .filter((entry) => entry.qualification_frames > 0)
     .map((entry) => ({
       entry_id: entry.id,
-      name: names.get(entry.id) ?? '',
+      player_number: entriesById.get(entry.id)?.player_number ?? null,
+      name: entriesById.get(entry.id)?.full_name ?? '',
       frames: entry.qualification_frames,
       made: reliable ? entry.qualification_made : null,
       points: entry.qualification_points,
@@ -86,6 +88,7 @@ export function buildEvaluations(
     state: 'done',
     rows: rows.map((row) => ({
       player_id: row.player_id,
+      player_number: row.player_number,
       name: row.player_name,
       zone: row.zone,
       new_zone: row.new_zone,
