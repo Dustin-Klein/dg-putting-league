@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 /** Newest first. One entry without a version per date: add to it if the date already has one. */
 export const changelog: ChangelogRelease[] = [
   {
+    date: '2026-12-31',
+    sections: [
+      {
+        title: 'Improved',
+        items: [
+          'Beside the TV bracket, players already signed up for the second chance now fill the free space, so more names show at once.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-12-28',
     sections: [
       {

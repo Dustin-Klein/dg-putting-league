@@ -14,8 +14,17 @@ export interface SecondChanceRailLayout {
   signedUp: RailList;
 }
 
-const NARROW = { pending: { columns: 1, perPage: 10 }, signedUp: { columns: 2, perPage: 6 } };
-const WIDE = { pending: { columns: 2, perPage: 20 }, signedUp: { columns: 3, perPage: 9 } };
+/** Rows on a full page of the pending list, narrow or wide. */
+export const PENDING_ROWS = 10;
+/** The signed-up list keeps room for this many rows, however long the pending list is. */
+export const MIN_SIGNED_UP_ROWS = 3;
+
+const NARROW = { pendingColumns: 1, signedUpColumns: 2 };
+const WIDE = { pendingColumns: 2, signedUpColumns: 3 };
+
+function pageSize(columns: number, rows: number) {
+  return { columns, perPage: columns * rows };
+}
 
 function pageOf(names: string[], { columns, perPage }: { columns: number; perPage: number }, tick: number): RailList {
   const pageCount = Math.max(1, Math.ceil(names.length / perPage));
@@ -28,20 +37,26 @@ function pageOf(names: string[], { columns, perPage }: { columns: number; perPag
   };
 }
 
+/** Only the pending list decides the width. */
+export function isWideRail(pendingCount: number) {
+  return pendingCount > PENDING_ROWS;
+}
+
 /**
- * Only the pending list decides the width. `tick` is a non-negative counter shared by both lists;
- * it wraps per list, so it stays valid when a list shrinks.
+ * `signedUpRows` is how many rows of signed-up names fit on the screen. `tick` is a non-negative counter shared by both lists;
+ * it wraps per list, so it stays valid when a list or `signedUpRows` changes.
  */
 export function getSecondChanceRailLayout(
   pending: string[],
   signedUp: string[],
   tick: number,
+  signedUpRows: number,
 ): SecondChanceRailLayout {
-  const wide = pending.length > NARROW.pending.perPage;
+  const wide = isWideRail(pending.length);
   const size = wide ? WIDE : NARROW;
   return {
     wide,
-    pending: pageOf(pending, size.pending, tick),
-    signedUp: pageOf(signedUp, size.signedUp, tick),
+    pending: pageOf(pending, pageSize(size.pendingColumns, PENDING_ROWS), tick),
+    signedUp: pageOf(signedUp, pageSize(size.signedUpColumns, signedUpRows), tick),
   };
 }
