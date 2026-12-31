@@ -85,4 +85,34 @@ describe('SecondChanceRail', () => {
     }
     for (const name of ['Al Yu', 'Bo Li']) expect(screen.getByText(name).style.animation).toBe('');
   });
+
+  it('shows as many signed-up names as fit the measured height', () => {
+    const observers = new Map<Element, ResizeObserverCallback>();
+    global.ResizeObserver = class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(element: Element) { observers.set(element, this.callback); }
+      unobserve() {}
+      disconnect() {}
+    };
+    render(
+      <SecondChanceRail signup={{ ...base, pending: named('Player', 4), signed_up: named('Signed', 20), knocked_out: 24 }} />,
+    );
+    const area = screen.getByText('Already signed up').parentElement!.parentElement!;
+    area.style.fontSize = '10px';
+    const measure = (height: number) => act(() => {
+      observers.get(area)!([{ contentRect: { height } } as ResizeObserverEntry], {} as ResizeObserver);
+    });
+    const shown = () => screen.getAllByText(/^Signed \d/).length;
+
+    expect(shown()).toBe(6);
+    // 1.75em header, then 10 rows of 1.63em with 0.125em between them.
+    measure(192);
+    expect(shown()).toBe(20);
+    expect(screen.queryByText(/^\d+ of \d+$/)).not.toBeInTheDocument();
+    measure(190);
+    expect(shown()).toBe(18);
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    measure(20);
+    expect(shown()).toBe(6);
+  });
 });
