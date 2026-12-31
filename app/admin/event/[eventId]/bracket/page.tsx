@@ -37,7 +37,7 @@ export default function BracketPage({
   const [scale, setScale] = useState(100);
   const canvasRef = useRef<BracketCanvasHandle>(null);
   const [hideFinished, setHideFinished] = useHideFinished();
-  const secondChance = useSecondChance(eventId);
+  const secondChance = useSecondChance(eventId, { admin: true });
   const [isPresentationMode, setIsPresentationMode] = useState(false);
 
   // Resolve params

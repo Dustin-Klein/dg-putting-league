@@ -17,6 +17,12 @@ export const changelog: ChangelogRelease[] = [
     date: '2026-12-31',
     sections: [
       {
+        title: 'New',
+        items: [
+          'Organizers can remove a knocked-out player who isn’t interested in the second chance. In the admin’s Present on TV view, move the mouse over the list or tap it, then tap the X beside their name. Undo it right away, or put them back later on the second chance’s page.',
+        ],
+      },
+      {
         title: 'Improved',
         items: [
           'Beside the TV bracket, players already signed up for the second chance now fill the free space, so more names show at once.',

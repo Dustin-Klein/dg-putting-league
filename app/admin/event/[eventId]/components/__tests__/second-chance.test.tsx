@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { EventWithDetails, SecondChanceRoster } from '@/lib/types/event';
-import { SecondChanceRosterPanel } from '../second-chance';
+import { ROSTER_POLL_MS, SecondChanceRosterPanel } from '../second-chance';
 
 const mockToast = jest.fn();
 jest.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
@@ -140,5 +140,96 @@ describe('SecondChanceRosterPanel', () => {
 
     await act(async () => slowRead.resolve(ok(roster())));
     expect(screen.queryByText('Not interested:')).not.toBeInTheDocument();
+  });
+
+  describe('background reads', () => {
+    const removed = () => ok(roster({ pending: [], declined: [ann, bob] }));
+    const advance = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+    const isAnnRemoved = () => screen.queryByRole('button', { name: 'Put back Ann Lee' }) !== null;
+    let visibility: DocumentVisibilityState;
+    const setVisibility = (next: DocumentVisibilityState) => act(async () => {
+      visibility = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      visibility = 'visible';
+      jest.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    });
+
+    it('picks up a removal made elsewhere', async () => {
+      await renderPanel();
+      mockFetch.mockResolvedValueOnce(removed());
+      await advance(ROSTER_POLL_MS);
+      expect(isAnnRemoved()).toBe(true);
+    });
+
+    it('pauses while the tab is hidden and reads once it is shown', async () => {
+      await renderPanel();
+      await setVisibility('hidden');
+      await advance(ROSTER_POLL_MS * 2);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      mockFetch.mockResolvedValueOnce(removed());
+      await setVisibility('visible');
+      expect(isAnnRemoved()).toBe(true);
+    });
+
+    it('stops once sign-up has closed and after unmount', async () => {
+      const { unmount } = await renderPanel();
+      mockFetch.mockResolvedValueOnce(ok(roster({ status: 'bracket', can_sync: false, pending: [], declined: [] })));
+      await advance(ROSTER_POLL_MS);
+      await advance(ROSTER_POLL_MS * 2);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      unmount();
+
+      mockFetch.mockClear();
+      const second = await renderPanel();
+      second.unmount();
+      await advance(ROSTER_POLL_MS * 2);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the lists when a read fails', async () => {
+      await renderPanel();
+      mockFetch.mockResolvedValueOnce(failed('Too many requests')).mockRejectedValueOnce(new TypeError('offline'));
+      await advance(ROSTER_POLL_MS * 2);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      expect(button('Add Ann Lee')).toBeEnabled();
+      expect(button('Put back Bob Roy')).toBeEnabled();
+    });
+
+    it('a failed read does not discard an older one still open', async () => {
+      const { rerender } = await renderPanel();
+      const slowRead = deferred();
+      mockFetch.mockReturnValueOnce(slowRead.promise).mockResolvedValueOnce(failed('Too many requests'));
+      rerender(<SecondChanceRosterPanel event={event([{}])} onPlayersAdded={onPlayersAdded} />);
+      await advance(ROSTER_POLL_MS);
+      await act(async () => slowRead.resolve(removed()));
+      expect(isAnnRemoved()).toBe(true);
+    });
+
+    it('neither starts nor applies a read while a change runs', async () => {
+      await renderPanel();
+      const read = deferred();
+      const change = deferred();
+      mockFetch.mockReturnValueOnce(read.promise).mockReturnValueOnce(change.promise);
+      await advance(ROSTER_POLL_MS);
+      fireEvent.click(button('Put back Bob Roy'));
+      await act(async () => read.resolve(removed()));
+      expect(isAnnRemoved()).toBe(false);
+      await advance(ROSTER_POLL_MS);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+
+      await act(async () => change.resolve(ok(roster({ pending: [ann, bob], declined: [] }))));
+      expect(screen.queryByText('Not interested:')).not.toBeInTheDocument();
+      mockFetch.mockResolvedValueOnce(removed());
+      await advance(ROSTER_POLL_MS);
+      expect(isAnnRemoved()).toBe(true);
+    });
   });
 });

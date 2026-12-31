@@ -61,6 +61,13 @@ export const bracketPlayPage: GuidePage = {
             <Ui>Hide second chance</Ui>. They hide again when the mouse moves away.
           </li>
           <li>
+            If you opened the TV view from the admin <Ui>Full View</Ui>, you can take a knocked-out
+            player who isn’t interested off the list. Move the mouse over the list or tap it, then
+            tap the X beside their name. Tap <Ui>Undo</Ui> if you picked the wrong one, or{' '}
+            <GuideLink to="second-chance#add-second-chance-players">put them back later</GuideLink>.
+            The list stays put while the X buttons show. They hide after 10 seconds.
+          </li>
+          <li>
             Use <Ui>Hide finished</Ui> to focus on remaining matches. Choose <Ui>Auto-fit</Ui> to
             fit the bracket to the screen after zooming manually.
           </li>

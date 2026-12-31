@@ -327,6 +327,8 @@ export function SecondChancePanel({ event }: { event: EventWithDetails }) {
   );
 }
 
+export const ROSTER_POLL_MS = 15_000;
+
 /** On a second-chance event: link back to the main event, and add players as they are knocked out. */
 export function SecondChanceRosterPanel({
   event,
@@ -338,24 +340,62 @@ export function SecondChanceRosterPanel({
   const { toast } = useToast();
   const [roster, setRoster] = useState<SecondChanceRoster | null>(null);
   const [busy, setBusy] = useState<{ playerId: string; action: 'add' | 'putBack' } | null>(null);
-  // Only the newest response is shown, so a slow read can't undo a change made after it.
-  const latest = useRef(0);
+  const isChanging = useRef(false);
+  // Requests are numbered: one older than what is shown is dropped, so a slow read can't undo a change made after it.
+  const issued = useRef(0);
+  const shown = useRef(0);
 
-  const load = useCallback(async () => {
-    const request = ++latest.current;
+  const load = useCallback(async ({ background = false } = {}) => {
+    const request = ++issued.current;
     let next: SecondChanceRoster | null = null;
     try {
       next = await readJson<SecondChanceRoster>(await fetch(`/api/event/${event.id}/second-chance/roster`));
-    } catch {}
-    if (request === latest.current) setRoster(next);
+    } catch {
+      if (background) return;
+    }
+    if (request < shown.current) return;
+    shown.current = request;
+    setRoster(next);
   }, [event.id]);
+
+  /** Drops the reads still open. */
+  const show = (next: SecondChanceRoster) => {
+    shown.current = ++issued.current;
+    setRoster(next);
+  };
+  const startChange = (change: NonNullable<typeof busy>) => {
+    isChanging.current = true;
+    shown.current = ++issued.current;
+    setBusy(change);
+  };
+  const endChange = () => {
+    isChanging.current = false;
+    setBusy(null);
+  };
 
   useEffect(() => {
     load();
   }, [load, event.status, event.players.length]);
 
+  // Players are also marked not interested from the TV view, which changes nothing in `event`.
+  const isSignupOpen = event.parent_event_id !== null
+    && (event.status === 'created' || event.status === 'pre-bracket')
+    && roster?.can_sync !== false;
+  useEffect(() => {
+    if (!isSignupOpen) return;
+    const poll = () => {
+      if (document.visibilityState === 'visible' && !isChanging.current) load({ background: true });
+    };
+    const timer = setInterval(poll, ROSTER_POLL_MS);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [isSignupOpen, load]);
+
   const add = async (player: SecondChancePlayer) => {
-    setBusy({ playerId: player.player_id, action: 'add' });
+    startChange({ playerId: player.player_id, action: 'add' });
     try {
       const next = await readJson<SecondChanceRoster & { added: number }>(
         await fetch(`/api/event/${event.id}/second-chance/roster`, {
@@ -364,26 +404,24 @@ export function SecondChanceRosterPanel({
           body: JSON.stringify({ player_id: player.player_id }),
         })
       );
-      latest.current++;
-      setRoster(next);
+      show(next);
       toast({ title: `Added ${player.full_name}` });
       onPlayersAdded();
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to add player' });
       await load();
     } finally {
-      setBusy(null);
+      endChange();
     }
   };
 
   const putBack = async (player: SecondChancePlayer) => {
-    setBusy({ playerId: player.player_id, action: 'putBack' });
+    startChange({ playerId: player.player_id, action: 'putBack' });
     try {
       const next = await readJson<SecondChanceRoster>(
         await fetch(`/api/event/${event.id}/second-chance/declines/${player.player_id}`, { method: 'DELETE' })
       );
-      latest.current++;
-      setRoster(next);
+      show(next);
       // They may have been entered, or their knockout reset, since this roster loaded.
       const isPending = next.pending.some(({ player_id }) => player_id === player.player_id);
       toast({
@@ -395,7 +433,7 @@ export function SecondChanceRosterPanel({
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to put player back' });
       await load();
     } finally {
-      setBusy(null);
+      endChange();
     }
   };
 

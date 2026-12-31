@@ -120,7 +120,15 @@ export function PresentationView({
             />
           </div>
         </div>
-        {railSignup && <SecondChanceRail signup={railSignup} accessCode={accessCode} />}
+        {railSignup && (
+          // Keyed so names held still for removal never outlive their second chance.
+          <SecondChanceRail
+            key={railSignup.second_chance_id}
+            signup={railSignup}
+            accessCode={accessCode}
+            onRemove={secondChance.remove}
+          />
+        )}
       </div>
       <PresentationLegend />
     </div>
