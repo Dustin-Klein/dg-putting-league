@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import Link from 'next/link';
 import type { Team } from '@/lib/types/team';
 import type { BracketWithTeams } from '@/lib/types/bracket';
+import { PlayerLink, PlayerNames } from '@/components/player-link';
 import { PoolBadge } from '@/components/pool-badge';
 import { sortBySlot } from '@/lib/utils/team-utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -182,7 +182,7 @@ export function ResultsDisplay({ eventId, aside, memberAccessory }: ResultsDispl
                   {first && <Trophy className="size-4" aria-hidden="true" />}
                   {formatPlacement(placement.place)}
                 </span>
-                <span className="text-[17px] font-bold">{teamName(placement.team)}</span>
+                <span className="text-[17px] font-bold"><TeamName team={placement.team} /></span>
                 <span className="text-sm text-muted-foreground">
                   Seed {placement.team.seed} · {placement.eliminatedIn}
                 </span>
@@ -230,16 +230,9 @@ export function ResultsDisplay({ eventId, aside, memberAccessory }: ResultsDispl
                         {members.map((member) => (
                           <div key={member.event_player_id} className="flex items-center gap-2 font-semibold">
                             <PoolBadge pool={member.event_player.pool} className="text-[11px]" />
-                            {member.event_player.player.player_number ? (
-                              <Link
-                                href={`/player/${member.event_player.player.player_number}`}
-                                className="hover:underline"
-                              >
-                                {member.event_player.player.full_name}
-                              </Link>
-                            ) : (
-                              <span>{member.event_player.player.full_name}</span>
-                            )}
+                            <PlayerLink playerNumber={member.event_player.player.player_number}>
+                              {member.event_player.player.full_name}
+                            </PlayerLink>
                             {memberAccessory?.(member.event_player_id)}
                           </div>
                         ))}
@@ -269,7 +262,10 @@ export function ResultsDisplay({ eventId, aside, memberAccessory }: ResultsDispl
   );
 }
 
-function teamName(team: Team): string {
-  const names = sortBySlot(team.team_members ?? []).map((member) => member.event_player.player.full_name);
-  return names.length > 0 ? names.join(' & ') : team.pool_combo || `Seed ${team.seed}`;
+function TeamName({ team }: { team: Team }) {
+  const players = sortBySlot(team.team_members ?? []).map(({ event_player: { player } }) => ({
+    name: player.full_name,
+    player_number: player.player_number,
+  }));
+  return players.length > 0 ? <PlayerNames players={players} /> : team.pool_combo || `Seed ${team.seed}`;
 }

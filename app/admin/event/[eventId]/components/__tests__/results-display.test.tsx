@@ -61,6 +61,31 @@ describe('ResultsDisplay', () => {
     expect(screen.queryByRole('columnheader', { name: 'Payout' })).not.toBeInTheDocument();
   });
 
+  it('links each player on the podium and in the results table', async () => {
+    const member = (slot: number, full_name: string, player_number: number | null) => ({
+      event_player_id: `ep-${full_name}`, slot, event_player: { pool: null, player: { full_name, player_number } },
+    });
+    respond({
+      ...bracket,
+      participantTeamMap: {
+        ...bracket.participantTeamMap,
+        2: { ...team(2), team_members: [member(2, 'Pat', 7), member(1, 'Sam', 184)] },
+        4: { ...team(4), team_members: [member(1, 'Lee', null)] },
+      },
+    }, { ok: true, status: 200, body: null });
+
+    render(<ResultsDisplay eventId="event-1" />);
+
+    const podium = await screen.findByRole('region', { name: 'Podium' });
+    expect(podium).toHaveTextContent('Sam & Pat');
+    expect(podium).toHaveTextContent('Team 1');
+    for (const area of [podium, screen.getByRole('table')]) {
+      expect(within(area).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]))
+        .toEqual([['Sam', '/player/184'], ['Pat', '/player/7']]);
+      expect(within(area).getByText(/Lee/)).toBeInTheDocument();
+    }
+  });
+
   it('shows the stored places of an event completed under an earlier ranking', async () => {
     respond({
       ...bracket,

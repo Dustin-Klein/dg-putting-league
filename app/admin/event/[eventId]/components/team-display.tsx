@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PlayerLink } from '@/components/player-link';
 import { PoolBadge } from '@/components/pool-badge';
 import { EventWithDetails } from '@/lib/types/event';
 import type { Team, TeamMember } from '@/lib/types/team';
@@ -36,6 +37,8 @@ export function TeamDisplay({ event, isAdmin = false, onChanged }: TeamDisplayPr
   const slotHeaders = sortBySlot(teams[0]?.team_members ?? []).map((member) =>
     poolLabel(member.event_player.pool) ?? (event.team_size === 1 ? 'Player' : `Player ${member.slot}`)
   );
+  // Let each ten-team column stack its members when the names would be squeezed out.
+  const memberLayout = event.team_size > 2 ? '@4xl:flex-row' : '@md:flex-row';
 
   if (teams.length === 0) {
     return (
@@ -61,77 +64,86 @@ export function TeamDisplay({ event, isAdmin = false, onChanged }: TeamDisplayPr
         </Badge>
       </div>
 
-      <div className="grid grid-flow-col auto-cols-fr gap-x-4 gap-y-1" style={{ gridTemplateRows: `auto repeat(${Math.min(teams.length, 10)}, minmax(0, 1fr))` }}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] gap-4">
         {Array.from({ length: Math.ceil(teams.length / 10) }, (_, colIndex) => {
           const columnTeams = teams.slice(colIndex * 10, (colIndex + 1) * 10);
-          return [
-            <div key={`header-${colIndex}`} className="flex items-center gap-2 px-2.5 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              <span className="w-7 shrink-0">Seed</span>
-              {slotHeaders.map((header) => (
-                <span key={header} className="flex-1 text-center">{header}</span>
-              ))}
-              <span className="w-10 text-right shrink-0">Total</span>
-              {canSubstitute && <span className="w-8 shrink-0" aria-hidden="true" />}
-            </div>,
-            ...columnTeams.map((team) => {
-              const members = sortBySlot(team.team_members);
-              const hasScore = (member: TeamMember) =>
-                member.event_player.scoring_method !== 'default' && member.event_player.pfa_score != null;
-              const combinedScore = members.reduce((sum, member) => sum + (member.event_player.pfa_score ?? 0), 0);
-
-              return (
-                <div key={team.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded border bg-card text-card-foreground text-sm">
-                  <span className="font-score text-base font-bold text-primary tabular-nums w-7 shrink-0">#{team.seed}</span>
-                  {members.map((member) => {
-                    const subbedFor = team.substitutions?.findLast((sub) => sub.in_event_player_id === member.event_player_id);
-                    return (
-                    <div key={member.event_player_id} className="flex items-center gap-1 min-w-0 flex-1">
-                      <PoolBadge
-                        pool={member.event_player.pool}
-                        className="h-4 w-4 p-0 flex items-center justify-center text-[9px] shrink-0"
-                      />
-                      <span className="truncate font-medium" title={subbedFor ? `${subbedFor.out_player_name} → ${member.event_player.player.full_name}` : undefined}>
-                        {member.event_player.player.full_name}
-                      </span>
-                      {subbedFor && (
-                        <span
-                          className="shrink-0 rounded bg-info/15 px-1 text-[9px] font-bold tracking-wide text-info uppercase"
-                          title={`Substituted in for ${subbedFor.out_player_name}`}
-                        >
-                          Sub
-                          <span className="sr-only"> for {subbedFor.out_player_name}</span>
-                        </span>
-                      )}
-                      <span className="text-[10px] text-muted-foreground shrink-0">
-                        ({hasScore(member) ? member.event_player.pfa_score!.toFixed(2) : 'X'})
-                      </span>
-                      {event.handicap_enabled && <EntryZoneCell entry={member.event_player} compact />}
-                    </div>
-                    );
-                  })}
-                  <span className="font-score tabular-nums font-bold text-xs shrink-0 w-10 text-right">
-                    {members.every(hasScore) ? (
-                      combinedScore.toFixed(2)
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </span>
-                  {canSubstitute && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 shrink-0"
-                      onClick={() => setSubstituteTeam(team)}
-                      aria-label={`Substitute a player on seed ${team.seed}`}
-                      title="Substitute a player"
-                    >
-                      <ArrowLeftRight className="size-4" />
-                    </Button>
-                  )}
+          return (
+            <div key={colIndex} className="@container space-y-1">
+              <div className="flex items-center gap-2 px-2.5 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <span className="w-7 shrink-0">Seed</span>
+                <div className={`flex min-w-0 flex-1 flex-col gap-x-2 ${memberLayout}`}>
+                  {slotHeaders.map((header) => (
+                    <span key={header} className="flex-1 text-center">{header}</span>
+                  ))}
                 </div>
-              );
-            }),
-          ];
+                <span className="w-10 text-right shrink-0">Total</span>
+                {canSubstitute && <span className="w-8 shrink-0" aria-hidden="true" />}
+              </div>
+              {columnTeams.map((team) => {
+                const members = sortBySlot(team.team_members);
+                const hasScore = (member: TeamMember) =>
+                  member.event_player.scoring_method !== 'default' && member.event_player.pfa_score != null;
+                const combinedScore = members.reduce((sum, member) => sum + (member.event_player.pfa_score ?? 0), 0);
+
+                return (
+                  <div key={team.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded border bg-card text-card-foreground text-sm">
+                    <span className="font-score text-base font-bold text-primary tabular-nums w-7 shrink-0">#{team.seed}</span>
+                    <div className={`flex min-w-0 flex-1 flex-col gap-2 ${memberLayout}`}>
+                      {members.map((member) => {
+                        const subbedFor = team.substitutions?.findLast((sub) => sub.in_event_player_id === member.event_player_id);
+                        return (
+                          <div key={member.event_player_id} className={`flex items-center gap-1 min-w-0 flex-1 ${event.handicap_enabled ? 'flex-wrap' : ''}`}>
+                            <PoolBadge
+                              pool={member.event_player.pool}
+                              className="h-4 w-4 p-0 flex items-center justify-center text-[9px] shrink-0"
+                            />
+                            <span className="truncate font-medium" title={subbedFor ? `${subbedFor.out_player_name} → ${member.event_player.player.full_name}` : undefined}>
+                              {/* The truncating parent clips an outer focus ring. */}
+                              <PlayerLink playerNumber={member.event_player.player.player_number} className="focus-visible:ring-inset">
+                                {member.event_player.player.full_name}
+                              </PlayerLink>
+                            </span>
+                            {subbedFor && (
+                              <span
+                                className="shrink-0 rounded bg-info/15 px-1 text-[9px] font-bold tracking-wide text-info uppercase"
+                                title={`Substituted in for ${subbedFor.out_player_name}`}
+                              >
+                                Sub
+                                <span className="sr-only"> for {subbedFor.out_player_name}</span>
+                              </span>
+                            )}
+                            <span className="text-[10px] text-muted-foreground shrink-0">
+                              ({hasScore(member) ? member.event_player.pfa_score!.toFixed(2) : 'X'})
+                            </span>
+                            {event.handicap_enabled && <EntryZoneCell entry={member.event_player} compact />}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <span className="font-score tabular-nums font-bold text-xs shrink-0 w-10 text-right">
+                      {members.every(hasScore) ? (
+                        combinedScore.toFixed(2)
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </span>
+                    {canSubstitute && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 shrink-0"
+                        onClick={() => setSubstituteTeam(team)}
+                        aria-label={`Substitute a player on seed ${team.seed}`}
+                        title="Substitute a player"
+                      >
+                        <ArrowLeftRight className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
         })}
       </div>
 

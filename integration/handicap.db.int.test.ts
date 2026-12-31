@@ -778,6 +778,10 @@ describe('evaluation at event completion', () => {
       }
       expect(handicapSummary?.moved_up).toHaveLength(promoted.length);
       expect(handicapSummary?.flagged).toHaveLength(demoted.length);
+      for (const entry of [...handicapSummary!.moved_up, ...handicapSummary!.flagged]) {
+        const [player] = await tx.select().from(players).where(eq(players.id, entry.player_id));
+        expect(entry).toMatchObject({ player_name: player.full_name, player_number: player.player_number });
+      }
       expect(await openSuggestions(tx, leagueId)).toHaveLength(demoted.length);
 
       // The promoted period's history quotes the stats that caused the move.

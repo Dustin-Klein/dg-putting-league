@@ -937,6 +937,7 @@ export async function listOpenSuggestions(
 
 export interface EventEvaluationRow extends ZoneEvaluation {
   player_name: string;
+  player_number: number;
   /** Zone of the period this event's evaluation opened, if it moved the player. */
   new_zone: number | null;
 }
@@ -945,6 +946,7 @@ export async function getEventEvaluations(ex: Executor, eventId: string): Promis
   const rows = await ex.select({
     evaluation: player_zone_evaluations,
     player_name: players.full_name,
+    player_number: players.player_number,
     new_zone: player_zone_periods.zone,
   }).from(player_zone_evaluations)
     .innerJoin(players, eq(players.id, player_zone_evaluations.player_id))
@@ -955,7 +957,12 @@ export async function getEventEvaluations(ex: Executor, eventId: string): Promis
     ))
     .where(eq(player_zone_evaluations.event_id, eventId))
     .orderBy(asc(players.full_name));
-  return rows.map((row) => ({ ...mapEvaluation(row.evaluation), player_name: row.player_name, new_zone: row.new_zone }));
+  return rows.map((row) => ({
+    ...mapEvaluation(row.evaluation),
+    player_name: row.player_name,
+    player_number: row.player_number,
+    new_zone: row.new_zone,
+  }));
 }
 
 // ---------------------------------------------------------------------------
