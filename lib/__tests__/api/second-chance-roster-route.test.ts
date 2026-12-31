@@ -29,7 +29,7 @@ describe('second-chance read and sync routes', () => {
   });
 
   it('returns the roster and syncs through the service', async () => {
-    const roster = { parent_event_id: 'p', parent_status: 'bracket' as const, status: 'created' as const, pending: [], not_eliminated: [], can_sync: true };
+    const roster = { parent_event_id: 'p', parent_status: 'bracket' as const, status: 'created' as const, pending: [], declined: [], not_eliminated: [], can_sync: true };
     jest.mocked(getSecondChanceRoster).mockResolvedValue(roster);
     jest.mocked(syncSecondChancePlayers).mockResolvedValue({ ...roster, added: 2 });
     expect(await (await getRoster(request('GET'), params)).json()).toEqual(roster);
@@ -41,7 +41,7 @@ describe('second-chance read and sync routes', () => {
 
   it('adds one player when player_id is given', async () => {
     const playerId = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f';
-    jest.mocked(syncSecondChancePlayers).mockResolvedValue({ parent_event_id: 'p', parent_status: 'bracket', status: 'created', pending: [], not_eliminated: [], can_sync: true, added: 1 });
+    jest.mocked(syncSecondChancePlayers).mockResolvedValue({ parent_event_id: 'p', parent_status: 'bracket', status: 'created', pending: [], declined: [], not_eliminated: [], can_sync: true, added: 1 });
     const response = await sync(request('POST', JSON.stringify({ player_id: playerId })), params);
     expect(response.status).toBe(200);
     expect(syncSecondChancePlayers).toHaveBeenCalledWith('e1', playerId);

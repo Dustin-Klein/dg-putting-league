@@ -8,6 +8,7 @@ import * as eventDb from '@/lib/repositories/event-repository.db';
 import * as eventPlayerDb from '@/lib/repositories/event-player-repository.db';
 import * as eventPlacementDb from '@/lib/repositories/event-placement-repository.db';
 import * as bracketDb from '@/lib/repositories/bracket-repository.db';
+import * as declineDb from '@/lib/repositories/second-chance-decline-repository.db';
 import * as teamDb from '@/lib/repositories/team-repository.db';
 import * as playerDb from '@/lib/repositories/player-repository.db';
 import * as handicapDb from '@/lib/repositories/handicap-repository.db';
@@ -93,9 +94,18 @@ async function withNames(ex: Executor, playerIds: string[]): Promise<SecondChanc
   return names.sort((a, b) => a.full_name.localeCompare(b.full_name));
 }
 
-async function pendingPlayers(ex: Executor, eventId: string, eligible: string[], entered: string[]) {
-  const excluded = new Set([...entered, ...await teamDb.getSubstitutedOutPlayerIds(ex, eventId)]);
-  return eligible.filter(id => !excluded.has(id));
+async function unenteredPlayers(ex: Executor, eventId: string, eligible: string[], entered: string[]) {
+  const [substituted, declines] = await Promise.all([
+    teamDb.getSubstitutedOutPlayerIds(ex, eventId),
+    declineDb.getDeclinedPlayerIds(ex, eventId),
+  ]);
+  const excluded = new Set([...entered, ...substituted]);
+  const declined = new Set(declines);
+  const available = eligible.filter(id => !excluded.has(id));
+  return {
+    pending: available.filter(id => !declined.has(id)),
+    declined: available.filter(id => declined.has(id)),
+  };
 }
 
 export async function getSecondChanceSignup(parentEventId: string): Promise<SecondChanceSignup | null> {
@@ -119,7 +129,7 @@ export async function getSecondChanceSignup(parentEventId: string): Promise<Seco
   const entered = event.players.filter(({ id }) => !excluded.has(id)).map(({ player_id }) => player_id);
   const main = new Set(mainIds);
   const signedUp = entered.filter(id => main.has(id));
-  const pending = await pendingPlayers(pg, child.id, eligible, entered);
+  const { pending } = await unenteredPlayers(pg, child.id, eligible, entered);
   const [pendingNames, signedUpNames] = await Promise.all([
     withNames(pg, pending.filter(id => main.has(id))),
     withNames(pg, signedUp),
@@ -147,11 +157,15 @@ async function rosterOf(
   const eligibleSet = new Set(eligible);
   const mainEventSet = new Set(inMainEvent);
   const canSync = child.status === 'created' || child.status === 'pre-bracket';
+  const { pending, declined } = canSync
+    ? await unenteredPlayers(ex, child.id, eligible, entered)
+    : { pending: [], declined: [] };
   return {
     parent_event_id: parent.id,
     parent_status: parent.status,
     status: child.status,
-    pending: canSync ? await withNames(ex, await pendingPlayers(ex, child.id, eligible, entered)) : [],
+    pending: await withNames(ex, pending),
+    declined: await withNames(ex, declined),
     not_eliminated: canSync ? await withNames(ex, entered.filter((id) => mainEventSet.has(id) && !eligibleSet.has(id))) : [],
     can_sync: canSync,
   };
@@ -161,6 +175,36 @@ async function rosterOf(
 export async function getSecondChanceRoster(eventId: string): Promise<SecondChanceRoster> {
   const { pg } = await authorizeEventAdmin(eventId);
   return rosterOf(pg, await requireSecondChanceLink(pg, eventId));
+}
+
+export async function setSecondChanceDecline(
+  eventId: string,
+  playerId: string,
+  declined: boolean
+): Promise<SecondChanceRoster> {
+  const { pg } = await authorizeEventAdmin(eventId);
+  const link = await requireSecondChanceLink(pg, eventId);
+  return withTransaction(pg, async tx => {
+    await lockEvents(tx, [link.parent_event_id, link.id]);
+    const child = await eventDb.getEventLink(tx, link.id, { lock: 'share' });
+    if (!child) throw new NotFoundError('Event not found');
+    if (child.status !== 'created' && child.status !== 'pre-bracket') {
+      throw new BadRequestError('Signups can only be changed before the second-chance bracket starts');
+    }
+
+    if (!declined) await declineDb.deleteDecline(tx, child.id, playerId);
+    const roster = await rosterOf(tx, { ...child, parent_event_id: link.parent_event_id });
+    if (!declined || roster.declined.some(player => player.player_id === playerId)) return roster;
+
+    const player = roster.pending.find(player => player.player_id === playerId);
+    if (!player) throw new BadRequestError('That player is not awaiting second-chance signup');
+    await declineDb.insertDecline(tx, child.id, playerId);
+    return {
+      ...roster,
+      pending: roster.pending.filter(p => p.player_id !== playerId),
+      declined: [...roster.declined, player].sort((a, b) => a.full_name.localeCompare(b.full_name)),
+    };
+  });
 }
 
 /**
@@ -194,8 +238,8 @@ export async function syncSecondChancePlayers(
 
     const entered = await playerDb.getPlayerIdsInEvent(tx, eventId);
     const eligible = await eligibleSecondChancePlayerIds(tx, parent);
-    const pending = await pendingPlayers(tx, eventId, eligible, entered);
-    if (playerId !== undefined && !pending.includes(playerId)) {
+    const { pending, declined } = await unenteredPlayers(tx, eventId, eligible, entered);
+    if (playerId !== undefined && !pending.includes(playerId) && !declined.includes(playerId)) {
       throw new BadRequestError(entered.includes(playerId)
         ? 'That player is already entered'
         : eligible.includes(playerId)
