@@ -123,6 +123,11 @@ export interface SecondChanceSignup {
   entry_fee: number | null;
 }
 
+export interface SecondChanceAdminSignup extends SecondChanceSignup {
+  second_chance_id: string;
+  pending_players: SecondChancePlayer[];
+}
+
 export interface SecondChancePlayer {
   player_id: string;
   full_name: string;

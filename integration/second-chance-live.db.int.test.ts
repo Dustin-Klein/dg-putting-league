@@ -12,6 +12,7 @@ import { withTransaction } from '@/lib/db/tx';
 import { createSecondChanceEvent, updateEventSettingsTx } from '@/lib/services/event/event-service';
 import {
   eligibleSecondChancePlayerIds,
+  getSecondChanceAdminSignup,
   getSecondChanceRoster,
   getSecondChanceSummary,
   getSecondChanceSignup,
@@ -81,12 +82,14 @@ describe('second chance during bracket play', () => {
       mockAuth.pg = tx;
       const { eventId } = await seedBracket(tx, { teams: 4 });
       expect(await getSecondChanceSignup(eventId)).toBeNull();
+      expect(await getSecondChanceAdminSignup(eventId)).toBeNull();
       const child = await createSecondChanceEvent(eventId, { access_code: accessCode() });
       const empty = { pending: [], signed_up: [], knocked_out: 0, other_signups: 0, entry_fee: null };
       expect(await getSecondChanceSignup(eventId)).toEqual(empty);
       for (const status of ['bracket', 'completed'] as const) {
         await tx.update(events).set({ status }).where(eq(events.id, child.id));
         expect(await getSecondChanceSignup(eventId)).toBeNull();
+        expect(await getSecondChanceAdminSignup(eventId)).toBeNull();
         expect(await getSecondChanceSignup(child.id)).toBeNull();
       }
       await tx.update(events).set({ status: 'pre-bracket', entry_fee_per_player: '7.50' }).where(eq(events.id, child.id));
@@ -228,7 +231,11 @@ describe('second chance during bracket play', () => {
       const restored = await mark(false);
       expect(restored).toMatchObject({ pending: [first, other], declined: [] });
       expect(await mark(false)).toEqual(restored);
-      expect((await getSecondChanceSignup(eventId))?.pending).toEqual([first.full_name, other.full_name]);
+      const signup = await getSecondChanceSignup(eventId);
+      expect(signup?.pending).toEqual([first.full_name, other.full_name]);
+      expect(await getSecondChanceAdminSignup(eventId)).toEqual({
+        ...signup, second_chance_id: child.id, pending_players: [first, other],
+      });
 
       await tx.update(events).set({ status: 'pre-bracket' }).where(eq(events.id, child.id));
       await mark(true);
