@@ -136,6 +136,7 @@ export interface PlayerInTeam {
   putt_distance_ft: number;
   player: {
     id: string;
+    player_number: number;
     full_name: string;
     nickname: string | null;
   };

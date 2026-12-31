@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { Match } from 'brackets-model';
-import type { PublicMatchDetails } from '@/lib/types/scoring';
+import type { PublicMatchDetails, TeamWithPlayers } from '@/lib/types/scoring';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2 } from 'lucide-react';
+import { PlayerLink, PlayerNames } from '@/components/player-link';
 import { ZoneBadge } from '@/components/zone-badge';
 import { cn } from '@/lib/utils/utils';
 import { poolLabel, sortBySlot } from '@/lib/utils/team-utils';
@@ -21,6 +22,8 @@ interface MatchResultsDialogProps {
   eventId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Link players' names to their pages. */
+  linkPlayers?: boolean;
 }
 
 export function MatchResultsDialog({
@@ -28,6 +31,7 @@ export function MatchResultsDialog({
   eventId,
   open,
   onOpenChange,
+  linkPlayers = false,
 }: MatchResultsDialogProps) {
   const [matchDetails, setMatchDetails] = useState<PublicMatchDetails | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -96,6 +100,15 @@ export function MatchResultsDialog({
     return total;
   };
 
+  const teamName = (team: TeamWithPlayers | null) =>
+    linkPlayers && team?.players.length ? (
+      <PlayerNames
+        players={sortBySlot(team.players).map(({ player }) => ({ name: player.full_name, player_number: player.player_number }))}
+      />
+    ) : (
+      team?.pool_combo
+    );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-4xl">
@@ -120,7 +133,7 @@ export function MatchResultsDialog({
                 <div className="flex items-center justify-around gap-3 text-center">
                   <div className="min-w-0 flex-1 break-words">
                     <div className="text-sm text-muted-foreground mb-1">
-                      #{matchDetails.team_one?.seed} {matchDetails.team_one?.pool_combo}
+                      #{matchDetails.team_one?.seed} {teamName(matchDetails.team_one)}
                     </div>
                     <div className={cn(
                       "text-4xl font-score tabular-nums font-bold",
@@ -132,7 +145,7 @@ export function MatchResultsDialog({
                   <div className="text-2xl text-muted-foreground">vs</div>
                   <div className="min-w-0 flex-1 break-words">
                     <div className="text-sm text-muted-foreground mb-1">
-                      #{matchDetails.team_two?.seed} {matchDetails.team_two?.pool_combo}
+                      #{matchDetails.team_two?.seed} {teamName(matchDetails.team_two)}
                     </div>
                     <div className={cn(
                       "text-4xl font-score tabular-nums font-bold",
@@ -183,14 +196,18 @@ export function MatchResultsDialog({
                                 colSpan={frameNumbers.length + 2}
                                 className="p-2 text-xs font-semibold text-muted-foreground"
                               >
-                                {matchDetails.team_one.pool_combo}
+                                {teamName(matchDetails.team_one)}
                               </td>
                             </tr>
                             {sortBySlot(matchDetails.team_one.players).map((player) => (
                               <tr key={player.event_player_id} className="border-b">
                                 <td className="p-3">
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span className="font-medium">{player.player.full_name}</span>
+                                    <span className="font-medium">
+                                      <PlayerLink playerNumber={linkPlayers ? player.player.player_number : null}>
+                                        {player.player.full_name}
+                                      </PlayerLink>
+                                    </span>
                                     <ZoneBadge zone={player.zone} distanceFt={player.putt_distance_ft} size="sm" />
                                   </div>
                                   {player.pool && (
@@ -228,14 +245,18 @@ export function MatchResultsDialog({
                                 colSpan={frameNumbers.length + 2}
                                 className="p-2 text-xs font-semibold text-muted-foreground"
                               >
-                                {matchDetails.team_two.pool_combo}
+                                {teamName(matchDetails.team_two)}
                               </td>
                             </tr>
                             {sortBySlot(matchDetails.team_two.players).map((player) => (
                               <tr key={player.event_player_id} className="border-b">
                                 <td className="p-3">
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span className="font-medium">{player.player.full_name}</span>
+                                    <span className="font-medium">
+                                      <PlayerLink playerNumber={linkPlayers ? player.player.player_number : null}>
+                                        {player.player.full_name}
+                                      </PlayerLink>
+                                    </span>
                                     <ZoneBadge zone={player.zone} distanceFt={player.putt_distance_ft} size="sm" />
                                   </div>
                                   {player.pool && (
