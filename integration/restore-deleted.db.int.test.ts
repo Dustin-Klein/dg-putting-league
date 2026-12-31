@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import postgres from 'postgres';
 import { desc, eq, sql } from 'drizzle-orm';
 import { deletion_copies, events, frame_results, league_admins, leagues, match_frames, players,
-  player_zone_evaluations, player_zone_periods, qualification_rounds } from '@/lib/db/schema';
+  player_zone_evaluations, player_zone_periods, qualification_rounds, second_chance_declines } from '@/lib/db/schema';
 import type { Tx } from '@/lib/db/tx';
 import { deleteEventTx } from '@/lib/services/event/event-service';
 import { deleteLeagueTx, lockLeagueForDelete } from '@/lib/services/league/league-service';
@@ -50,6 +50,23 @@ it.each(['event', 'league'])('restores exact rows for a completed handicap %s co
       where x.id = ${id} and y.id = ${again} and not
         (a.value @> (y.rows -> a.key) and a.value <@ (y.rows -> a.key))`);
     expect(differences).toEqual([]);
+  }));
+
+it.each(['event', 'league'])('restores who declined a second chance from a %s copy', kind =>
+  withRollback(db, async tx => {
+    const { eventId, leagueId, playerIds } = await seedEvent(tx, { players: 2 });
+    const child = await seedEvent(tx, { leagueId, players: 0 });
+    await tx.update(events).set({ parent_event_id: eventId, link_type: 'second_chance' }).where(eq(events.id, child.eventId));
+    const declines = () => tx.select().from(second_chance_declines)
+      .where(eq(second_chance_declines.event_id, child.eventId)).orderBy(second_chance_declines.player_id);
+    await tx.insert(second_chance_declines).values(playerIds.map(player_id => ({ event_id: child.eventId, player_id })));
+    const before = await declines();
+    expect(before).toHaveLength(2);
+    const league = kind === 'league';
+    const id = await remove(tx, league ? leagueId : child.eventId, league);
+    expect(await declines()).toEqual([]);
+    await restore(tx, id);
+    expect(await declines()).toEqual(before);
   }));
 
 it.each([true, false])('shares a hand-entered frame across leagues (reverse %s)', reverse =>
@@ -173,10 +190,11 @@ it('checks schema drift and rolls back a late constraint failure', () => withRol
   expect(failure.message).not.toContain(seed.accessCode);
   expect(failure.cause).toBeUndefined();
   expect(await tx.select().from(events).where(eq(events.id, seed.eventId))).toHaveLength(0);
-  const older = await alterCopy(tx, id, sql`(rows #- '{events,0,bonus_point_enabled}' #- '{events,0,location}' #- '{events,0,qualification_distance_ft}') - 'lane_loans'`);
+  const older = await alterCopy(tx, id, sql`(rows #- '{events,0,bonus_point_enabled}' #- '{events,0,location}' #- '{events,0,qualification_distance_ft}') - 'lane_loans' - 'second_chance_declines'`);
   const { report } = await restore(tx, older);
   expect(report.filter(line => line.includes('events.location'))).toEqual(['events.location is newer than this copy, restoring as NULL']);
   expect(report).toContain('lane_loans is newer than this copy, treating as empty');
+  expect(report).toContain('second_chance_declines is newer than this copy, treating as empty');
   expect(await tx.select().from(events).where(eq(events.id, seed.eventId)))
     .toMatchObject([{ location: null, qualification_distance_ft: null, bonus_point_enabled: true }]);
 }));

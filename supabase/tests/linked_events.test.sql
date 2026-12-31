@@ -145,5 +145,16 @@ SELECT table_privs_are('putting_league', 'lane_loans', r, ARRAY[]::text[])
 FROM unnest(ARRAY['anon', 'authenticated']) AS r;
 SELECT table_privs_are('putting_league', 'lane_loans', 'app_server', ARRAY['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
 
+-- ---------------------------------------------------------------------------
+-- second_chance_declines: server-only
+-- ---------------------------------------------------------------------------
+
+SELECT table_privs_are('putting_league', 'second_chance_declines', r, ARRAY[]::text[])
+FROM unnest(ARRAY['anon', 'authenticated']) AS r;
+SELECT table_privs_are('putting_league', 'second_chance_declines', 'app_server', ARRAY['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+SELECT ok(relrowsecurity, 'second_chance_declines has RLS enabled')
+FROM pg_class WHERE oid = 'putting_league.second_chance_declines'::regclass;
+SELECT policies_are('putting_league', 'second_chance_declines', ARRAY[]::name[]);
+
 SELECT * FROM finish();
 ROLLBACK;
