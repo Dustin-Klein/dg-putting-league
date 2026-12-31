@@ -30,7 +30,9 @@ it('opens the linked profile', async () => {
 it('names an open report and links to that profile', async () => {
   mockState.mockResolvedValue({ ...NONE, report: { id: 'report-1', status: 'open', player } });
   render(await MyPlayerPage());
-  expect(screen.getByText(/You reported that Jamie Fox \(#184\) is you/)).toBeInTheDocument();
+  const name = screen.getByRole('link', { name: 'Jamie Fox' });
+  expect(name).toHaveAttribute('href', '/player/184');
+  expect(name.parentElement).toHaveTextContent('You reported that Jamie Fox (#184) is you.');
   expect(screen.getByRole('link', { name: 'View profile' })).toHaveAttribute('href', '/player/184');
 });
 

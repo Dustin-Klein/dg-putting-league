@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CalendarDays, MapPin, Users } from 'lucide-react';
+import { PlayerNames } from '@/components/player-link';
 import { PoolBadge } from '@/components/pool-badge';
 import { EventStatusBadge } from '@/components/status-badge';
 import { formatDisplayDate } from '@/lib/utils/date-utils';
@@ -67,7 +68,9 @@ export function OngoingEvents({ ongoingEvents }: OngoingEventsProps) {
                       Pool <PoolBadge pool={event.pool} />
                     </span>
                   )}
-                  {event.teammateName && <span>with {event.teammateName}</span>}
+                  {event.teammateName && (
+                    <span>with {event.teammates?.length ? <PlayerNames players={event.teammates} /> : event.teammateName}</span>
+                  )}
                 </span>
               )}
             </div>

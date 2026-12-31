@@ -50,6 +50,7 @@ function event(overrides: Partial<PlayerEventHistory>): PlayerEventHistory {
     losses: 1,
     teammateId: null,
     teammateName: 'Sam Ortiz',
+    teammates: [{ name: 'Sam Ortiz', player_number: 7 }],
     seed: null,
     ...overrides,
   };
@@ -87,7 +88,7 @@ const history = [
   event({ eventId: 'e1', eventDate: '2026-12-08' }),
   event({ eventId: 'e2', eventDate: '2026-12-01', placement: 1 }),
   event({ eventId: 'e3', eventDate: '2026-12-03', leagueId: 'l2', leagueName: 'Thursday Doubles' }),
-  event({ eventId: 'e4', eventDate: '2025-03-04', leagueId: 'l3', leagueName: 'Winter Indoor 2025', teammateName: 'Lee Park' }),
+  event({ eventId: 'e4', eventDate: '2025-03-04', leagueId: 'l3', leagueName: 'Winter Indoor 2025', teammateName: 'Lee Park', teammates: [{ name: 'Lee Park', player_number: 9 }] }),
 ];
 
 function profile(overrides: Partial<PlayerProfile> = {}): PlayerProfile {
@@ -182,6 +183,7 @@ describe('PlayerProfileView', () => {
               pool: null,
               teammateId: null,
               teammateName: null,
+              teammates: [],
               seed: null,
             },
           ],
@@ -316,7 +318,8 @@ describe('PlayerProfileView', () => {
               eventStatus: 'bracket',
               pool: 'A',
               teammateId: null,
-              teammateName: 'Sam Ortiz',
+              teammateName: 'Sam Ortiz & Ana Diaz',
+              teammates: [{ name: 'Sam Ortiz', player_number: 7 }, { name: 'Ana Diaz', player_number: 8 }],
               seed: null,
             },
           ],
@@ -325,5 +328,42 @@ describe('PlayerProfileView', () => {
     );
     const card = screen.getByRole('region', { name: 'Playing now: Tuesday Putts' });
     expect(within(card).getByRole('link', { name: 'View live event' })).toHaveAttribute('href', '/event/live/bracket');
+    expect(card).toHaveTextContent('with Sam Ortiz & Ana Diaz');
+    expect(within(card).getByRole('link', { name: 'Sam Ortiz' })).toHaveAttribute('href', '/player/7');
+    expect(within(card).getByRole('link', { name: 'Ana Diaz' })).toHaveAttribute('href', '/player/8');
+    const banner = screen.getAllByRole('link').filter((link) => link.textContent?.includes('with Sam Ortiz & Ana Diaz'));
+    expect(banner).toHaveLength(1);
+    expect(within(banner[0]).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps teammate labels when an older profile response omits the teammate list', () => {
+    const previous = event({ teammates: undefined });
+    const data = profile({
+      eventHistory: [previous],
+      ongoingEvents: [{ ...previous, eventId: 'live', eventStatus: 'bracket' }],
+    });
+    render(<Harness data={data} />);
+    for (const name of ['Recent events', 'Playing now: Tuesday Putts']) {
+      const section = screen.getByRole('region', { name });
+      expect(section).toHaveTextContent('with Sam Ortiz');
+      expect(within(section).queryByRole('link', { name: 'Sam Ortiz' })).not.toBeInTheDocument();
+    }
+  });
+
+  it('links each teammate in event history, and none for singles', () => {
+    const eventHistory = [
+      event({
+        eventId: 'e1', teammateName: 'Sam Ortiz & Ana Diaz',
+        teammates: [{ name: 'Sam Ortiz', player_number: 7 }, { name: 'Ana Diaz', player_number: 8 }],
+      }),
+      event({ eventId: 'e2', eventDate: '2026-12-01', teammateName: null, teammates: [] }),
+    ];
+    render(<Harness data={profile({ eventHistory })} initial={{ tab: 'events' }} />);
+    const [team, singles] = within(screen.getByRole('region', { name: 'Event history' })).getAllByRole('listitem');
+    expect(team).toHaveTextContent('with Sam Ortiz & Ana Diaz');
+    const hrefs = (row: HTMLElement) => within(row).getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(hrefs(team)).toEqual(['/event/e1/bracket', '/player/7', '/player/8']);
+    expect(hrefs(singles)).toEqual(['/event/e2/bracket']);
+    expect(singles).not.toHaveTextContent('with');
   });
 });
