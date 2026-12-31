@@ -133,8 +133,10 @@ export interface SecondChanceRoster {
   parent_event_id: string;
   parent_status: EventStatus;
   status: EventStatus;
-  /** Knocked out of the main event but not entered yet. */
+  /** Knocked out of the main event and still available for bulk sync. */
   pending: SecondChancePlayer[];
+  /** Knocked out and marked not interested, unless already entered. */
+  declined: SecondChancePlayer[];
   /** Entered here and in the main event, but not knocked out of it (e.g. after a match reset there). */
   not_eliminated: SecondChancePlayer[];
   /** Players can be added until the second-chance bracket starts. */

@@ -15,6 +15,7 @@ import {
   getSecondChanceRoster,
   getSecondChanceSummary,
   getSecondChanceSignup,
+  setSecondChanceDecline,
   syncSecondChancePlayers,
 } from '@/lib/services/event/second-chance';
 import { closeDb, createTestDb, withRollback } from './db/harness';
@@ -208,6 +209,66 @@ describe('second chance during bracket play', () => {
     });
   });
 
+  it('hides declines from public signup and bulk sync, but explicit entry takes precedence', async () => {
+    await withRollback(db, async tx => {
+      mockAuth.pg = tx;
+      const { eventId } = await seedBracket(tx, { teams: 4, bracketFormat: 'single_elimination' });
+      const child = await createSecondChanceEvent(eventId, { access_code: accessCode() });
+      const [semi] = playableMatches(await getBracketSnapshot(tx, eventId));
+      await playMatch(tx, eventId, semi.id, 'opponent1');
+      const [first, other] = (await getSecondChanceRoster(child.id)).pending;
+      const mark = (declined: boolean) => setSecondChanceDecline(child.id, first.player_id, declined);
+      const removed = await mark(true);
+      expect(removed).toMatchObject({ pending: [other], declined: [first] });
+      expect(await mark(true)).toEqual(removed);
+      expect(await getSecondChanceRoster(child.id)).toEqual(removed);
+      expect(await getSecondChanceSignup(eventId)).toEqual({
+        pending: [other.full_name], signed_up: [], knocked_out: 2, other_signups: 0, entry_fee: null,
+      });
+      const restored = await mark(false);
+      expect(restored).toMatchObject({ pending: [first, other], declined: [] });
+      expect(await mark(false)).toEqual(restored);
+      expect((await getSecondChanceSignup(eventId))?.pending).toEqual([first.full_name, other.full_name]);
+
+      await tx.update(events).set({ status: 'pre-bracket' }).where(eq(events.id, child.id));
+      await mark(true);
+      expect(await syncSecondChancePlayers(child.id)).toMatchObject({ added: 1, declined: [first] });
+      expect(await entrantIds(tx, child.id)).toEqual([other.player_id]);
+      expect(await syncSecondChancePlayers(child.id, first.player_id)).toMatchObject({ added: 1, declined: [] });
+      await expect(mark(true)).rejects.toMatchObject({ name: 'BadRequestError' });
+      await tx.delete(event_players).where(eq(event_players.event_id, child.id));
+      expect((await getSecondChanceRoster(child.id)).declined).toEqual([first]);
+      await addPlayerToEvent(child.id, first.player_id);
+      expect((await getSecondChanceRoster(child.id)).declined).toEqual([]);
+      expect((await getSecondChanceSignup(eventId))?.signed_up).toEqual([first.full_name]);
+    });
+  });
+
+  it('allows undo after a knockout reset and restricts writes to open second chances', async () => {
+    await withRollback(db, async tx => {
+      mockAuth.pg = tx;
+      const { eventId } = await seedBracket(tx, { teams: 4, bracketFormat: 'single_elimination' });
+      const child = await createSecondChanceEvent(eventId, { access_code: accessCode() });
+      const [semi] = playableMatches(await getBracketSnapshot(tx, eventId));
+      await playMatch(tx, eventId, semi.id, 'opponent1');
+      const [player] = (await getSecondChanceRoster(child.id)).pending;
+      const mark = (declined: boolean) => setSecondChanceDecline(child.id, player.player_id, declined);
+      const badRequest = { name: 'BadRequestError' };
+      await expect(setSecondChanceDecline(eventId, player.player_id, true)).rejects.toMatchObject(badRequest);
+      await mark(true);
+      await resetMatchResult(eventId, semi.id);
+      await expect(mark(true)).rejects.toMatchObject(badRequest);
+      expect(await mark(false)).toMatchObject({ pending: [], declined: [] });
+      await playMatch(tx, eventId, semi.id, 'opponent1');
+      expect((await getSecondChanceRoster(child.id)).pending).toContainEqual(player);
+      for (const status of ['bracket', 'completed'] as const) {
+        await tx.update(events).set({ status }).where(eq(events.id, child.id));
+        await expect(mark(true)).rejects.toMatchObject(badRequest);
+        await expect(mark(false)).rejects.toMatchObject(badRequest);
+      }
+    });
+  });
+
   it('adds later knockouts on sync, and only before the second-chance bracket starts', async () => {
     await withRollback(db, async (tx) => {
       mockAuth.pg = tx;
@@ -255,6 +316,7 @@ describe('second chance during bracket play', () => {
         event_id: child.id, slot: 1, out_player_id: out.player_id, reason: 'left_early',
       });
       expect((await getSecondChanceRoster(child.id)).pending).toEqual([other]);
+      await expect(setSecondChanceDecline(child.id, out.player_id, true)).rejects.toMatchObject({ name: 'BadRequestError' });
       await expect(syncSecondChancePlayers(child.id, out.player_id)).rejects.toMatchObject({ name: 'BadRequestError' });
       expect((await syncSecondChancePlayers(child.id)).added).toBe(1);
       expect(await entrantIds(tx, child.id)).toEqual([other.player_id]);
