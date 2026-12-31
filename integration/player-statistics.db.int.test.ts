@@ -8,11 +8,13 @@ import {
   bracket_match,
   bracket_participant,
   event_players,
+  events,
   frame_results,
   league_player_settings,
   match_frames,
   players,
   team_members,
+  teams,
 } from '@/lib/db/schema';
 import { authorizePublicRead, getViewer } from '@/lib/services/auth';
 import { updateEventSettingsTx } from '@/lib/services/event/event-service';
@@ -156,6 +158,47 @@ describe('player statistics profile', () => {
       });
       expect(profile.ongoingEvents).toEqual([]);
       expect(profile.eventHistory.some((history) => history.eventId === privateEvent.eventId)).toBe(false);
+    });
+  });
+
+  it('lists teammates with their numbers in slot order, and none for singles or hidden events', async () => {
+    await withRollback(db, async (tx) => {
+      (authorizePublicRead as jest.Mock).mockReturnValue({ pg: tx });
+      (getViewer as jest.Mock).mockResolvedValue(null);
+      const visible = await seedEvent(tx, { players: 4, status: 'bracket' });
+      const hidden = await seedEvent(tx, { players: 1, status: 'created', leagueId: visible.leagueId });
+      const [hiddenEntry] = await tx.insert(event_players).values({
+        event_id: hidden.eventId, player_id: visible.playerIds[0], payment_type: 'cash', putt_distance_ft: '25',
+      }).returning({ id: event_players.id });
+      const [trio, solo, hiddenPair] = await tx.insert(teams).values([
+        { event_id: visible.eventId, seed: 1, pool_combo: 'trio' },
+        { event_id: visible.eventId, seed: 2, pool_combo: 'solo' },
+        { event_id: hidden.eventId, seed: 1, pool_combo: 'pair' },
+      ]).returning({ id: teams.id });
+      await tx.insert(team_members).values([
+        { team_id: trio.id, event_player_id: visible.eventPlayerIds[1], slot: 3 },
+        { team_id: trio.id, event_player_id: visible.eventPlayerIds[0], slot: 2 },
+        { team_id: trio.id, event_player_id: visible.eventPlayerIds[2], slot: 1 },
+        { team_id: solo.id, event_player_id: visible.eventPlayerIds[3], slot: 1 },
+        { team_id: hiddenPair.id, event_player_id: hiddenEntry.id, slot: 1 },
+        { team_id: hiddenPair.id, event_player_id: hidden.eventPlayerIds[0], slot: 2 },
+      ]);
+      const rows = await tx.select({ id: players.id, number: players.player_number })
+        .from(players).where(inArray(players.id, visible.playerIds));
+      const number = (i: number) => rows.find((row) => row.id === visible.playerIds[i])!.number;
+      const [, second, third] = visible.playerNames;
+
+      const { ongoingEvents } = await getPlayerProfile(number(0));
+      expect(ongoingEvents).toHaveLength(1);
+      expect(ongoingEvents[0]).toMatchObject({
+        eventId: visible.eventId,
+        teammateName: `${third} & ${second}`,
+        teammates: [{ name: third, player_number: number(2) }, { name: second, player_number: number(1) }],
+      });
+      expect((await getPlayerProfile(number(3))).ongoingEvents).toMatchObject([{ teammateName: null, teammates: [] }]);
+
+      await tx.update(events).set({ status: 'completed' }).where(eq(events.id, visible.eventId));
+      expect((await getPlayerProfile(number(0))).eventHistory[0].teammates).toEqual(ongoingEvents[0].teammates);
     });
   });
 });

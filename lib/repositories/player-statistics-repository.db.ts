@@ -22,6 +22,7 @@ import {
   teams,
 } from '@/lib/db/schema';
 import type { Player } from '@/lib/types/player';
+import type { PlayerTeammate } from '@/lib/types/player-statistics';
 import { stageFormat } from '@/lib/brackets/format';
 import { placeDecidedMatches, type DecidedMatch } from '@/lib/brackets/placements';
 
@@ -65,6 +66,7 @@ export interface TeamInfo {
   teammateEventPlayerId: string | null;
   teammatePlayerId: string | null;
   teammateName: string | null;
+  teammates: PlayerTeammate[];
 }
 
 export interface ParticipationData {
@@ -114,6 +116,7 @@ export async function getPlayerParticipations(
       teammateEventPlayerId: teammateMember.event_player_id,
       teammatePlayerId: teammateEntry.player_id,
       teammateName: teammatePlayer.full_name,
+      teammateNumber: teammatePlayer.player_number,
     })
     .from(event_players)
     .innerJoin(events, eq(events.id, event_players.event_id))
@@ -163,10 +166,14 @@ export async function getPlayerParticipations(
       });
     }
 
+    const teammate = row.teammateName !== null && row.teammateNumber !== null
+      ? { name: row.teammateName, player_number: row.teammateNumber }
+      : null;
     const known = teamInfoMap.get(row.eventPlayerId);
-    if (known && row.teammateName) {
+    if (known && teammate) {
       // Teams of three or more: one row per teammate, joined in slot order.
-      known.teammateName = known.teammateName ? `${known.teammateName} & ${row.teammateName}` : row.teammateName;
+      known.teammateName = known.teammateName ? `${known.teammateName} & ${teammate.name}` : teammate.name;
+      known.teammates.push(teammate);
     } else if (row.teamId && row.seed !== null && !known) {
       teamInfoMap.set(row.eventPlayerId, {
         eventPlayerId: row.eventPlayerId,
@@ -175,6 +182,7 @@ export async function getPlayerParticipations(
         teammateEventPlayerId: row.teammateEventPlayerId,
         teammatePlayerId: row.teammatePlayerId,
         teammateName: row.teammateName,
+        teammates: teammate ? [teammate] : [],
       });
     }
   }

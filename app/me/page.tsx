@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { PlayerLink } from '@/components/player-link';
 import { Button } from '@/components/ui/button';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { requireAuthenticatedUser } from '@/lib/services/auth';
@@ -34,7 +35,12 @@ export default async function MyPlayerPage() {
       {email && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Signed in as {email}</p>}
       <p className="max-w-prose text-base text-muted-foreground [overflow-wrap:anywhere]">
         {reported
-          ? `You reported that ${reported.full_name} (#${reported.player_number}) is you. Open the profile to see where that stands.`
+          ? (
+            <>
+              You reported that <PlayerLink playerNumber={reported.player_number}>{reported.full_name}</PlayerLink>{' '}
+              (#{reported.player_number}) is you. Open the profile to see where that stands.
+            </>
+          )
           : 'Your account isn’t linked to a player yet. Find your profile and link it from there.'}
       </p>
       <Button asChild>

@@ -1,6 +1,12 @@
 import type { Player } from './player';
 import type { EventStatus } from './event';
 
+/** Another member of the player's team. */
+export interface PlayerTeammate {
+  name: string;
+  player_number: number;
+}
+
 /**
  * Single event participation record for a player (completed events)
  */
@@ -16,6 +22,7 @@ export interface PlayerEventHistory {
   losses: number;
   teammateId: string | null;
   teammateName: string | null;
+  teammates: PlayerTeammate[]; // in slot order
   seed: number | null;
 }
 
@@ -32,6 +39,7 @@ export interface PlayerOngoingEvent {
   pool: 'A' | 'B' | null;
   teammateId: string | null;
   teammateName: string | null;
+  teammates: PlayerTeammate[]; // in slot order
   seed: number | null;
 }
 

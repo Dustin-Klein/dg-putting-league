@@ -174,6 +174,7 @@ function buildEventHistory(
       losses: record?.losses ?? 0,
       teammateId: teamInfo?.teammatePlayerId ?? null,
       teammateName: teamInfo?.teammateName ?? null,
+      teammates: teamInfo?.teammates ?? [],
       seed: teamInfo?.seed ?? null,
     };
   });
@@ -196,6 +197,7 @@ function buildOngoingEvents(
       pool: ep.pool,
       teammateId: teamInfo?.teammatePlayerId ?? null,
       teammateName: teamInfo?.teammateName ?? null,
+      teammates: teamInfo?.teammates ?? [],
       seed: teamInfo?.seed ?? null,
     };
   });

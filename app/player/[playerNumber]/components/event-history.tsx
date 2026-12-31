@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { cn } from '@/lib/utils/utils';
+import { PlayerNames } from '@/components/player-link';
 import { PoolBadge } from '@/components/pool-badge';
 import { formatPlacement } from '@/lib/utils/format-utils';
 import { formatShortDate } from '@/lib/utils/date-utils';
@@ -36,7 +37,9 @@ export function EventList({ events, showLeague = true }: EventListProps) {
             {(event.pool || event.teammateName || event.eventLocation) && (
               <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
                 <PoolBadge pool={event.pool} />
-                {event.teammateName && <span>with {event.teammateName}</span>}
+                {event.teammateName && (
+                  <span>with {event.teammates?.length ? <PlayerNames players={event.teammates} /> : event.teammateName}</span>
+                )}
                 {event.eventLocation && (
                   <span>
                     {event.teammateName && '· '}
