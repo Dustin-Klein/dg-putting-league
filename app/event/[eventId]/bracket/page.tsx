@@ -271,6 +271,7 @@ export default function PublicBracketPage({
               readOnly
               hideFinished={hideFinished}
               myPlayerId={myPlayer?.id}
+              linkPlayers
             />
           </BracketCanvas>
         </div>

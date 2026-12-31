@@ -1,8 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { useLayoutEffect, useRef, useState, useCallback, type FocusEvent, type ReactNode } from 'react';
 import type { Match } from 'brackets-model';
 import type { Team } from '@/lib/types/team';
+import { PlayerNames, type LinkablePlayer } from '@/components/player-link';
 import { cn } from '@/lib/utils/utils';
 import { Status } from 'brackets-model';
 import { Check, Pencil, MapPin } from 'lucide-react';
@@ -34,6 +35,8 @@ interface MatchCardProps {
   isOvertime?: boolean;
   /** The viewer's side of the match. */
   mySide?: MatchSide;
+  /** Link each player's name to their page. */
+  linkPlayers?: boolean;
 }
 
 function getTeamName(team?: Team): string {
@@ -41,7 +44,20 @@ function getTeamName(team?: Team): string {
   return team.pool_combo || `Team ${team.seed}`;
 }
 
-export function ScrollingName({ name, className }: { name: string; className?: string }) {
+function getTeamPlayers(team?: Team): LinkablePlayer[] {
+  return [...(team?.team_members ?? [])]
+    .sort((a, b) => a.slot - b.slot)
+    .map(({ event_player: { player } }) => ({ name: player.full_name, player_number: player.player_number }));
+}
+
+interface ScrollingNameProps {
+  name: string;
+  className?: string;
+  /** Links to show in place of `name`; their text must equal it. */
+  children?: ReactNode;
+}
+
+export function ScrollingName({ name, className, children }: ScrollingNameProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [overflowPx, setOverflowPx] = useState(0);
@@ -67,17 +83,36 @@ export function ScrollingName({ name, className }: { name: string; className?: s
     return () => observer.disconnect();
   }, [measure]);
 
+  // Focus stops the animation, so scrolling is what brings a clipped link into view.
+  const showFocused = (e: FocusEvent<HTMLElement>) => {
+    const container = containerRef.current;
+    if (container) container.scrollLeft = e.target.offsetLeft;
+  };
+  const resetScroll = () => {
+    if (containerRef.current) containerRef.current.scrollLeft = 0;
+  };
+
   return (
-    <div ref={containerRef} className="overflow-hidden min-w-0">
+    <div
+      ref={containerRef}
+      // The padding keeps the links' taller hit area from being clipped; the margin cancels it.
+      className={cn('overflow-hidden min-w-0', children && 'relative -my-[9px] py-[9px]')}
+      onFocus={children ? showFocused : undefined}
+      onBlur={children ? resetScroll : undefined}
+    >
       <span
         ref={textRef}
-        className={cn('inline-block whitespace-nowrap', className)}
+        className={cn(
+          'inline-block whitespace-nowrap',
+          children && 'hover:[animation-play-state:paused]! focus-within:[animation:none]!',
+          className
+        )}
         style={overflowPx > 0 ? {
           animation: 'scroll-name 8s ease-in-out infinite',
           '--scroll-distance': `-${overflowPx}px`,
         } as React.CSSProperties : undefined}
       >
-        {name}
+        {children ?? name}
       </span>
     </div>
   );
@@ -91,6 +126,8 @@ function OpponentRow({
   showScore,
   placeholder,
   isMine,
+  linkPlayers,
+  isCardClickable,
 }: {
   opponent: OpponentData | null;
   team?: Team;
@@ -99,6 +136,8 @@ function OpponentRow({
   showScore: boolean;
   placeholder?: string;
   isMine: boolean;
+  linkPlayers: boolean;
+  isCardClickable: boolean;
 }) {
   if (!opponent || opponent.id == null) {
     return (
@@ -107,6 +146,8 @@ function OpponentRow({
       </div>
     );
   }
+
+  const players = linkPlayers ? getTeamPlayers(team) : [];
 
   return (
     <div className="flex flex-1 items-center justify-between gap-2 px-2.5 text-sm">
@@ -117,9 +158,20 @@ function OpponentRow({
           </span>
         )}
         <ScrollingName
-          name={getTeamName(team)}
+          name={players.length > 0 ? players.map((p) => p.name).join(' & ') : getTeamName(team)}
           className={cn(isWinner ? 'font-bold' : 'font-medium', isLoser && 'text-muted-foreground')}
-        />
+        >
+          {players.length > 0 ? (
+            <PlayerNames
+              players={players}
+              linkClassName={cn(
+                'py-[9px] focus-visible:ring-inset',
+                // Too small to tap when zoomed out, so the tap falls through to the card's results.
+                isCardClickable && 'pointer-coarse:in-data-zoomed-out:pointer-events-none'
+              )}
+            />
+          ) : undefined}
+        </ScrollingName>
         {isMine && (
           <span className="shrink-0 rounded bg-foreground px-1 text-[11px] leading-4 font-bold text-background">You</span>
         )}
@@ -172,6 +224,7 @@ export function MatchCard({
   totalFrames,
   isOvertime = false,
   mySide,
+  linkPlayers = false,
 }: MatchCardProps) {
   const opponent1 = match.opponent1 as OpponentData | null;
   const opponent2 = match.opponent2 as OpponentData | null;
@@ -290,6 +343,8 @@ export function MatchCard({
           showScore={showScore}
           placeholder={opponent1Placeholder}
           isMine={mySide === 'opponent1'}
+          linkPlayers={linkPlayers}
+          isCardClickable={isClickable}
         />
         <OpponentRow
           opponent={opponent2}
@@ -299,6 +354,8 @@ export function MatchCard({
           showScore={showScore}
           placeholder={opponent2Placeholder}
           isMine={mySide === 'opponent2'}
+          linkPlayers={linkPlayers}
+          isCardClickable={isClickable}
         />
         {isOvertime && showScore && (
           <abbr
