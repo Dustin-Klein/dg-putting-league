@@ -7,6 +7,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -34,6 +35,8 @@ export const MOBILE_QUERY = '(max-width: 767px)';
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 2;
 const BUTTON_ZOOM_FACTOR = 1.5;
+/** Below this, a 40px match row is under 24px tall: too small to tap a name in it. */
+const ZOOMED_OUT_PERCENT = 60;
 const DRAG_CLICK_THRESHOLD_PX = 6;
 const ANIMATION_MS = 200;
 // Trackpad pinch arrives as a Ctrl+wheel event; plain wheel is left to scroll the page.
@@ -42,6 +45,13 @@ const isZoomModifier = (keys: string[]) => keys.includes('Control') || keys.incl
 interface Size {
   width: number;
   height: number;
+}
+
+/** How far to move [start, end] so it sits inside the view, favoring its start. */
+function shiftIntoView(start: number, end: number, viewStart: number, viewEnd: number): number {
+  if (start < viewStart) return viewStart - start;
+  if (end > viewEnd) return Math.max(viewEnd - end, viewStart - start);
+  return 0;
 }
 
 /** Layout size (offsetWidth/Height), which CSS transforms on ancestors do not affect. */
@@ -172,6 +182,29 @@ export const BracketCanvas = forwardRef<BracketCanvasHandle, BracketCanvasProps>
     };
   }, []);
 
+  const swallowClickAfterDrag = (e: ReactMouseEvent) => {
+    // Keyboard clicks have no click count. A pinch ends without a click, so its flag may still be set.
+    if (!suppressClickRef.current || (e.type === 'click' && e.detail === 0)) return;
+    suppressClickRef.current = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  // The browser can only scroll right and down to a focused link, so pan to it instead.
+  const panToFocused = (e: ReactFocusEvent) => {
+    const api = apiRef.current;
+    const wrapper = api?.instance.wrapperComponent;
+    if (!api || !wrapper?.contains(e.target) || !e.target.matches(':focus-visible')) return;
+    const target = e.target.getBoundingClientRect();
+    const view = wrapper.getBoundingClientRect();
+    const dx = shiftIntoView(target.left, target.right, view.left, view.right);
+    const dy = shiftIntoView(target.top, target.bottom, view.top, view.bottom);
+    if (!dx && !dy) return;
+    userAdjustedRef.current = true;
+    const { positionX, positionY, scale } = api.state;
+    api.setTransform(positionX + dx, positionY + dy, scale, 0);
+  };
+
   const pointerHandlers = {
     onPointerDownCapture: (e: ReactPointerEvent) => {
       const active = activePointersRef.current;
@@ -190,12 +223,9 @@ export const BracketCanvas = forwardRef<BracketCanvasHandle, BracketCanvasProps>
         suppressClickRef.current = true;
       }
     },
-    onClickCapture: (e: ReactMouseEvent) => {
-      if (!suppressClickRef.current) return;
-      suppressClickRef.current = false;
-      e.stopPropagation();
-      e.preventDefault();
-    },
+    onClickCapture: swallowClickAfterDrag,
+    // A middle-button drag would otherwise open the link in a new tab.
+    onAuxClickCapture: swallowClickAfterDrag,
   };
 
   const desktopHeight = measured ? Math.ceil(content.height * fitScale) : undefined;
@@ -206,6 +236,7 @@ export const BracketCanvas = forwardRef<BracketCanvasHandle, BracketCanvasProps>
       ref={viewportRef}
       className={cn('relative overflow-hidden', !isMobile && !measured && 'min-h-64', className)}
       style={isMobile ? undefined : { height: desktopHeight }}
+      onFocus={panToFocused}
       {...pointerHandlers}
     >
       <TransformWrapper
@@ -225,7 +256,11 @@ export const BracketCanvas = forwardRef<BracketCanvasHandle, BracketCanvasProps>
         onTransform={handleTransform}
       >
         <TransformComponent wrapperStyle={{ width: '100%', height: '100%' }}>
-          <div ref={contentRef} className="w-max p-4 md:p-6">
+          <div
+            ref={contentRef}
+            data-zoomed-out={percent < ZOOMED_OUT_PERCENT || undefined}
+            className="w-max p-4 md:p-6"
+          >
             {children}
           </div>
         </TransformComponent>
@@ -247,7 +282,7 @@ export const BracketCanvas = forwardRef<BracketCanvasHandle, BracketCanvasProps>
               )}
             >
               <MiniMap width={120} height={80} borderColor="hsl(var(--foreground))">
-                <div className="w-max p-4">{children}</div>
+                <div inert className="w-max p-4">{children}</div>
               </MiniMap>
             </div>
             <div

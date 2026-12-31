@@ -26,6 +26,7 @@ export const changelog: ChangelogRelease[] = [
       {
         title: 'Improved',
         items: [
+          'On the public bracket, tap a player’s name to open their page. Tapping anywhere else on a running or finished match still opens its results. On a phone, zoom in to tap the names on those matches.',
           'Beside the TV bracket, players already signed up for the second chance now fill the free space, so more names show at once.',
         ],
       },

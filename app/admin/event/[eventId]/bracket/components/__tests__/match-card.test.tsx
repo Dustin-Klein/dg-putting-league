@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Status, type Match } from 'brackets-model';
+import type { Team } from '@/lib/types/team';
 import { MatchCard } from '../match-card';
 
 const match: Match = { id: 1, stage_id: 1, group_id: 1, round_id: 1, number: 1, child_count: 0,
@@ -61,4 +62,63 @@ it.each<[string, Partial<React.ComponentProps<typeof MatchCard>>, string]>([
   const { container } = render(<MatchCard match={match} matchNumber={1} mySide="opponent2" {...props} />);
   expect(container.querySelector(`[data-state="${state}"]`)).toHaveClass('outline-foreground', border);
   expect(screen.getAllByText('You')).toHaveLength(1);
+});
+
+describe('player links', () => {
+  const team = (...members: [slot: number, name: string, number: number][]) => ({
+    id: 'team', seed: 3, pool_combo: 'Stored name',
+    team_members: members.map(([slot, full_name, player_number]) => ({
+      slot, event_player: { player: { full_name, player_number } },
+    })),
+  }) as unknown as Team;
+  const doubles = team([2, 'Pat Putter', 22], [1, 'Sam Chains', 184]);
+  const hrefs = () => screen.queryAllByRole('link').map((link) => link.getAttribute('href'));
+
+  it('links each partner in slot order', () => {
+    const { container } = render(<MatchCard match={match} team1={doubles} matchNumber={1} linkPlayers />);
+    expect(hrefs()).toEqual(['/player/184', '/player/22']);
+    expect(container).toHaveTextContent('Sam Chains & Pat Putter');
+  });
+
+  it('opens the results from the rest of the card, not from a name', () => {
+    const onClick = jest.fn();
+    render(
+      <MatchCard
+        match={{ ...match, status: Status.Completed, opponent1: { id: 0, score: 48 } }}
+        team1={doubles} matchNumber={1} linkPlayers isClickable onClick={onClick}
+      />
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Sam Chains' }));
+    expect(onClick).not.toHaveBeenCalled();
+    for (const text of ['48', 'M1', '#3']) fireEvent.click(screen.getByText(text));
+    expect(onClick).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets zoomed-out taps through only on cards that open results', () => {
+    const name = () => screen.getByRole('link', { name: 'Sam Chains' }).className;
+    const { rerender } = render(<MatchCard match={match} team1={doubles} matchNumber={1} linkPlayers />);
+    expect(name()).not.toContain('pointer-events-none');
+    rerender(<MatchCard match={match} team1={doubles} matchNumber={1} linkPlayers isClickable />);
+    expect(name()).toContain('pointer-coarse:in-data-zoomed-out:pointer-events-none');
+  });
+
+  it('shows text by default, for an open slot and for a team without members', () => {
+    const { rerender } = render(<MatchCard match={match} team1={doubles} matchNumber={1} />);
+    expect(screen.getByText('Stored name')).toBeInTheDocument();
+    rerender(<MatchCard match={{ ...match, opponent2: null }} team1={team()} matchNumber={1} linkPlayers />);
+    expect(screen.getByText('Stored name')).toBeInTheDocument();
+    expect(screen.getByText('TBD')).toBeInTheDocument();
+    expect(hrefs()).toEqual([]);
+  });
+
+  it('measures again when the names change', () => {
+    const width = jest.spyOn(Element.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: Element) { return (this.textContent ?? '').length; });
+    const { rerender } = render(<MatchCard match={match} team1={doubles} matchNumber={1} linkPlayers />);
+    const distance = () => screen.getAllByRole('link')[0].parentElement!.style.getPropertyValue('--scroll-distance');
+    expect(distance()).toBe('-23px');
+    rerender(<MatchCard match={match} team1={team([1, 'Sam Chains', 184])} matchNumber={1} linkPlayers />);
+    expect(distance()).toBe('-10px');
+    width.mockRestore();
+  });
 });

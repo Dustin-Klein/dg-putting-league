@@ -34,6 +34,13 @@ Dependencies flow **downward only**. No upward or sideways dependencies.
 - Use client components only for interactivity
 - Never access Supabase service keys in client code
 
+### Player names
+
+- Show a player's name through `PlayerLink` / `PlayerNames` (`components/player-link.tsx`), so it opens
+  `/player/N`. A name without a player number stays text.
+- Keep names as text on TV views, on scoring screens, inside another control, and in a form or dialog
+  in progress. Components shared with those views take `linkPlayers`, off by default.
+
 ### Environment Variables
 
 - `NEXT_PUBLIC_*` → browser-safe only

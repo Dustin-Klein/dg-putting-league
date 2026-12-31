@@ -29,6 +29,8 @@ interface BracketViewProps {
   hideFinished?: boolean;
   /** The viewer's linked player: their matches are highlighted. */
   myPlayerId?: string;
+  /** Link players' names to their pages. Off for shared TV screens and where a card is an admin's control. */
+  linkPlayers?: boolean;
 }
 
 /** Whether the player is a current member of the team. */
@@ -408,6 +410,7 @@ export function BracketView({
   readOnly = false,
   hideFinished: controlledHideFinished,
   myPlayerId,
+  linkPlayers = false,
 }: BracketViewProps) {
   const {
     bracket,
@@ -667,6 +670,7 @@ export function BracketView({
                           }
                           framesCompleted={frameCountMap[match.id as number]}
                           totalFrames={bracketFrameCount}
+                          linkPlayers={linkPlayers}
                           isOvertime={overtimeSet.has(match.id as number)}
                           mySide={
                             isOnTeam(match.team1, myPlayerId) ? 'opponent1'

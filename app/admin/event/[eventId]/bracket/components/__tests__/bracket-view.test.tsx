@@ -21,9 +21,10 @@ jest.mock('@/lib/supabase/client', () => {
 });
 
 const SAM = { id: 'sam', player_number: 184, full_name: 'Sam Chains' };
+const PLAYER_NUMBERS: Record<string, number> = { pat: 1, sam: 184, alex: 3, kim: 4, lee: 5, zoe: 6 };
 const team = (seed: number, ...playerIds: string[]) => ({
   id: `team-${seed}`, seed, pool_combo: `Team ${seed}`,
-  team_members: playerIds.map((player_id, i) => ({ slot: i + 1, event_player: { player_id } })),
+  team_members: playerIds.map((player_id, i) => ({ slot: i + 1, event_player: { player_id, player: { full_name: player_id, player_number: PLAYER_NUMBERS[player_id] } } })),
 });
 const match = (id: number, opponent1: number | null, opponent2: number | null, status: Status) => ({
   id, stage_id: 1, group_id: 1, round_id: id > 2 ? 2 : 1, number: id > 2 ? 1 : id, child_count: 0, status,
@@ -78,6 +79,11 @@ describe('BracketView', () => {
     expect(yours()).toEqual([]);
     expect(container.querySelector('.outline-foreground')).toBeNull();
   });
+
+  it('has no player links unless asked, as on the admin bracket', () => {
+    render(<BracketView data={data} hideFinished={false} onMatchClick={jest.fn()} />);
+    expect(screen.queryAllByRole('link')).toEqual([]);
+  });
 });
 
 describe('public bracket page', () => {
@@ -125,11 +131,20 @@ describe('public bracket page', () => {
     await waitFor(() => expect(matchNumbers()).toEqual(['M1', 'M3']));
   });
 
-  it('never marks the TV view', async () => {
+  it('links every player to their page', async () => {
+    await openPage();
+    const hrefs = screen.getAllByRole('link').map(link => link.getAttribute('href'));
+    expect(hrefs.filter(href => href?.startsWith('/player/'))).toEqual(
+      ['/player/1', '/player/184', '/player/3', '/player/4', '/player/5', '/player/1', '/player/184']
+    );
+  });
+
+  it('never marks or links players in the TV view', async () => {
     await openPage();
     fireEvent.click(screen.getByRole('button', { name: 'Present on TV' }));
     expect(await screen.findByRole('button', { name: 'Exit (Esc)' })).toBeInTheDocument();
     expect((await screen.findAllByText('Team 1')).length).toBeGreaterThan(0);
     expect(yours()).toEqual([]);
+    expect(screen.queryAllByRole('link')).toEqual([]);
   });
 });
