@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowRight, Loader2, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Loader2, Undo2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -337,14 +337,17 @@ export function SecondChanceRosterPanel({
 }) {
   const { toast } = useToast();
   const [roster, setRoster] = useState<SecondChanceRoster | null>(null);
-  const [addingId, setAddingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ playerId: string; action: 'add' | 'putBack' } | null>(null);
+  // Only the newest response is shown, so a slow read can't undo a change made after it.
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++latest.current;
+    let next: SecondChanceRoster | null = null;
     try {
-      setRoster(await readJson<SecondChanceRoster>(await fetch(`/api/event/${event.id}/second-chance/roster`)));
-    } catch {
-      setRoster(null);
-    }
+      next = await readJson<SecondChanceRoster>(await fetch(`/api/event/${event.id}/second-chance/roster`));
+    } catch {}
+    if (request === latest.current) setRoster(next);
   }, [event.id]);
 
   useEffect(() => {
@@ -352,24 +355,65 @@ export function SecondChanceRosterPanel({
   }, [load, event.status, event.players.length]);
 
   const add = async (player: SecondChancePlayer) => {
-    setAddingId(player.player_id);
+    setBusy({ playerId: player.player_id, action: 'add' });
     try {
-      setRoster(await readJson<SecondChanceRoster & { added: number }>(
+      const next = await readJson<SecondChanceRoster & { added: number }>(
         await fetch(`/api/event/${event.id}/second-chance/roster`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ player_id: player.player_id }),
         })
-      ));
+      );
+      latest.current++;
+      setRoster(next);
       toast({ title: `Added ${player.full_name}` });
       onPlayersAdded();
     } catch (err) {
       toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to add player' });
-      load();
+      await load();
     } finally {
-      setAddingId(null);
+      setBusy(null);
     }
   };
+
+  const putBack = async (player: SecondChancePlayer) => {
+    setBusy({ playerId: player.player_id, action: 'putBack' });
+    try {
+      const next = await readJson<SecondChanceRoster>(
+        await fetch(`/api/event/${event.id}/second-chance/declines/${player.player_id}`, { method: 'DELETE' })
+      );
+      latest.current++;
+      setRoster(next);
+      // They may have been entered, or their knockout reset, since this roster loaded.
+      const isPending = next.pending.some(({ player_id }) => player_id === player.player_id);
+      toast({
+        title: isPending
+          ? `Put ${player.full_name} back on the knocked-out list`
+          : `${player.full_name} is no longer marked not interested`,
+      });
+    } catch (err) {
+      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to put player back' });
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const addButton = (player: SecondChancePlayer) => (
+    <Button
+      size="sm"
+      variant="outline"
+      className="max-w-full min-w-0 shrink"
+      onClick={() => add(player)}
+      disabled={busy !== null}
+      aria-label={`Add ${player.full_name}`}
+    >
+      {busy?.action === 'add' && busy.playerId === player.player_id
+        ? <Loader2 className="size-4 animate-spin" />
+        : <UserPlus className="size-4" />}
+      <span className="truncate">{player.full_name}</span>
+    </Button>
+  );
 
   if (!event.parent_event_id) return null;
 
@@ -397,16 +441,31 @@ export function SecondChanceRosterPanel({
               <p className="text-muted-foreground">Knocked out, not entered yet:</p>
               <ul className="flex flex-wrap gap-2" aria-label="Knocked-out players">
                 {roster.pending.map((player) => (
-                  <li key={player.player_id}>
+                  <li key={player.player_id} className="max-w-full">
+                    {addButton(player)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {roster.declined.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-muted-foreground">Not interested:</p>
+              <ul className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Players not interested">
+                {roster.declined.map((player) => (
+                  <li key={player.player_id} className="flex max-w-full items-center gap-1">
+                    {addButton(player)}
                     <Button
                       size="sm"
-                      variant="outline"
-                      onClick={() => add(player)}
-                      disabled={addingId !== null}
-                      aria-label={`Add ${player.full_name}`}
+                      variant="ghost"
+                      onClick={() => putBack(player)}
+                      disabled={busy !== null}
+                      aria-label={`Put back ${player.full_name}`}
                     >
-                      {addingId === player.player_id ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
-                      {player.full_name}
+                      {busy?.action === 'putBack' && busy.playerId === player.player_id
+                        ? <Loader2 className="size-4 animate-spin" />
+                        : <Undo2 className="size-4" />}
+                      Put back
                     </Button>
                   </li>
                 ))}
