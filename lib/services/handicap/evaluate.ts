@@ -160,6 +160,7 @@ export async function getEvaluationSummary(ex: Executor, eventId: string): Promi
     const entry: EvaluationSummaryEntry = {
       player_id: row.player_id,
       player_name: row.player_name,
+      player_number: row.player_number,
       zone: row.zone,
       new_zone: row.new_zone,
       decision: row.decision,

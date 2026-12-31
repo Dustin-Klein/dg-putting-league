@@ -202,6 +202,7 @@ export interface LeagueRosterEntry {
 export interface EvaluationSummaryEntry {
   player_id: string;
   player_name: string;
+  player_number: number;
   zone: number;
   new_zone: number | null;
   decision: ZoneDecision;

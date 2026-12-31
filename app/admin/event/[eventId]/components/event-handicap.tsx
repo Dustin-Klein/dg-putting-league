@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
+import { PlayerLink } from '@/components/player-link';
 import { ZoneBadge, formatDistanceFt, zoneColorClass } from '@/components/zone-badge';
 import { cn } from '@/lib/utils/utils';
 import { isValidDistance, sharedDistanceLabel } from '@/lib/utils/event-setup';
@@ -623,7 +624,10 @@ function SummaryList({ title, entries, render }: {
       <ul className="space-y-0.5 text-sm">
         {entries.map((entry) => (
           <li key={entry.player_id}>
-            <span className="font-medium">{entry.player_name}</span> — {render(entry)}
+            <span className="font-medium">
+              <PlayerLink playerNumber={entry.player_number}>{entry.player_name}</PlayerLink>
+            </span>{' '}
+            — {render(entry)}
           </li>
         ))}
       </ul>

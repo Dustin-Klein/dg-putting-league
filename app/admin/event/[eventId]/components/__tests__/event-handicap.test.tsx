@@ -182,6 +182,28 @@ describe('ZoneLadderChip distances popover', () => {
   });
 });
 
+it('links each player in every result list to their page', () => {
+  const entry = (player_number: number, player_name: string, skip_reason: string | null = null) =>
+    ({ player_id: player_name, player_name, player_number, zone: 2, new_zone: null, make_pct: 40, putts_attempted: 60, skip_reason });
+  render(
+    <EvaluationSummaryCard
+      leagueId="league-1"
+      summary={{
+        moved_up: [entry(1, 'Up')],
+        moved_down: [entry(2, 'Closer')],
+        flagged: [entry(3, 'Flagged')],
+        skipped: [entry(4, 'Skipped', 'excluded')],
+        unchanged: 0,
+      } as unknown as EvaluationSummary}
+    />
+  );
+
+  for (const [name, number] of [['Up', 1], ['Closer', 2], ['Flagged', 3], ['Skipped', 4]]) {
+    expect(screen.getByRole('link', { name: String(name) })).toHaveAttribute('href', `/player/${number}`);
+  }
+  expect(screen.getByText('Skipped').closest('li')).toHaveTextContent("Skipped — marked don't count");
+});
+
 it('links flagged players to the Handicaps tab', () => {
   const flagged = { event_player_id: 'ep', full_name: 'Sam', zone: 2, new_zone: null, make_pct: 40, putts_attempted: 60, skip_reason: null };
   render(
