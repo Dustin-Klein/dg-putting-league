@@ -258,13 +258,13 @@ describe('admin report pieces', () => {
         { id: 'a3', exclude_from_handicap: true, handicap_note: 'injury', distance_override: false, qualification_frames: 0, qualification_made: 0, qualification_points: 0 },
       ],
     };
-    expect(buildEntryFlags(s, admin).map((f) => [f.entry_id, f.flag, f.note])).toEqual([
-      ['a1', 'distance_override', 'short lane'],
-      ['a2', 'distance_mismatch', null],
-      ['a3', 'excluded', 'injury'],
+    expect(buildEntryFlags(s, admin).map((f) => [f.entry_id, f.player_number, f.flag, f.note])).toEqual([
+      ['a1', 1, 'distance_override', 'short lane'],
+      ['a2', 2, 'distance_mismatch', null],
+      ['a3', 3, 'excluded', 'injury'],
     ]);
     expect(buildQualification(s, admin)).toEqual([
-      { entry_id: 'a1', name: 'Player a1', frames: 5, made: 10, points: 11, make_rate: 10 / 15 },
+      { entry_id: 'a1', player_number: 1, name: 'Player a1', frames: 5, made: 10, points: 11, make_rate: 10 / 15 },
     ]);
     expect(buildQualification(s, { ...admin, hasQualificationRound: false })).toBeNull();
   });
@@ -272,6 +272,17 @@ describe('admin report pieces', () => {
   it('labels evaluations as pending until completion', () => {
     expect(buildEvaluations('bracket', true, []).state).toBe('pending');
     expect(buildEvaluations('completed', false, []).state).toBe('none');
+  });
+
+  it('identifies evaluated players by their public number', () => {
+    const result = buildEvaluations('completed', true, [{
+      id: 'eval', event_id: 'e', league_id: 'l', zone_period_id: 'period', created_at: 'now',
+      player_id: 'p', player_name: 'Pat', player_number: 73, zone: 2, new_zone: null,
+      stats: { putts_made: 0, putts_attempted: 0, make_pct: null, matches: 0, events: 0 },
+      decision: 'stay', eligible: false, applied: false, skip_reason: null, resolution: null,
+      resolved_at: null, resolved_by: null, resolution_note: null,
+    }]);
+    expect(result.rows).toMatchObject([{ player_id: 'p', player_number: 73, name: 'Pat' }]);
   });
 
   it('computes spread, strength vs. finish and the league range', () => {

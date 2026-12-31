@@ -18,7 +18,3 @@ export function formatFt(distance: number): string {
   const text = Number.isInteger(distance) ? String(distance) : distance.toFixed(1).replace(/\.0$/, '');
   return `${text} ft`;
 }
-
-export function teamLabel(members: readonly { name: string }[]): string {
-  return members.length > 0 ? members.map((m) => m.name).join(' & ') : 'TBD';
-}

@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PlayerLink, PlayerNames } from '@/components/player-link';
 import { StatusBadge } from '@/components/status-badge';
 import { ZoneBadge } from '@/components/zone-badge';
 import { SeasonScatter } from '@/components/event-stats/charts';
-import { DASH, formatCount, formatFt, formatOne, formatRate, teamLabel } from '@/components/event-stats/format';
+import { DASH, formatCount, formatFt, formatOne, formatRate } from '@/components/event-stats/format';
 import { EventStatsBody, PlayersTable } from '@/components/event-stats/report';
 import { buildPlayersCsv, buildTeamsCsv } from '@/components/event-stats/csv-export';
 import type { AdminEventStats, EntryFlagKind, EvaluationRow } from '@/lib/types/event-stats';
@@ -159,7 +160,7 @@ export function EventStatsTab({ eventId }: { eventId: string }) {
               <tbody>
                 {stats.entry_flags.map((f) => (
                   <tr key={`${f.entry_id}:${f.flag}`} className="border-b last:border-0">
-                    <td className={cn(td, 'font-semibold')}>{f.name}</td>
+                    <td className={cn(td, 'font-semibold')}><PlayerLink playerNumber={f.player_number}>{f.name}</PlayerLink></td>
                     <td className={td}><StatusBadge tone="warning">{FLAG_LABELS[f.flag]}</StatusBadge></td>
                     <td className={td}>{f.zone !== null ? `Zone ${f.zone}${f.zone_distance_ft !== null ? ` · ${formatFt(f.zone_distance_ft)}` : ''}` : DASH}</td>
                     <td className={td}>{formatFt(f.distance_ft)}</td>
@@ -204,14 +205,14 @@ export function EventStatsTab({ eventId }: { eventId: string }) {
                 {stats.teams.map((t) => (
                   <tr key={t.team_id} className="border-b last:border-0">
                     <td className={cn(td, 'font-score text-lg font-bold')}>{(stats.event.status === 'completed' ? t.placement : t.seed) ?? DASH}</td>
-                    <td className={cn(td, 'font-semibold')}>{teamLabel(t.members)}</td>
+                    <td className={cn(td, 'font-semibold')}>{t.members.length ? <PlayerNames players={t.members} /> : 'TBD'}</td>
                     <td className={cn(td, num)}>{t.wins}–{t.losses}</td>
                     <td className={cn(td, num)}>{formatRate(t.line.make_rate)}</td>
                     <td className={cn(td, num, 'font-semibold')}>{formatOne(t.line.points_per_match)}</td>
                     <td className={cn(td, 'whitespace-normal text-muted-foreground')}>
                       {t.members.map((m) => (
                         <span key={m.entry_id} className={cn('mr-3 inline-block', m.line.frames === 0 && 'text-warning')}>
-                          {m.name}: {m.line.frames === 0 ? 'no frames' : `${formatRate(m.line.make_rate)} · ${formatOne(m.line.points_per_match)}`}
+                          <PlayerLink playerNumber={m.player_number}>{m.name}</PlayerLink>: {m.line.frames === 0 ? 'no frames' : `${formatRate(m.line.make_rate)} · ${formatOne(m.line.points_per_match)}`}
                         </span>
                       ))}
                     </td>
@@ -257,7 +258,7 @@ export function EventStatsTab({ eventId }: { eventId: string }) {
                       const decision = decisionLabel(row);
                       return (
                         <tr key={row.player_id} className="border-b last:border-0">
-                          <td className={cn(td, 'font-semibold')}>{row.name}</td>
+                          <td className={cn(td, 'font-semibold')}><PlayerLink playerNumber={row.player_number}>{row.name}</PlayerLink></td>
                           <td className={td}><ZoneBadge zone={row.zone} distanceFt={null} size="sm" /></td>
                           <td className={td}><StatusBadge tone={decision.tone}>{decision.text}</StatusBadge></td>
                           <td className={cn(td, 'text-muted-foreground')}>{row.skip_reason ? DASH : row.eligible ? 'Eligible' : 'Not yet'}</td>
@@ -292,7 +293,7 @@ export function EventStatsTab({ eventId }: { eventId: string }) {
               <tbody>
                 {stats.qualification.map((q) => (
                   <tr key={q.entry_id} className="border-b last:border-0">
-                    <td className={cn(td, 'font-semibold')}>{q.name}</td>
+                    <td className={cn(td, 'font-semibold')}><PlayerLink playerNumber={q.player_number}>{q.name}</PlayerLink></td>
                     <td className={cn(td, num)}>{q.frames}</td>
                     <td className={cn(td, num)}>{formatRate(q.make_rate)}</td>
                     <td className={cn(td, num, 'font-semibold')}>{q.points}</td>
