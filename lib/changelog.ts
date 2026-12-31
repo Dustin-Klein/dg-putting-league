@@ -20,6 +20,7 @@ export const changelog: ChangelogRelease[] = [
         title: 'New',
         items: [
           'Organizers can remove a knocked-out player who isn’t interested in the second chance. In the admin’s Present on TV view, move the mouse over the list or tap it, then tap the X beside their name. Undo it right away, or put them back later on the second chance’s page.',
+          'Event stats pages now show your own stats at the top when you’re signed in and linked to a player who took part.',
         ],
       },
       {

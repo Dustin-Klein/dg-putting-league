@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { PublicEventStats } from '@/lib/types/event-stats';
+import { MyStats } from '@/components/event-stats/my-stats';
 import { EventStatsBody, ReportFooter, StatsHeader } from '@/components/event-stats/report';
 
 const POLL_MS = 30_000;
@@ -51,6 +52,7 @@ export function LiveEventStats({ initial }: { initial: PublicEventStats }) {
           </span>
         ) : null}
       />
+      <MyStats stats={stats} />
       <EventStatsBody stats={stats} />
       <ReportFooter stats={stats} />
     </>
