@@ -12,7 +12,7 @@ import { MarginHistogram, PuttsMixBar } from './charts';
 import { DASH, formatCount, formatFt, formatOne, formatRate } from './format';
 import { defaultDir, sortPlayers, type SortDir, type SortKey } from './sort-players';
 
-function SectionHeading({ id, title, caption }: { id: string; title: string; caption?: string }) {
+export function SectionHeading({ id, title, caption }: { id: string; title: string; caption?: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h2 id={id} className="text-xl font-bold">{title}</h2>
@@ -21,7 +21,7 @@ function SectionHeading({ id, title, caption }: { id: string; title: string; cap
   );
 }
 
-const card = 'rounded-2xl border bg-card';
+export const card = 'rounded-2xl border bg-card';
 const th = 'px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap text-muted-foreground';
 const td = 'px-3 py-2.5 whitespace-nowrap';
 const num = 'text-right tabular-nums';
@@ -94,7 +94,7 @@ export function StatsHeader({ stats, live, actions }: { stats: PublicEventStats;
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className={cn(card, 'flex flex-col gap-1.5 p-4')}>
       <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
@@ -129,7 +129,7 @@ export function StatTiles({ stats }: { stats: PublicEventStats }) {
   );
 }
 
-function statusBadge(row: StandingRow) {
+export function statusBadge(row: StandingRow) {
   if (row.status === 'playing') return <StatusBadge tone="neutral" dot>Playing{row.lane ? ` · ${row.lane}` : ''}</StatusBadge>;
   if (row.status === 'in') return <StatusBadge tone="success">Still in</StatusBadge>;
   if (row.status === 'out') return <StatusBadge tone="outline">Out</StatusBadge>;
