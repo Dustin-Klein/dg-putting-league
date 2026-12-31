@@ -182,6 +182,11 @@ describe('lane board of a main event and its second chance', () => {
       const { tx, mainId, childId } = pair;
       await startSecondChance(pair);
       const lent = await lendOpenLane(tx, mainId);
+      const before = await getPublicLaneBoard(mainId);
+      const mainPlayers = before.lanes.flatMap(({ match }) =>
+        match?.event === 'main' ? match.sides.flatMap((side) => side.players) : []
+      );
+      expect(mainPlayers.length).toBeGreaterThan(0);
       await setStatus(tx, mainId, 'completed');
 
       const fromMain = await getPublicLaneBoard(mainId);
@@ -193,6 +198,13 @@ describe('lane board of a main event and its second chance', () => {
       ]);
       // The queue is as long as the event has lanes: one.
       expect(onDeck(fromMain)).toEqual([['second_chance', 1]]);
+      const visiblePlayers = fromMain.lanes.flatMap((lane) => lane.match?.sides.flatMap((side) => side.players) ?? []);
+      const names = [...visiblePlayers.map((player) => player.name), ...fromMain.on_deck.flatMap((entry) => entry.teams.flat())];
+      const numbers = [...visiblePlayers.map((player) => player.player_number), ...fromMain.on_deck.flatMap((entry) => entry.player_numbers!.flat())];
+      for (const player of mainPlayers) {
+        expect(names).not.toContain(player.name);
+        expect(numbers).not.toContain(player.player_number);
+      }
       expect(fromChild.lanes).toEqual(fromMain.lanes);
       expect(fromChild.on_deck).toEqual(fromMain.on_deck);
 

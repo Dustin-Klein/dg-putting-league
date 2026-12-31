@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { PlayerLink } from '@/components/player-link';
 import type { LaneBoardLane, LaneBoardMatch, LaneBoardSide } from '@/lib/types/lane-board';
 import { FRAME_COLUMN_EM, visibleRows } from '@/lib/utils/lane-board-layout';
 import { fitNames, nameLines, scorecardRows, shortTeamName, stacksNames, type ScorecardRow } from '@/lib/utils/lane-scorecard';
@@ -27,15 +28,14 @@ function laneTag({ match, lent }: LaneBoardLane): string | null {
   return lent === 'after_match' ? 'Second chance is next here' : null;
 }
 
-/** The viewer's linked player, if any. */
-export const MyPlayerContext = createContext<string | undefined>(undefined);
+export const LaneViewerContext = createContext<{ myPlayerId?: string; linkPlayers?: boolean }>({});
 
 const YOU_TAG = 'rounded bg-foreground font-sans font-bold text-background';
 const YOU_EM = 1.1;
 
 /** `You` over the pole of a lane's basket, which the drawing leaves clear. The parent is `relative`. */
 export function MyLaneMark({ match, className }: { match: LaneBoardMatch | null; className: string }) {
-  const myPlayerId = useContext(MyPlayerContext);
+  const { myPlayerId } = useContext(LaneViewerContext);
   if (!myPlayerId || !match?.sides.some(({ players }) => players.some((player) => player.player_id === myPlayerId))) return null;
   return <span className={cn(YOU_TAG, 'absolute bottom-0 left-1/2 -translate-x-1/2 px-[0.35em] leading-[1.35]', className)}>You </span>;
 }
@@ -128,7 +128,7 @@ interface ScorecardProps {
 }
 
 function Scorecard({ label, match, rows, rowTone, sideEm, nameEm }: ScorecardProps) {
-  const myPlayerId = useContext(MyPlayerContext);
+  const { myPlayerId, linkPlayers } = useContext(LaneViewerContext);
   const stacked = stacksNames(match.sides);
   const { condensed, size } = fitNames(match.sides, sideEm, nameEm);
   // Out of the flow, in space the layout leaves empty: under the name, or for a one-line name in the frame column.
@@ -149,7 +149,7 @@ function Scorecard({ label, match, rows, rowTone, sideEm, nameEm }: ScorecardPro
   const names = (side: LaneBoardSide) => (
     <SideCells stacked={stacked}>
       {side.players.length === 0 && <span role="columnheader" className="text-[1.375em] text-muted-foreground">TBD</span>}
-      {side.players.map(({ id, player_id, name }) => {
+      {side.players.map(({ id, player_id, name, player_number }) => {
         const isMe = !!myPlayerId && player_id === myPlayerId;
         return (
           <span
@@ -164,7 +164,9 @@ function Scorecard({ label, match, rows, rowTone, sideEm, nameEm }: ScorecardPro
             )}
             style={{ fontSize: `${size}em` }}
           >
-            {nameLines(name, stacked).map((line, index) => <span key={index} className="block truncate">{line} </span>)}
+            <PlayerLink playerNumber={linkPlayers ? player_number : undefined} className="block">
+              {nameLines(name, stacked).map((line, index) => <span key={index} className="block truncate">{line} </span>)}
+            </PlayerLink>
             {isMe && youTag(side)}
           </span>
         );

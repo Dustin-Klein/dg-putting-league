@@ -1,13 +1,15 @@
 import { RefreshCw } from 'lucide-react';
+import { useContext } from 'react';
+import { PlayerNames } from '@/components/player-link';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/lib/hooks/use-media-query';
 import type { LaneBoardState } from '@/lib/hooks/use-lane-board';
 import type { LaneBoard as LaneBoardData } from '@/lib/types/lane-board';
 import { fitOnDeck, ON_DECK_EM } from '@/lib/utils/lane-board-layout';
-import { shortTeamName } from '@/lib/utils/lane-scorecard';
+import { shortPlayerNames, shortTeamName } from '@/lib/utils/lane-scorecard';
 import { LaneBoardSingle } from './lane-board-single';
-import { MyPlayerContext } from './lane-column';
+import { LaneViewerContext } from './lane-column';
 import { WideLanes } from './lane-strip';
 
 /** Narrower, four doubles scorecards side by side would be unreadable. */
@@ -16,10 +18,11 @@ const WIDE_SCREENS = '(min-width: 1200px)';
 interface LaneBoardProps extends Pick<LaneBoardState, 'board' | 'failed' | 'isRefreshing' | 'refresh'> {
   /** The viewer's linked player: their lane and name are marked. */
   myPlayerId?: string;
+  linkPlayers?: boolean;
 }
 
 /** What every lane is playing, from `useLaneBoard`. Read-only. */
-export function LaneBoard({ board, failed, isRefreshing, refresh, myPlayerId }: LaneBoardProps) {
+export function LaneBoard({ board, failed, isRefreshing, refresh, myPlayerId, linkPlayers = false }: LaneBoardProps) {
   const wide = useMediaQuery(WIDE_SCREENS);
 
   if (!board && failed) {
@@ -38,39 +41,46 @@ export function LaneBoard({ board, failed, isRefreshing, refresh, myPlayerId }: 
 
   if (!wide) {
     return (
-      <MyPlayerContext value={myPlayerId}>
+      <LaneViewerContext value={{ myPlayerId, linkPlayers }}>
         <div className="mx-auto w-full max-w-2xl">
           <LaneBoardSingle lanes={board.lanes} />
           <OnDeckLine board={board} />
         </div>
-      </MyPlayerContext>
+      </LaneViewerContext>
     );
   }
 
   // Everything inside is sized in `em`: 16px when the board is 1824px wide, as on a 1920px TV.
   return (
-    <MyPlayerContext value={myPlayerId}>
+    <LaneViewerContext value={{ myPlayerId, linkPlayers }}>
       <div className="@container">
         <div className="text-[length:calc(100cqw/114)]">
           <WideLanes lanes={board.lanes} />
           <OnDeckLine board={board} wide />
         </div>
       </div>
-    </MyPlayerContext>
+    </LaneViewerContext>
   );
 }
 
 function OnDeckLine({ board, wide = false }: { board: LaneBoardData; wide?: boolean }) {
+  const { linkPlayers } = useContext(LaneViewerContext);
   if (board.on_deck.length === 0) return null;
   const bothInPlay = board.event_status === 'bracket' && board.partner_event_id !== null;
-  const entries = board.on_deck.map(({ event, position, teams }) => {
+  const entries = board.on_deck.map(({ event, position, teams, player_numbers }) => {
     const secondChance = bothInPlay && event === 'second_chance';
     const place = position === 1 ? 'On deck' : 'In the hole';
     return {
       key: `${event}-${position}`,
       color: secondChance ? 'text-info' : 'text-on-deck',
       place: secondChance ? `Second chance ${place.toLowerCase()}` : place,
-      teams: teams.map(shortTeamName),
+      text: teams.map(shortTeamName).join(' vs '),
+      teams: teams.map((team, side) => (
+        <PlayerNames key={side} players={shortPlayerNames(team).map((name, slot) => ({
+          name,
+          player_number: linkPlayers ? player_numbers?.[side]?.[slot] : undefined,
+        }))} />
+      )),
     };
   });
 
@@ -89,7 +99,7 @@ function OnDeckLine({ board, wide = false }: { board: LaneBoardData; wide?: bool
     );
   }
 
-  const { stacked, size } = fitOnDeck(entries.map(({ place, teams }) => `${place} ${teams.join(' vs ')}`));
+  const { stacked, size } = fitOnDeck(entries.map(({ place, text }) => `${place} ${text}`));
   return (
     <div className="mx-auto flex h-[5.4em] flex-col justify-center pb-[0.625em]" style={{ maxWidth: `${ON_DECK_EM}em` }}>
       <ul

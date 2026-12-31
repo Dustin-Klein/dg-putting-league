@@ -255,6 +255,7 @@ export default function PublicBracketPage({
 
       {showLanes ? (
         <LaneBoard
+          linkPlayers
           board={lanes.board}
           failed={lanes.failed}
           isRefreshing={lanes.isRefreshing}

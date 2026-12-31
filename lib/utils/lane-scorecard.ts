@@ -52,9 +52,13 @@ export function splitName(name: string): string[] {
   return rest.length > 0 ? [first, rest.join(' ')] : [first];
 }
 
+export function shortPlayerNames(names: string[]): string[] {
+  return names.length > 1 ? names.map((name) => splitName(name).at(-1)!) : names;
+}
+
 /** "Pike & Dalton" for a team, "Drew Lang" for one player. */
 export function shortTeamName(names: string[]): string {
-  return names.length > 1 ? names.map((name) => splitName(name).at(-1)).join(' & ') : names.join('');
+  return shortPlayerNames(names).join(' & ');
 }
 
 export const NAME_EM = 1.375;
