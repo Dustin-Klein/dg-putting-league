@@ -17,7 +17,7 @@ import { decidedMatchesOf, playedFormat, type PlacementOpponent } from '@/lib/br
 import { eliminatedTeamIds } from '@/lib/brackets/elimination';
 import { BadRequestError, NotFoundError } from '@/lib/errors';
 import { logger } from '@/lib/utils/logger';
-import type { EventStatus, SecondChancePlayer, SecondChanceRoster, SecondChanceSignup, SecondChanceSummary } from '@/lib/types/event';
+import type { EventStatus, SecondChanceAdminSignup, SecondChancePlayer, SecondChanceRoster, SecondChanceSignup, SecondChanceSummary } from '@/lib/types/event';
 import { selectSecondChancePlayers } from './linked-events';
 
 /**
@@ -110,6 +110,23 @@ async function unenteredPlayers(ex: Executor, eventId: string, eligible: string[
 
 export async function getSecondChanceSignup(parentEventId: string): Promise<SecondChanceSignup | null> {
   const { pg } = await authorizeEventView(parentEventId, 'bracket');
+  const signup = await readSecondChanceSignup(pg, parentEventId);
+  if (!signup) return null;
+  return {
+    pending: signup.pending,
+    signed_up: signup.signed_up,
+    other_signups: signup.other_signups,
+    knocked_out: signup.knocked_out,
+    entry_fee: signup.entry_fee,
+  };
+}
+
+export async function getSecondChanceAdminSignup(parentEventId: string): Promise<SecondChanceAdminSignup | null> {
+  const { pg } = await authorizeEventAdmin(parentEventId);
+  return readSecondChanceSignup(pg, parentEventId);
+}
+
+async function readSecondChanceSignup(pg: Executor, parentEventId: string): Promise<SecondChanceAdminSignup | null> {
   const parent = await eventDb.getEventLink(pg, parentEventId);
   if (!parent) throw new NotFoundError('Event not found');
   if (parent.parent_event_id !== null) return null;
@@ -135,6 +152,8 @@ export async function getSecondChanceSignup(parentEventId: string): Promise<Seco
     withNames(pg, signedUp),
   ]);
   return {
+    second_chance_id: child.id,
+    pending_players: pendingNames,
     pending: pendingNames.map(player => player.full_name),
     signed_up: signedUpNames.map(player => player.full_name),
     other_signups: entered.length - signedUp.length,
