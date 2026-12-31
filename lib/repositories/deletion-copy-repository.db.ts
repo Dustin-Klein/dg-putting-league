@@ -14,7 +14,7 @@ type Copy = {
 
 // Parent order is also the insert order for recovery.
 export const eventTables = [
-  'events', 'event_players', 'event_zone_distances', 'player_zone_evaluations',
+  'events', 'event_players', 'second_chance_declines', 'event_zone_distances', 'player_zone_evaluations',
   'lanes', 'lane_loans', 'teams', 'team_members', 'team_member_substitutions', 'event_placements',
   'qualification_rounds', 'qualification_frames', 'bracket_stage', 'bracket_group', 'bracket_round',
   'bracket_participant', 'bracket_match', 'bracket_match_game', 'match_frames', 'frame_results',
@@ -38,7 +38,8 @@ export async function saveDeletionCopy(tx: Tx, { kind, targetId, actorId, label,
     league_admins: byLeague, league_handicap_settings: byLeague, league_handicap_zones: byLeague,
     league_player_settings: byLeague, player_zone_periods: byLeague,
     events: sql`id = ${ids}`,
-    event_players: byEvent, event_zone_distances: byEvent, player_zone_evaluations: byEvent,
+    event_players: byEvent, second_chance_declines: byEvent,
+    event_zone_distances: byEvent, player_zone_evaluations: byEvent,
     lanes: byEvent, lane_loans: sql`from_event_id = ${ids} or to_event_id = ${ids}`,
     teams: byEvent, team_member_substitutions: byEvent, event_placements: byEvent,
     team_members: sql`team_id in (select id from putting_league.teams where ${byEvent})`,

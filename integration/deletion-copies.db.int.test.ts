@@ -4,6 +4,7 @@ import { _createDbForTests } from '@/lib/db/client';
 import {
   deletion_copies, event_players, event_status, events, frame_results, lane_loans, lanes, league_admins,
   league_handicap_settings, league_handicap_zones, league_player_settings, leagues, match_frames, player_zone_periods,
+  second_chance_declines,
 } from '@/lib/db/schema';
 import { lockEvent, lockLeagueHandicap, type Executor } from '@/lib/db/tx';
 import { ConflictError, ForbiddenError, InternalError } from '@/lib/errors';
@@ -48,6 +49,8 @@ describe.each(['coordinator', 'site'])('%s deletion', path => {
       const [lane] = await tx.insert(lanes).values({ event_id: child.eventId, label: '1' }).returning();
       const loan = { lane_id: lane.id, from_event_id: eventId, to_event_id: child.eventId };
       await tx.insert(lane_loans).values(loan);
+      const decline = { event_id: child.eventId, player_id: playerIds[0] };
+      await tx.insert(second_chance_declines).values(decline);
       const league = { league_id: leagueId };
       const player = { ...league, player_id: playerIds[0] };
       await tx.insert(league_admins).values({ ...league, user_id: actor, role: 'owner' });
@@ -72,7 +75,7 @@ describe.each(['coordinator', 'site'])('%s deletion', path => {
           league_player_settings: [{ ...player, default_pool: 'A' }], player_zone_periods: [{ started_by_event_id: eventId }],
           events: expect.arrayContaining([expect.objectContaining({ id: eventId }),
             expect.objectContaining({ id: child.eventId, parent_event_id: eventId, status: 'bracket' })]),
-          lanes: [{ id: lane.id }], lane_loans: [loan],
+          lanes: [{ id: lane.id }], lane_loans: [loan], second_chance_declines: [decline],
         } }]);
     });
   });

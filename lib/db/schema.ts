@@ -830,6 +830,25 @@ export const rate_limits = putting_league.table("rate_limits", {
 	index("idx_rate_limits_reset_at").using("btree", table.reset_at.asc().nullsLast().op("timestamptz_ops")),
 ]);
 
+export const second_chance_declines = putting_league.table("second_chance_declines", {
+	event_id: uuid().notNull(),
+	player_id: uuid().notNull(),
+	created_at: timestamp({ withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.event_id],
+			foreignColumns: [events.id],
+			name: "second_chance_declines_event_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.player_id],
+			foreignColumns: [players.id],
+			name: "second_chance_declines_player_id_fkey"
+		}).onDelete("cascade"),
+	index("idx_second_chance_declines_player").using("btree", table.player_id.asc().nullsLast().op("uuid_ops")),
+	primaryKey({ columns: [table.event_id, table.player_id], name: "second_chance_declines_pkey"}),
+]);
+
 export const site_admin_audit = putting_league.table("site_admin_audit", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity({ name: "putting_league.site_admin_audit_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	created_at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
