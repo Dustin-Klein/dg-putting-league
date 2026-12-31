@@ -99,6 +99,7 @@ async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEv
       (teamById.get(participant.team_id ?? '')?.team_members ?? []).map((member) => ({
         id: member.event_player_id,
         player_id: member.event_player.player_id,
+        player_number: member.event_player.player.player_number,
         name: member.event_player.player.full_name,
       })),
     ])
@@ -148,6 +149,7 @@ async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEv
         event: boardEvent,
         position: index === 0 ? 1 : 2,
         teams: [first.players.map((p) => p.name), second.players.map((p) => p.name)],
+        player_numbers: [first.players.map((p) => p.player_number ?? null), second.players.map((p) => p.player_number ?? null)],
       };
     }),
   };

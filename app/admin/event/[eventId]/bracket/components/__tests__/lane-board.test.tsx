@@ -11,9 +11,10 @@ const match = (id: number, first: string[], second: string[], extra: Partial<Lan
   sides: [{ score: 2, players: first.map(player) }, { score: 1, players: second.map(player) }], ...extra,
 });
 const refresh = jest.fn();
-function show(board: Partial<LaneBoardData> | null, failed = false, myPlayerId?: string) {
+function show(board: Partial<LaneBoardData> | null, failed = false, myPlayerId?: string, linkPlayers = false) {
   return render(
     <LaneBoard
+      linkPlayers={linkPlayers}
       myPlayerId={myPlayerId}
       board={board && {
         title: 'League', event: 'main', event_status: 'bracket', partner_event_id: null, lanes: [], on_deck: [], ...board,
@@ -56,6 +57,33 @@ describe('LaneBoard', () => {
   describe('up next', () => {
     const doubles: [string[], string[]] = [['Jordan Pike', 'Reese Dalton'], ['Nico Farrell', 'Val Jensen']];
     const singles: [string[], string[]] = [['Drew Lang'], ['Max Boyd']];
+
+    it.each([true, false])('links each scorecard and queued player by slot (wide=%s)', (isWide) => {
+      wide = isWide;
+      const current = match(1, ['Alex Kim', 'Ted Park', 'Ray Li'], ['Sam Yu'], { status: isWide ? 'called' : 'playing' });
+      current.sides.flatMap((side) => side.players).forEach((player, i) => { player.player_number = i + 1; });
+      show({
+        lanes: [lane(1, { match: current })],
+        on_deck: [
+          { event: 'main', position: 1, teams: doubles, player_numbers: [[5, 6], [7, 8]] },
+          { event: 'main', position: 2, teams: singles, player_numbers: [[9], [10]] },
+        ],
+      }, false, 'Alex Kim', true);
+      const names = ['Alex Kim', 'Ted Park', 'Ray Li', 'Sam Yu', 'Pike', 'Dalton', 'Farrell', 'Jensen', 'Drew Lang', 'Max Boyd'];
+      names.forEach((name, i) => expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/player/${i + 1}`));
+      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen', 'In the holeDrew LangvsMax Boyd']);
+    });
+
+    it('keeps TV boards and older payloads as plain names', () => {
+      const current = match(1, ['Alex Kim'], ['Sam Yu']);
+      const board = { lanes: [lane(1, { match: current })], on_deck: [{ event: 'main' as const, position: 1 as const, teams: singles }] };
+      const view = show(board, false, undefined, true);
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      view.unmount();
+      current.sides[0].players[0].player_number = 1;
+      show({ ...board, on_deck: [{ ...board.on_deck[0], player_numbers: [[2], [3]] }] });
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
 
     it('names the first two matches of one event', () => {
       show({ lanes: [lane(1)], on_deck: [{ event: 'main', position: 1, teams: doubles }, { event: 'main', position: 2, teams: singles }] });

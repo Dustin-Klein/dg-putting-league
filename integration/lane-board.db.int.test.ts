@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { bracket_match, events, lanes, league_admins, leagues, match_frames } from '@/lib/db/schema';
+import { and, eq, inArray } from 'drizzle-orm';
+import { bracket_match, events, lanes, league_admins, leagues, match_frames, players } from '@/lib/db/schema';
 import type { Tx } from '@/lib/db/tx';
 import { getPublicLaneBoard } from '@/lib/services/bracket/lane-board';
 import { startBracket } from '@/lib/services/event/event-service';
@@ -83,6 +83,17 @@ describe('lane board', () => {
         ...board.on_deck.flatMap((entry) => entry.teams.flat()),
       ];
       expect(names.sort()).toEqual([...event.playerNames].sort());
+      const rows = await tx.select({ name: players.full_name, number: players.player_number })
+        .from(players).where(inArray(players.id, event.playerIds));
+      const byName = new Map(rows.map((row) => [row.name, row.number]));
+      for (const lane of board.lanes) {
+        for (const player of lane.match!.sides.flatMap((side) => side.players)) {
+          expect(player.player_number).toBe(byName.get(player.name));
+        }
+      }
+      for (const entry of board.on_deck) {
+        expect(entry.player_numbers).toEqual(entry.teams.map((team) => team.map((name) => byName.get(name))));
+      }
       expect(JSON.stringify(board)).not.toMatch(/email|payment_type|access_code/);
       expect(JSON.stringify(board)).not.toContain(event.accessCode);
     });
