@@ -1,15 +1,28 @@
 'use client';
 
+import { Fragment } from 'react';
 import Link from 'next/link';
+import { PlayerLink } from '@/components/player-link';
 import { ZoneBadge } from '@/components/zone-badge';
 import { useMyPlayer } from '@/lib/hooks/use-my-player';
-import type { PublicEventStats } from '@/lib/types/event-stats';
+import type { PublicEventStats, StandingRow } from '@/lib/types/event-stats';
 import { cn } from '@/lib/utils/utils';
 import { formatPlacement } from '@/lib/utils/format-utils';
 import { DASH, formatCount, formatFt, formatOne, formatRate } from './format';
 import { SectionHeading, Tile, card, statusBadge } from './report';
 
 const nameList = new Intl.ListFormat('en', { type: 'conjunction' });
+
+function renderTeamMembers(partners: StandingRow['members']) {
+  let elementIndex = 0;
+  return nameList.formatToParts(['you', ...partners.map((p) => p.name)]).map((part, i) => {
+    if (part.type !== 'element') return <Fragment key={i}>{part.value}</Fragment>;
+    const current = elementIndex++;
+    if (current === 0) return <Fragment key={i}>{part.value}</Fragment>;
+    const partner = partners[current - 1];
+    return <PlayerLink key={partner.entry_id} playerNumber={partner.player_number}>{partner.name}</PlayerLink>;
+  });
+}
 
 /** The signed-in viewer's own numbers; renders nothing unless their linked player is in this event. */
 export function MyStats({ stats }: { stats: PublicEventStats }) {
@@ -24,7 +37,7 @@ export function MyStats({ stats }: { stats: PublicEventStats }) {
   const live = stats.event.status === 'bracket';
   const singles = stats.event.team_size === 1;
   const name = player?.name ?? standing?.members.find(isViewer)?.name ?? viewer.full_name;
-  const partners = standing?.members.filter((m) => !isViewer(m)).map((m) => m.name) ?? [];
+  const partners = standing?.members.filter((m) => !isViewer(m)) ?? [];
   const frames = player?.line.frames ?? 0;
   const season = player?.season;
 
@@ -72,7 +85,7 @@ export function MyStats({ stats }: { stats: PublicEventStats }) {
         </div>
         {!singles && standing && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span>{partners.length > 0 ? `Your team: ${nameList.format(['you', ...partners])}` : 'Your team'}</span>
+            <span>{partners.length > 0 ? <>Your team: {renderTeamMembers(partners)}</> : 'Your team'}</span>
             {statusBadge(standing)}
           </div>
         )}

@@ -118,6 +118,9 @@ export interface MatchFact {
   number: number | null;
   side1: string;
   side2: string;
+  /** The players named in `side1` and `side2`, in the same order. */
+  side1_members: StatsMember[];
+  side2_members: StatsMember[];
   score1: number;
   score2: number;
   overtime: boolean;

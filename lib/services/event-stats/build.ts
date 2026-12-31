@@ -191,7 +191,7 @@ export function buildEventStats(snapshot: EventStatsSnapshot, season: SeasonCont
     list.sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99) || a.full_name.localeCompare(b.full_name));
   }
   const member = (entry: StatsEntryRow): StatsMember => ({ entry_id: entry.id, player_number: entry.player_number, name: entry.full_name });
-  const teamName = (teamId: string | null) => sideLabel((teamId ? membersByTeam.get(teamId) ?? [] : []).map((e) => e.full_name));
+  const membersOf = (teamId: string | null): StatsMember[] => (teamId ? membersByTeam.get(teamId) ?? [] : []).map(member);
   /** A team's entries by slot: a substitute and the player they replaced share one slot. */
   const slotsOf = (teamId: string): StatsEntryRow[][] => {
     const bySlot = new Map<number | string, StatsEntryRow[]>();
@@ -281,11 +281,15 @@ export function buildEventStats(snapshot: EventStatsSnapshot, season: SeasonCont
     }
 
     if (typeof opp1?.score === 'number' && typeof opp2?.score === 'number') {
+      const side1Members = membersOf(row.team1_id);
+      const side2Members = membersOf(row.team2_id);
       const fact: MatchFact = {
         match_id: row.id,
         number: match.number,
-        side1: teamName(row.team1_id),
-        side2: teamName(row.team2_id),
+        side1: sideLabel(side1Members.map((m) => m.name)),
+        side2: sideLabel(side2Members.map((m) => m.name)),
+        side1_members: side1Members,
+        side2_members: side2Members,
         score1: opp1.score,
         score2: opp2.score,
         overtime: match.hasOvertime,

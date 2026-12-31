@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { cn } from '@/lib/utils/utils';
 import { formatDisplayDate } from '@/lib/utils/date-utils';
+import { PlayerLink, PlayerNames } from '@/components/player-link';
 import { StatusBadge } from '@/components/status-badge';
 import { ZoneBadge } from '@/components/zone-badge';
 import type { MatchFact, PublicEventStats, StandingRow, ZoneGroup } from '@/lib/types/event-stats';
@@ -148,7 +149,7 @@ function MembersWithZones({ members, zoneByEntry, stacked = false }: {
         <span key={m.entry_id} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span className="whitespace-nowrap">
             {i > 0 && !stacked && <span className="mr-1.5 font-normal text-muted-foreground">&amp;</span>}
-            {m.name}
+            <PlayerLink playerNumber={m.player_number}>{m.name}</PlayerLink>
           </span>
           <ZoneBadge zone={zoneByEntry.get(m.entry_id)} distanceFt={null} size="sm" />
         </span>
@@ -295,7 +296,7 @@ export function PlayersTable({
           <li key={p.entry_id} className={cn(card, 'flex items-center gap-3 p-3', p.small_sample && 'opacity-60')}>
             {p.zone !== null && <ZoneBadge zone={p.zone} distanceFt={null} size="sm" />}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Link href={`/player/${p.player_number}`} className="truncate text-sm font-semibold hover:underline">{p.name}</Link>
+              <PlayerLink playerNumber={p.player_number} className="truncate text-sm font-semibold">{p.name}</PlayerLink>
               <span className="text-xs text-muted-foreground">
                 {formatFt(p.distance_ft)}{p.zone_moved ? ' (moved mid-event)' : ''} · {p.line.frames} frames{p.line.threes !== null ? ` · ${p.line.threes}× 3-for-3` : ''}
                 {p.season?.make_rate != null ? ` · season ${formatRate(p.season.make_rate)}` : ''}
@@ -332,7 +333,7 @@ export function PlayersTable({
             {sorted.map((p) => (
               <tr key={p.entry_id} className={cn('border-b last:border-0', p.small_sample && 'opacity-60')}>
                 <td className={cn(td, 'font-semibold')}>
-                  <Link href={`/player/${p.player_number}`} className="hover:underline">{p.name}</Link>
+                  <PlayerLink playerNumber={p.player_number}>{p.name}</PlayerLink>
                 </td>
                 <td className={td}>
                   <span className="inline-flex items-center gap-2">
@@ -411,7 +412,7 @@ export function ZonesSection({ stats }: { stats: PublicEventStats }) {
             {group.best && (
               <p className="text-sm text-muted-foreground">
                 Best make %{group.zone !== null ? ` in Zone ${group.zone}` : ''}:{' '}
-                <span className="font-semibold text-foreground">{group.best.name}</span> · {formatRate(group.best.make_rate)}
+                <PlayerLink playerNumber={group.best.player_number} className="font-semibold text-foreground">{group.best.name}</PlayerLink> · {formatRate(group.best.make_rate)}
               </p>
             )}
           </article>
@@ -421,11 +422,22 @@ export function ZonesSection({ stats }: { stats: PublicEventStats }) {
   );
 }
 
+function Sides({ fact, vsClassName }: { fact: MatchFact; vsClassName?: string }) {
+  // A live report can poll an older deployment, whose match facts have no members.
+  const side = (members: MatchFact['side1_members'] | undefined, label: string) =>
+    members?.length ? <PlayerNames players={members} /> : label;
+  return (
+    <>
+      {side(fact.side1_members, fact.side1)} <span className={vsClassName}>vs</span> {side(fact.side2_members, fact.side2)}
+    </>
+  );
+}
+
 function Fact({ label, fact, note }: { label: string; fact: MatchFact; note?: string }) {
   return (
     <div className={cn(card, 'flex flex-col gap-1 p-4')}>
       <span className="text-xs font-semibold text-muted-foreground">{label}{fact.number !== null ? ` · M${fact.number}` : ''}</span>
-      <span className="text-sm font-semibold">{fact.side1} <span className="text-muted-foreground">vs</span> {fact.side2}</span>
+      <span className="text-sm font-semibold"><Sides fact={fact} vsClassName="text-muted-foreground" /></span>
       <span className="font-score text-2xl leading-none font-bold tabular-nums">{fact.score1}–{fact.score2}</span>
       {note && <span className="text-xs text-muted-foreground">{note}</span>}
     </div>
@@ -456,7 +468,7 @@ export function MatchesSectionView({ stats }: { stats: PublicEventStats }) {
               <ul className="flex flex-col gap-1 text-sm">
                 {m.overtime.map((f) => (
                   <li key={f.match_id} className="flex flex-wrap justify-between gap-2">
-                    <span>{f.number !== null ? `M${f.number} · ` : ''}{f.side1} vs {f.side2}</span>
+                    <span>{f.number !== null ? `M${f.number} · ` : ''}<Sides fact={f} /></span>
                     <span className="tabular-nums font-semibold">{f.score1}–{f.score2}</span>
                   </li>
                 ))}
