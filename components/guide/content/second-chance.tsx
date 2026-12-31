@@ -76,11 +76,17 @@ export const secondChancePage: GuidePage = {
           </p>
           <p>
             <strong>Before opening.</strong> Tap names under <Ui>Knocked out, not entered yet:</Ui>{' '}
-            one at a time. Only these players can join at this stage.
+            or <Ui>Not interested:</Ui> one at a time. Only these players can join at this stage.
           </p>
           <p>
             <strong>After <Ui>Open Event</Ui>.</strong> Keep tapping names as players are knocked
             out. Anyone can buy in with <Ui>Add Player</Ui>, even if they skipped the main event.
+          </p>
+          <p>
+            <strong>Not interested.</strong> If someone passes, remove them from the list in the
+            admin’s <GuideLink to="bracket-play#present-on-tv">TV view</GuideLink>. On the second
+            chance they move to <Ui>Not interested:</Ui>. If they change their mind, tap their name to
+            add them, or <Ui>Put back</Ui> to return them to the knocked-out list.
           </p>
           <Callout kind="warning">
             <p>

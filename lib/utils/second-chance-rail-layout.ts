@@ -1,6 +1,6 @@
-export interface RailList {
-  /** Names on the current page, in the order given. */
-  names: string[];
+export interface RailList<T = string> {
+  /** Entries on the current page, in the order given. */
+  names: T[];
   columns: number;
   /** 1-based, for "1 of 3". */
   page: number;
@@ -8,9 +8,9 @@ export interface RailList {
   pageCount: number;
 }
 
-export interface SecondChanceRailLayout {
+export interface SecondChanceRailLayout<P = string> {
   wide: boolean;
-  pending: RailList;
+  pending: RailList<P>;
   signedUp: RailList;
 }
 
@@ -26,7 +26,7 @@ function pageSize(columns: number, rows: number) {
   return { columns, perPage: columns * rows };
 }
 
-function pageOf(names: string[], { columns, perPage }: { columns: number; perPage: number }, tick: number): RailList {
+function pageOf<T>(names: T[], { columns, perPage }: { columns: number; perPage: number }, tick: number): RailList<T> {
   const pageCount = Math.max(1, Math.ceil(names.length / perPage));
   const index = tick % pageCount;
   return {
@@ -46,12 +46,12 @@ export function isWideRail(pendingCount: number) {
  * `signedUpRows` is how many rows of signed-up names fit on the screen. `tick` is a non-negative counter shared by both lists;
  * it wraps per list, so it stays valid when a list or `signedUpRows` changes.
  */
-export function getSecondChanceRailLayout(
-  pending: string[],
+export function getSecondChanceRailLayout<P>(
+  pending: P[],
   signedUp: string[],
   tick: number,
   signedUpRows: number,
-): SecondChanceRailLayout {
+): SecondChanceRailLayout<P> {
   const wide = isWideRail(pending.length);
   const size = wide ? WIDE : NARROW;
   return {

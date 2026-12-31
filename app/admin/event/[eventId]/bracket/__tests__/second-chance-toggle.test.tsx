@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { SecondChanceSignup } from '@/lib/types/event';
+import type { SecondChanceAdminSignup } from '@/lib/types/event';
 import { SECOND_CHANCE_POLL_MS } from '@/lib/hooks/use-second-chance-signup';
 import PublicBracketPage from '@/app/event/[eventId]/bracket/page';
 import AdminBracketPage from '../page';
@@ -17,17 +17,19 @@ const bracket = {
   },
   teams: [], participantTeamMap: {}, lanes: [], laneMap: {}, eventStatus: 'bracket',
 };
-const open: SecondChanceSignup = {
+const open: SecondChanceAdminSignup = {
+  second_chance_id: 'child-1', pending_players: [{ player_id: 'blake', full_name: 'Blake Ortiz' }],
   pending: ['Blake Ortiz'], signed_up: [], other_signups: 0, knocked_out: 1, entry_fee: null,
 };
 
-let signup: SecondChanceSignup | null;
+let signup: SecondChanceAdminSignup | null;
 let signupOk: boolean;
 let width: number;
 let landscape: boolean;
 const fetchMock = jest.fn();
 
-const reads = () => fetchMock.mock.calls.filter(([url]) => url === '/api/public/event/event-1/second-chance').length;
+const urls = { admin: '/api/event/event-1/second-chance/signup', public: '/api/public/event/event-1/second-chance' };
+const countReads = (url: string) => fetchMock.mock.calls.filter(([called]) => called === url).length;
 const advance = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 const button = (name: string | RegExp) => screen.queryByRole('button', { name });
 const rail = () => screen.queryByRole('complementary', { name: 'Second chance' });
@@ -46,17 +48,35 @@ beforeEach(() => {
     removeEventListener: jest.fn(),
   }));
   fetchMock.mockReset().mockImplementation(async (url: string) =>
-    url.endsWith('/second-chance')
+    url.includes('/second-chance')
       ? { ok: signupOk, status: signupOk ? 200 : 500, json: async () => ({ signup }) }
       : { ok: true, status: 200, json: async () => bracket });
   global.fetch = fetchMock;
 });
 afterEach(() => jest.useRealTimers());
 
+it('drops the held names when the second chance is replaced', async () => {
+  sessionStorage.setItem('bracket-show-second-chance', 'true');
+  render(<AdminBracketPage params={Promise.resolve({ eventId: 'event-1' })} />);
+  await advance(0);
+  fireEvent.click(button('Present on TV')!);
+  await advance(SECOND_CHANCE_POLL_MS - 1000);
+  fireEvent.click(screen.getByText('Blake Ortiz'));
+  signup = {
+    ...open, second_chance_id: 'child-2', pending: ['Reese Ibarra'],
+    pending_players: [{ player_id: 'reese', full_name: 'Reese Ibarra' }],
+  };
+  await advance(1000);
+
+  expect(button('Remove Blake Ortiz')).not.toBeInTheDocument();
+  expect(button('Remove Reese Ibarra')).toHaveClass('pointer-events-none');
+});
+
 describe.each([
-  ['admin', AdminBracketPage],
-  ['public', PublicBracketPage],
-])('second chance toggle on the %s bracket page', (_, Page) => {
+  ['admin', AdminBracketPage, urls.admin, urls.public],
+  ['public', PublicBracketPage, urls.public, urls.admin],
+] as const)('second chance toggle on the %s bracket page', (kind, Page, url, otherUrl) => {
+  const reads = () => countReads(url);
   const openPage = async () => {
     render(<Page params={Promise.resolve({ eventId: 'event-1' })} />);
     await advance(0);
@@ -97,6 +117,16 @@ describe.each([
     fireEvent.click(button('Exit (Esc)')!);
     await advance(SECOND_CHANCE_POLL_MS);
     expect(reads()).toBe(3);
+    expect(countReads(otherUrl)).toBe(0);
+  });
+
+  it('offers to remove a player only to admins', async () => {
+    await openPage();
+    fireEvent.click(button('Show second chance on TV')!);
+    fireEvent.click(button('Present on TV')!);
+    expect(screen.getByText('Blake Ortiz')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Blake Ortiz'));
+    expect(screen.queryAllByRole('button', { name: 'Remove Blake Ortiz' })).toHaveLength(kind === 'admin' ? 1 : 0);
   });
 
   it('appears once a read succeeds, and goes when sign-up closes', async () => {
