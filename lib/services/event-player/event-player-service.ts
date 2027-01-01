@@ -10,7 +10,6 @@ import { EventWithDetails } from '@/lib/types/event';
 import { lockEvent, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
 import { getQualificationFramesBulk } from '@/lib/repositories/qualification-repository.db';
-import { usesPools } from '@/lib/services/team/composition';
 import { rankQualification } from './ranking';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';
 import { getEventBracketConfig, getNewEventPlayerIds, type EventBracketConfig } from '@/lib/repositories/event-repository.db';
@@ -265,7 +264,7 @@ export async function computePlayerScoresDb(
   pg: Executor,
   eventId: string,
   event: EventWithDetails
-): Promise<PlayerScore[]> {
+): Promise<{ scores: PlayerScore[]; qualificationRevision?: string }> {
   const players = eligibleRoster(event.players ?? [], event.substituted_out_ids);
   if (players.length === 0) {
     throw new BadRequestError('No players registered for this event');
@@ -279,14 +278,13 @@ export async function computePlayerScoresDb(
 
   if (event.qualification_round_enabled) {
     const frames = await getQualificationFramesBulk(pg, eventId, players.map((player) => player.id));
-    const pooled = usesPools({ teamSize: event.team_size, teamAssignment: event.team_assignment });
-    return rankQualification(players, frames, pooled);
+    return rankQualification(players, frames, { teamSize: event.team_size, teamAssignment: event.team_assignment });
   }
 
   const pfaScores = await computePfaScores(pg, players.map((ep) => ep.player_id), {
     leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
   });
-  return players.map((entry) => {
+  const scores = players.map((entry) => {
     const { score, scoringMethod } = pfaScores.get(entry.player_id)!;
     return {
       eventPlayerId: entry.id,
@@ -297,6 +295,7 @@ export async function computePlayerScoresDb(
       defaultPool: entry.player.default_pool ?? 'B',
     };
   });
+  return { scores };
 }
 
 /**

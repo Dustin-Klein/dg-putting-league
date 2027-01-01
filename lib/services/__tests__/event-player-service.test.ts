@@ -89,6 +89,9 @@ import {
 } from '../event-player/event-player-service';
 
 describe('qualification rankings', () => {
+  const poolDraw = { teamSize: 2, teamAssignment: 'random_pairing' } as const;
+  const flatDraw = { teamSize: 2, teamAssignment: 'random_flat' } as const;
+
   it('uses countback at the pool cut, including missing frames as zero, independent of input order', () => {
     const players = createMockEventPlayers(4);
     const [first, second, third, last] = players;
@@ -98,7 +101,7 @@ describe('qualification rankings', () => {
       [third.id]: [{ frame_number: 1, points_earned: 2 }, { frame_number: 3, points_earned: 1 }],
     };
     for (const roster of [players, [...players].reverse()]) {
-      const scores = rankQualification(roster, frames, true);
+      const { scores } = rankQualification(roster, frames, poolDraw);
       expect(assignPoolsFromScores(scores.reverse()).map((p) => [p.eventPlayerId, p.pool])).toEqual([
         [first.id, 'A'], [second.id, 'A'], [third.id, 'B'], [last.id, 'B'],
       ]);
@@ -108,9 +111,17 @@ describe('qualification rankings', () => {
   it('uses Default Pool only for pools, then earlier registration and entry id', () => {
     const [a, b, c] = createMockEventPlayers(3);
     b.created_at = '2023-10-20T12:00:00Z';
-    const order = (pooled: boolean) => rankQualification([c, b, a], {}, pooled).map((p) => p.eventPlayerId);
-    expect(order(true)).toEqual([a.id, c.id, b.id]);
-    expect(order(false)).toEqual([b.id, a.id, c.id]);
+    expect(rankQualification([c, b, a], {}, poolDraw).scores.map((p) => p.eventPlayerId)).toEqual([a.id, c.id, b.id]);
+    expect(rankQualification([c, b, a], {}, flatDraw).scores.map((p) => p.eventPlayerId)).toEqual([b.id, a.id, c.id]);
+  });
+
+  it('distinguishes missing and recorded zeros while ignoring input order and non-pool preferences', () => {
+    const [a, b] = createMockEventPlayers(2);
+    const frames = { [a.id]: [{ frame_number: 2, points_earned: 0 }] };
+    const { qualificationRevision } = rankQualification([a, b], frames, flatDraw);
+    expect(rankQualification([a, b], {}, flatDraw).qualificationRevision).not.toBe(qualificationRevision);
+    a.player.default_pool = 'B';
+    expect(rankQualification([b, a], frames, flatDraw).qualificationRevision).toBe(qualificationRevision);
   });
 
   it.each([
@@ -119,7 +130,7 @@ describe('qualification rankings', () => {
     { teamSize: 2, teamAssignment: 'random_flat' },
   ] as const)('seeds tied $teamAssignment teams of $teamSize identically at preview and start', (format) => {
     const pooled = format.teamSize === 2 && format.teamAssignment === 'random_pairing';
-    const players = rankQualification(createMockEventPlayers(4), {}, pooled);
+    const { scores: players } = rankQualification(createMockEventPlayers(4), {}, format);
     const entrants = pooled ? assignPoolsFromScores(players) : players;
     const preview = computeTeamPairings(format, [...entrants].reverse(), (max) => max - 1);
     expect(preview[0].members.map((m) => m.eventPlayerId)).toContain(players[0].eventPlayerId);
@@ -127,7 +138,7 @@ describe('qualification rankings', () => {
   });
 
   it('ranks newcomers and breaks tied kept and hand-built teams by the best member in either slot', () => {
-    const players = rankQualification(createMockEventPlayers(4), {}, true);
+    const { scores: players } = rankQualification(createMockEventPlayers(4), {}, poolDraw);
     const [first, second, third, fourth] = players.map((p) => p.eventPlayerId);
     const kept = [{ members: [
       { event_player_id: second, slot: 1, pool: 'A' as const },
@@ -452,7 +463,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       expect(result).toHaveLength(4);
       expect(result.filter((pa) => pa.pool === 'A')).toHaveLength(2);
@@ -468,7 +479,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       expect(eventPlayerRepo.getPfaScoresBulk).toHaveBeenCalledWith(
         pg, players.map(p => p.player_id), expect.any(Date),
@@ -524,7 +535,7 @@ describe('Event Player Service', () => {
         Object.fromEntries(players.map((p) => [p.id, [{ frame_number: 1, points_earned: 2 }]]))
       );
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       // Players with default_pool 'A' should rank higher in ties
       expect(result.map((p) => p.eventPlayerId)).toEqual([players[0].id, players[2].id, players[1].id, players[3].id]);
@@ -542,7 +553,7 @@ describe('Event Player Service', () => {
         [players[2].id]: [{ frame_number: 1, points_earned: 4 }, { frame_number: 2, points_earned: 2 }],
       });
 
-      const scores = await computePlayerScoresDb(pg, eventId, event);
+      const { scores } = await computePlayerScoresDb(pg, eventId, event);
 
       expect(getQualificationFramesBulk).toHaveBeenCalledTimes(1);
       expect(scores.map((s) => s.eventPlayerId)).toEqual([players[2].id, players[0].id, players[1].id]);
@@ -563,7 +574,7 @@ describe('Event Player Service', () => {
       // Second player has no PFA data
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       expect(result[0].scoringMethod).toBe('pfa');
       expect(result[1].scoringMethod).toBe('default');
@@ -596,7 +607,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       // Default-A players should be in Pool A
       const defaultAPlayers = result.filter(
@@ -645,7 +656,7 @@ describe('Event Player Service', () => {
       // No PFA data for any player
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       expect(result.filter(r => r.pool === 'A')).toHaveLength(3);
       expect(result.filter(r => r.pool === 'B')).toHaveLength(3);
@@ -678,7 +689,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       // poolASize = ceil(8/2) = 4, defaultACount = 3, scoredForA = max(0, 4-3) = 1
       const defaultA = result.filter(r => r.scoringMethod === 'default' && r.defaultPool === 'A');
@@ -714,7 +725,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(pfaScores);
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       // Top 3 in Pool A, bottom 3 in Pool B
       const poolA = result.filter(r => r.pool === 'A');
@@ -738,7 +749,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       // Top half (3) should be Pool A, bottom half (2) should be Pool B
       expect(result.filter((pa) => pa.pool === 'A')).toHaveLength(3);
@@ -757,7 +768,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       // Both pools must have players — this is the bug fix
       expect(result.filter(r => r.pool === 'A')).toHaveLength(3);
@@ -775,7 +786,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       expect(result.filter(r => r.pool === 'A')).toHaveLength(3);
       expect(result.filter(r => r.pool === 'B')).toHaveLength(3);
@@ -792,7 +803,7 @@ describe('Event Player Service', () => {
 
       (eventPlayerRepo.getPfaScoresBulk as jest.Mock).mockResolvedValue(new Map());
 
-      const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
+      const result = assignPoolsFromScores((await computePlayerScoresDb(pg, eventId, event)).scores);
 
       expect(result.every(row => row.defaultPool === 'B')).toBe(true);
       expect(result.filter(r => r.pool === 'A')).toHaveLength(4);

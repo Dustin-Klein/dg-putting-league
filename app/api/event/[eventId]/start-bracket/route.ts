@@ -10,6 +10,7 @@ const teamMemberSchema = z.object({
 });
 
 const startBracketSchema = z.object({
+  qualificationRevision: z.string().max(64).optional(),
   poolAssignments: z.array(
     z.object({
       eventPlayerId: z.string(),
@@ -53,7 +54,7 @@ export async function POST(
       eventId,
       parsed.data.poolAssignments,
       parsed.data.teamPairings,
-      { teamAssignment: parsed.data.teamAssignment }
+      { teamAssignment: parsed.data.teamAssignment, qualificationRevision: parsed.data.qualificationRevision }
     );
 
     return NextResponse.json(updatedEvent);
