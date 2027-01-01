@@ -331,7 +331,10 @@ export function TeamAssignmentField() {
 }
 
 export function QualificationField() {
-  const [teamSize, assignment] = useWatch<CreateEventFormValues, ['team_size', 'team_assignment']>({ name: ['team_size', 'team_assignment'] });
+  const [teamSize, assignment, handicapEnabled] = useWatch<
+    CreateEventFormValues,
+    ['team_size', 'team_assignment', 'handicap_enabled']
+  >({ name: ['team_size', 'team_assignment', 'handicap_enabled'] });
   const { field } = useController<CreateEventFormValues, 'qualification_round_enabled'>({ name: 'qualification_round_enabled' });
   const { clearErrors } = useFormContext<CreateEventFormValues>();
   return (
@@ -342,7 +345,7 @@ export function QualificationField() {
           checked={field.value === true}
           onSelect={() => field.onChange(true)}
           title="Yes"
-          description={`Everyone putts first. ${qualificationPurpose(Number(teamSize), assignment)}.`}
+          description={`Everyone putts first. ${qualificationPurpose(Number(teamSize), assignment, Boolean(handicapEnabled))}.`}
         />
         <ChoiceCard
           name="qualification_round_enabled"

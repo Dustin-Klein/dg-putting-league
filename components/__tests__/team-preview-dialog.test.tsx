@@ -255,4 +255,217 @@ describe('TeamPreviewDialog roster check', () => {
     await waitFor(() => expect(screen.getByText('Team preview')).toBeInTheDocument());
     expect(fetchMock).toHaveBeenLastCalledWith('/api/event/event-1/team-preview', expect.objectContaining({ method: 'POST' }));
   });
+
+  it('warns on unconfirmed starting zones with each player zone without blocking preview, and clears once confirmed', async () => {
+    const zoneEvent: EventWithDetails = {
+      ...eventWithPaid(4),
+      handicap_enabled: true,
+      qualification_round_enabled: true,
+      qualification_distance_ft: 27,
+      players: eventWithPaid(4).players.map((player) => ({ ...player, zone: 2, putt_distance_ft: 27 })),
+    };
+    const zones = [
+      { zone: 1, distance_ft: 21 },
+      { zone: 2, distance_ft: 27 },
+      { zone: 3, distance_ft: 33 },
+    ];
+    const unconfirmed = {
+      event_id: 'event-1',
+      qualification_distance_ft: 27,
+      zones,
+      players: [
+        {
+          event_player_id: 'ep-1',
+          player_id: 'p-1',
+          player_name: 'New Player One',
+          player_number: 1,
+          frames_completed: 5,
+          frames_required: 5,
+          putts_made: 13,
+          putts_attempted: 15,
+          current_zone: 2,
+          suggested_zone: 3,
+          revision: 'r1',
+          confirmed: false,
+          score_changed: false,
+        },
+        {
+          event_player_id: 'ep-2',
+          player_id: 'p-2',
+          player_name: 'New Player Two',
+          player_number: 2,
+          frames_completed: 5,
+          frames_required: 5,
+          putts_made: 5,
+          putts_attempted: 15,
+          current_zone: 1,
+          suggested_zone: 1,
+          revision: 'r2',
+          confirmed: false,
+          score_changed: false,
+        },
+      ],
+    };
+    const allConfirmed = {
+      ...unconfirmed,
+      players: unconfirmed.players.map((player) => ({ ...player, confirmed: true })),
+    };
+
+    let confirmedNow = false;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/starting-zones')) return loaded(confirmedNow ? allConfirmed : unconfirmed);
+      return loaded(zoneEvent);
+    });
+
+    render(<TeamPreviewDialog event={zoneEvent} open onOpenChange={jest.fn()} onConfirm={jest.fn()} />);
+
+    const warnTitle = await screen.findByText('2 starting zones not confirmed');
+    const warnRow = warnTitle.closest('li')!;
+    expect(warnRow.querySelector('[aria-label="Check"]')).toBeInTheDocument();
+    expect(warnRow).toHaveTextContent('New Player One (Zone 2, 27 ft), New Player Two (Zone 1, 21 ft).');
+
+    // Warning never blocks starting the bracket.
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(previewButton()).toBeEnabled();
+
+    // Once confirmed, refocusing clears the warning to OK.
+    confirmedNow = true;
+    await refocus();
+    const okTitle = await screen.findByText('Starting zones confirmed');
+    expect(okTitle.closest('li')!.querySelector('[aria-label="OK"]')).toBeInTheDocument();
+    expect(screen.queryByText(/not confirmed/)).not.toBeInTheDocument();
+  });
+
+  it('warns without blocking when loading starting zones fails in the roster check', async () => {
+    const zoneEvent: EventWithDetails = {
+      ...eventWithPaid(4),
+      handicap_enabled: true,
+      qualification_round_enabled: true,
+      qualification_distance_ft: 27,
+      players: eventWithPaid(4).players.map((player) => ({ ...player, zone: 2, putt_distance_ft: 27 })),
+    };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/starting-zones')) return failed;
+      return loaded(zoneEvent);
+    });
+
+    render(<TeamPreviewDialog event={zoneEvent} open onOpenChange={jest.fn()} onConfirm={jest.fn()} />);
+
+    expect(await screen.findByText('Couldn’t check starting zones')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(previewButton()).toBeEnabled();
+  });
+
+  it('uses singular wording when one player starting zone is not confirmed', async () => {
+    const zoneEvent: EventWithDetails = {
+      ...eventWithPaid(4),
+      handicap_enabled: true,
+      qualification_round_enabled: true,
+      qualification_distance_ft: 27,
+      players: eventWithPaid(4).players.map((player) => ({ ...player, zone: 2, putt_distance_ft: 27 })),
+    };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/starting-zones')) {
+        return loaded({
+          event_id: 'event-1',
+          qualification_distance_ft: 27,
+          zones: [{ zone: 2, distance_ft: 27 }],
+          players: [{
+            event_player_id: 'ep-1',
+            player_id: 'p-1',
+            player_name: 'Solo Newcomer',
+            player_number: 9,
+            frames_completed: 5,
+            frames_required: 5,
+            putts_made: 11,
+            putts_attempted: 15,
+            current_zone: 2,
+            suggested_zone: 2,
+            revision: 'r1',
+            confirmed: false,
+            score_changed: false,
+          }],
+        });
+      }
+      return loaded(zoneEvent);
+    });
+
+    render(<TeamPreviewDialog event={zoneEvent} open onOpenChange={jest.fn()} onConfirm={jest.fn()} />);
+
+    const warnTitle = await screen.findByText('1 starting zone not confirmed');
+    expect(warnTitle.closest('li')).toHaveTextContent('Solo Newcomer will play from Zone 2 (27 ft).');
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(previewButton()).toBeEnabled();
+  });
+
+  it('enables Preview teams as soon as the event arrives even if starting-zones never resolves', async () => {
+    const zoneEvent: EventWithDetails = {
+      ...eventWithPaid(4),
+      handicap_enabled: true,
+      qualification_round_enabled: true,
+      qualification_distance_ft: 27,
+      players: eventWithPaid(4).players.map((player) => ({ ...player, zone: 2, putt_distance_ft: 27 })),
+    };
+    fetchMock.mockImplementation((url: string) => {
+      if (url.endsWith('/starting-zones')) return new Promise(() => {});
+      return Promise.resolve(loaded(zoneEvent));
+    });
+
+    render(<TeamPreviewDialog event={zoneEvent} open onOpenChange={jest.fn()} onConfirm={jest.fn()} />);
+
+    expect(await screen.findByText('Counts are up to date.')).toBeInTheDocument();
+    expect(screen.getByText('Checking starting zones…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(previewButton()).toBeEnabled();
+  });
+
+  it('ignores a slow starting-zones response overtaken by a newer focus refresh', async () => {
+    const zoneEvent: EventWithDetails = {
+      ...eventWithPaid(4),
+      handicap_enabled: true,
+      qualification_round_enabled: true,
+      qualification_distance_ft: 27,
+      players: eventWithPaid(4).players.map((player) => ({ ...player, zone: 2, putt_distance_ft: 27 })),
+    };
+    let resolveSlowZones!: (value: unknown) => void;
+    let zonesCalls = 0;
+    fetchMock.mockImplementation((url: string) => {
+      if (url.endsWith('/starting-zones')) {
+        zonesCalls += 1;
+        if (zonesCalls === 1) return new Promise((resolve) => { resolveSlowZones = resolve; });
+        return Promise.resolve(loaded({
+          event_id: 'event-1',
+          qualification_distance_ft: 27,
+          zones: [{ zone: 2, distance_ft: 27 }],
+          players: [{
+            event_player_id: 'ep-1', player_id: 'p-1', player_name: 'Alice', player_number: 1,
+            frames_completed: 5, frames_required: 5, putts_made: 11, putts_attempted: 15,
+            current_zone: 2, suggested_zone: 2, revision: 'r1', confirmed: true, score_changed: false,
+          }],
+        }));
+      }
+      return Promise.resolve(loaded(zoneEvent));
+    });
+
+    render(<TeamPreviewDialog event={zoneEvent} open onOpenChange={jest.fn()} onConfirm={jest.fn()} />);
+    expect(await screen.findByText('Checking starting zones…')).toBeInTheDocument();
+
+    await refocus();
+    expect(await screen.findByText('Starting zones confirmed')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSlowZones(loaded({
+        event_id: 'event-1',
+        qualification_distance_ft: 27,
+        zones: [{ zone: 2, distance_ft: 27 }],
+        players: [{
+          event_player_id: 'ep-1', player_id: 'p-1', player_name: 'Alice', player_number: 1,
+          frames_completed: 5, frames_required: 5, putts_made: 11, putts_attempted: 15,
+          current_zone: 2, suggested_zone: 2, revision: 'r1', confirmed: false, score_changed: false,
+        }],
+      }));
+    });
+    expect(screen.getByText('Starting zones confirmed')).toBeInTheDocument();
+    expect(screen.queryByText(/not confirmed/)).not.toBeInTheDocument();
+  });
 });

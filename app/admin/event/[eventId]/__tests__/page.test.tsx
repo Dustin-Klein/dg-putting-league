@@ -17,8 +17,41 @@ jest.mock('../components', () => ({
     </div>
   ),
   TeamDisplay: () => null,
-  PlayerManagement: ({ onQualificationSaved }: { onQualificationSaved: () => void }) => (
-    <button type="button" onClick={onQualificationSaved}>Save qualification</button>
+  PlayerManagement: ({
+    event,
+    onPlayersUpdate,
+    onQualificationSaved,
+    onPaymentSaved,
+    onRefresh,
+  }: {
+    event: EventWithDetails;
+    onPlayersUpdate: (players: EventWithDetails['players']) => void;
+    onQualificationSaved: () => void;
+    onPaymentSaved?: () => void;
+    onRefresh: () => void;
+  }) => (
+    <div>
+      <p>Qualifying dist {event.qualification_distance_ft ?? 'none'}</p>
+      <ul aria-label="Roster snapshot">
+        {event.players.map((p) => (
+          <li key={p.id}>
+            {p.id}:z={p.zone ?? 'none'}:ft={p.putt_distance_ft ?? 'none'}:ovr={String(p.distance_override ?? false)}:ex={String(p.exclude_from_handicap ?? false)}:pay={p.payment_type ?? 'unpaid'}
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={onQualificationSaved}>Save qualification</button>
+      <button type="button" onClick={onPaymentSaved}>Save payment</button>
+      <button type="button" onClick={onRefresh}>Refresh roster</button>
+      <button
+        type="button"
+        onClick={() => onPlayersUpdate([
+          ...event.players.map((p) => (p.id === 'ep-2' ? { ...p, payment_type: 'cash' as const } : p)),
+          { id: 'ep-3', zone: 2, putt_distance_ft: 27, distance_override: false, payment_type: null } as EventWithDetails['players'][number],
+        ])}
+      >
+        Mark ep-2 paid and add ep-3
+      </button>
+    </div>
   ),
   ResultsDisplay: () => null,
   PayoutsDisplay: () => null,
@@ -27,7 +60,18 @@ jest.mock('../components/event-bracket-context', () => ({
   EventBracketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../components/event-handicap', () => ({
-  EventHandicapProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  EventHandicapProvider: ({
+    children,
+    onEntriesChanged,
+  }: {
+    children: React.ReactNode;
+    onEntriesChanged: () => void;
+  }) => (
+    <>
+      <button type="button" onClick={onEntriesChanged}>Save distances</button>
+      {children}
+    </>
+  ),
   EventHandicapSummary: () => null,
   EntryZoneCell: () => null,
 }));
@@ -36,6 +80,24 @@ jest.mock('../components/second-chance', () => ({
   SecondChanceRosterPanel: () => null,
 }));
 jest.mock('../components/event-stats-tab', () => ({ EventStatsTab: () => null }));
+jest.mock('../components/starting-zones', () => ({
+  StartingZonesCard: ({
+    qualificationSaves,
+    paymentSaves,
+    distanceSaves,
+    onZonesConfirmed,
+  }: {
+    qualificationSaves: number;
+    paymentSaves: number;
+    distanceSaves: number;
+    onZonesConfirmed: () => void;
+  }) => (
+    <div>
+      <p>Starting zones q={qualificationSaves} p={paymentSaves} d={distanceSaves}</p>
+      <button type="button" onClick={onZonesConfirmed}>Confirm starting zone</button>
+    </div>
+  ),
+}));
 
 const EVENT_ID = 'event-1';
 
@@ -92,12 +154,161 @@ function expectFailureUi() {
   expect(screen.queryByText('Second chance panel')).not.toBeInTheDocument();
 }
 
-it('tells the header when a qualification score is saved in the roster', async () => {
-  fetchMock.mockResolvedValueOnce(response(200, { ...bracketEvent(true), status: 'pre-bracket' }));
+it('tells the header and starting zones when scores, payments or distances are saved', async () => {
+  const preBracket = { ...bracketEvent(true), status: 'pre-bracket', handicap_enabled: true };
+  fetchMock
+    .mockResolvedValueOnce(response(200, preBracket))
+    .mockResolvedValueOnce(response(200, preBracket));
   render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
   expect(await screen.findByText('Header saves 0')).toBeInTheDocument();
+  expect(screen.getByText('Starting zones q=0 p=0 d=0')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Save qualification' }));
   expect(screen.getByText('Header saves 1')).toBeInTheDocument();
+  expect(screen.getByText('Starting zones q=1 p=0 d=0')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+  expect(screen.getByText('Starting zones q=1 p=1 d=0')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Save distances' }));
+  expect(screen.getByText('Starting zones q=1 p=1 d=1')).toBeInTheDocument();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+});
+
+it('merges zone fields including distance_override after confirming so overlapping payment and roster edits are kept', async () => {
+  const initialPlayers = [
+    { id: 'ep-1', zone: 2, putt_distance_ft: 25, distance_override: true, payment_type: 'cash' },
+    { id: 'ep-2', zone: 2, putt_distance_ft: 27, distance_override: false, payment_type: null },
+  ];
+  const staleRefreshPlayers = [
+    { id: 'ep-1', zone: 3, putt_distance_ft: 33, distance_override: false, payment_type: 'cash' },
+    { id: 'ep-2', zone: 2, putt_distance_ft: 27, distance_override: false, payment_type: null },
+  ];
+  let resolveConfirmRefresh!: (value: Response) => void;
+  fetchMock
+    .mockResolvedValueOnce(response(200, { ...bracketEvent(true), status: 'pre-bracket', players: initialPlayers }))
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveConfirmRefresh = resolve; }));
+
+  render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
+  expect(await screen.findByText('ep-1:z=2:ft=25:ovr=true:ex=false:pay=cash')).toBeInTheDocument();
+
+  // Start the confirm refresh, then concurrently mark ep-2 paid and add ep-3 before it finishes.
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm starting zone' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Mark ep-2 paid and add ep-3' }));
+  expect(screen.getByText('ep-2:z=2:ft=27:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+  expect(screen.getByText('ep-3:z=2:ft=27:ovr=false:ex=false:pay=unpaid')).toBeInTheDocument();
+
+  await act(async () => {
+    resolveConfirmRefresh(response(200, { ...bracketEvent(true), status: 'pre-bracket', players: staleRefreshPlayers }));
+  });
+
+  // ep-1 gets its new zone, distance and cleared override; ep-2 stays paid and ep-3 stays in the roster.
+  expect(screen.getByText('ep-1:z=3:ft=33:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+  expect(screen.getByText('ep-2:z=2:ft=27:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+  expect(screen.getByText('ep-3:z=2:ft=27:ovr=false:ex=false:pay=unpaid')).toBeInTheDocument();
+});
+
+it('still applies an older full load after a newer zone merge while keeping the newer zone fields', async () => {
+  const initialPlayers = [
+    { id: 'ep-1', zone: 2, putt_distance_ft: 25, distance_override: true, exclude_from_handicap: false, payment_type: 'cash' },
+  ];
+  let resolveFullLoad!: (value: Response) => void;
+  let resolveZoneMerge!: (value: Response) => void;
+  fetchMock
+    .mockResolvedValueOnce(response(200, {
+      ...bracketEvent(true), status: 'pre-bracket', qualification_distance_ft: 27, players: initialPlayers,
+    }))
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveFullLoad = resolve; }))
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveZoneMerge = resolve; }));
+
+  render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
+  expect(await screen.findByText('ep-1:z=2:ft=25:ovr=true:ex=false:pay=cash')).toBeInTheDocument();
+
+  // Full refresh starts first (seq 2), then confirm zone merge starts (seq 3) and finishes first.
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh roster' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm starting zone' }));
+
+  await act(async () => {
+    resolveZoneMerge(response(200, {
+      ...bracketEvent(true),
+      status: 'pre-bracket',
+      qualification_distance_ft: 27,
+      players: [{ id: 'ep-1', zone: 3, putt_distance_ft: 33, distance_override: false, exclude_from_handicap: false, payment_type: 'cash' }],
+    }));
+  });
+  expect(screen.getByText('ep-1:z=3:ft=33:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+
+  // Older full load lands afterwards with updated qualifying distance, exclude flag and a new player, but stale zone for ep-1.
+  await act(async () => {
+    resolveFullLoad(response(200, {
+      ...bracketEvent(true),
+      status: 'pre-bracket',
+      qualification_distance_ft: 24,
+      players: [
+        { id: 'ep-1', zone: 2, putt_distance_ft: 25, distance_override: true, exclude_from_handicap: true, payment_type: 'cash' },
+        { id: 'ep-2', zone: 1, putt_distance_ft: 21, distance_override: false, exclude_from_handicap: false, payment_type: 'electronic' },
+      ],
+    }));
+  });
+
+  // Full load's non-zone fields and new player are applied, while ep-1 keeps the newer zone merge fields.
+  expect(screen.getByText('Qualifying dist 24')).toBeInTheDocument();
+  expect(screen.getByText('ep-1:z=3:ft=33:ovr=false:ex=true:pay=cash')).toBeInTheDocument();
+  expect(screen.getByText('ep-2:z=1:ft=21:ovr=false:ex=false:pay=electronic')).toBeInTheDocument();
+});
+
+it('ignores an older zone merge that resolves after a newer full refresh', async () => {
+  const initialPlayers = [
+    { id: 'ep-1', zone: 2, putt_distance_ft: 27, distance_override: false, exclude_from_handicap: false, payment_type: 'cash' },
+  ];
+  let resolveZoneMerge!: (value: Response) => void;
+  let resolveFullLoad!: (value: Response) => void;
+  fetchMock
+    .mockResolvedValueOnce(response(200, { ...bracketEvent(true), status: 'pre-bracket', players: initialPlayers }))
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveZoneMerge = resolve; }))
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveFullLoad = resolve; }));
+
+  render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
+  expect(await screen.findByText('ep-1:z=2:ft=27:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+
+  // Zone merge starts first (seq 2), then full refresh starts (seq 3) and finishes first.
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm starting zone' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh roster' }));
+
+  await act(async () => {
+    resolveFullLoad(response(200, {
+      ...bracketEvent(true),
+      status: 'pre-bracket',
+      players: [{ id: 'ep-1', zone: 1, putt_distance_ft: 21, distance_override: false, exclude_from_handicap: false, payment_type: 'cash' }],
+    }));
+  });
+  expect(screen.getByText('ep-1:z=1:ft=21:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+
+  await act(async () => {
+    resolveZoneMerge(response(200, {
+      ...bracketEvent(true),
+      status: 'pre-bracket',
+      players: [{ id: 'ep-1', zone: 3, putt_distance_ft: 33, distance_override: false, exclude_from_handicap: false, payment_type: 'cash' }],
+    }));
+  });
+  expect(screen.getByText('ep-1:z=1:ft=21:ovr=false:ex=false:pay=cash')).toBeInTheDocument();
+});
+
+it('applies the full event if a confirm refresh discovers the event status changed (e.g. bracket started)', async () => {
+  fetchMock
+    .mockResolvedValueOnce(response(200, { ...bracketEvent(true), status: 'pre-bracket' }))
+    .mockResolvedValueOnce(response(200, bracketEvent(true)));
+
+  render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
+  expect(await screen.findByRole('button', { name: 'Confirm starting zone' })).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm starting zone' }));
+  expect(await screen.findByText('Bracket admin')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Confirm starting zone' })).not.toBeInTheDocument();
+});
+
+it('does not render starting zones for non-admins in pre-bracket', async () => {
+  fetchMock.mockResolvedValueOnce(response(200, { ...bracketEvent(false), status: 'pre-bracket' }));
+  render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
+  expect(await screen.findByText('Header saves 0')).toBeInTheDocument();
+  expect(screen.queryByText(/Starting zones/)).not.toBeInTheDocument();
 });
 
 it('drops admin controls when a quiet refresh returns the public view', async () => {
