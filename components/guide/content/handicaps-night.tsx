@@ -6,7 +6,7 @@ export const handicapsNightPage: GuidePage = {
   title: 'Handicaps on the night',
   audience: 'Organizers',
   summary:
-    'Change distances and zones during an event, and what completing it does.',
+    'Change distances, confirm starting zones, fix zones during an event, and what completing it does.',
   sections: [
     {
       id: 'distances-tonight',
@@ -53,6 +53,73 @@ export const handicapsNightPage: GuidePage = {
             zone distances. A custom distance is fixed
             at that player’s first frame.
           </p>
+        </>
+      ),
+    },
+    {
+      id: 'starting-zones',
+      title: 'Confirm starting zones for new players',
+      body: (
+        <>
+          <p>
+            On a zone night with a qualifying distance, a <Ui>Starting zones</Ui> card appears above
+            the Players list before the bracket starts. It lists paid players who haven’t played a
+            zone night in this league and whose zone you haven’t already set. Nights where everyone
+            putted from one distance don’t count.
+          </p>
+          <p>
+            Once a player finishes qualifying, the app starts from the zone nearest the qualifying
+            distance. Above the league’s <Ui>Move up above (%)</Ui> line, it suggests one zone
+            farther; below <Ui>Flag below (%)</Ui>, one zone closer. It never moves more than one
+            zone, never goes past the closest or farthest zone, and counts putts made (not bonus
+            points). At the default 75% and 50% settings over 15 putts: 12 or more suggests one zone
+            farther, 8 to 11 suggests the zone nearest the qualifying distance, and 7 or fewer
+            suggests one zone closer.
+          </p>
+          <p>
+            <Ui>A suggestion from a few putts. You decide.</Ui> A short round can easily mislead, so
+            a suggestion changes nothing until you confirm it.
+          </p>
+          <Steps>
+            <li>
+              Wait for a player to finish qualifying. Players still putting show{' '}
+              <Ui>Still qualifying</Ui> and can’t be confirmed yet.
+            </li>
+            <li>
+              Check their score, such as <Ui dynamic>11 of 15 from 27 ft</Ui>. The picker starts on
+              the suggested zone; tap another zone if you’d rather place them there.
+            </li>
+            <li>
+              Tap <Ui>Confirm</Ui> on that row, or tap <Ui>Confirm all</Ui> to confirm every
+              finished, unconfirmed player with the zone currently picked.
+            </li>
+          </Steps>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              A confirmed zone becomes the player’s zone in the league, for tonight’s bracket and
+              future nights.
+            </li>
+            <li>
+              A confirmed row shows <Ui>Confirmed</Ui>. You can pick another zone and tap{' '}
+              <Ui>Confirm</Ui> again until the bracket starts.
+            </li>
+            <li>
+              If you don’t confirm someone, they play from the zone shown in the Players list. The{' '}
+              <GuideLink to="start-bracket#roster-check">roster check</GuideLink> warns about them
+              but doesn’t block the start.
+            </li>
+            <li>
+              If you{' '}
+              <GuideLink to="troubleshooting#wrong-qualification-score">correct a confirmed player’s score</GuideLink>,
+              their confirmed zone stays and the card shows <Ui>Score changed</Ui> with the new
+              suggestion. To use it, tap <Ui>Confirm</Ui> on their row. <Ui>Confirm all</Ui> skips
+              them.
+            </li>
+            <li>
+              If you remove a confirmed player and add them back, they keep the zone they were
+              confirmed in and get no new suggestion. Change it from their zone badge in the Players list.
+            </li>
+          </ul>
         </>
       ),
     },

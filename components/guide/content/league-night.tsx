@@ -240,6 +240,11 @@ export const leagueNightPage: GuidePage = {
             <GuideLink to="troubleshooting#wrong-qualification-score">correct a score or enter missing frames</GuideLink>.
             This works even after the scorer submits.
           </p>
+          <p>
+            On a zone night with a qualifying distance, a <Ui>Starting zones</Ui> card also appears
+            above the Players list for new players. See{' '}
+            <GuideLink to="handicaps-night#starting-zones">Confirm starting zones for new players</GuideLink>.
+          </p>
         </>
       ),
     },

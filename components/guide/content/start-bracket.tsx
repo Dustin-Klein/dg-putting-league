@@ -29,8 +29,13 @@ export const startBracketPage: GuidePage = {
               If not, someone is missing or marked wrong.
             </li>
             <li>
-              On a handicap night, check the zone line. <Ui>Every player has a zone</Ui> is what
-              you want. If it says <Ui dynamic>2 without a zone</Ui>, it names them.
+              On a handicap night, check the zone lines. <Ui>Every player has a zone</Ui> is what
+              you want; if it says <Ui dynamic>2 without a zone</Ui>, it names them. On a qualifying
+              night with new players, it also checks{' '}
+              <GuideLink to="handicaps-night#starting-zones">starting zones</GuideLink>: if anyone
+              isn’t confirmed, <Ui dynamic>2 starting zones not confirmed</Ui> names them and says
+              which zone they’ll play from. Once all are confirmed, it shows{' '}
+              <Ui>Starting zones confirmed</Ui>.
             </li>
             <li>
               Call last call, then tick{' '}
