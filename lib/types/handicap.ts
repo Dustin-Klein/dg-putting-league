@@ -291,6 +291,18 @@ export interface StartingZoneSuggestion {
   suggested_zone: number | null;
   /** Digest of the player's recorded qualifying frames (frame numbers and putts). */
   revision: string;
+  /** True once an organizer confirmed a starting zone for this player at this event. */
+  confirmed: boolean;
+  /** True when confirmed against an earlier frame revision than the current frames. */
+  score_changed: boolean;
+}
+
+export interface StartingZoneConfirmation {
+  event_player_id: string;
+  zone: number;
+  revision: string;
+  expected_zone: number;
+  expected_confirmed: boolean;
 }
 
 export interface EventStartingZones {

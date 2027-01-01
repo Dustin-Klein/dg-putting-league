@@ -94,8 +94,9 @@ export function startingZoneRevision(
 }
 
 /**
- * Decision 7 ("no zone record"): open period is `initial`, no organizer chose it,
- * no frame is stamped with it, and no event in `bracket` or `completed` holds a snapshot of it.
+ * Decision 7 ("no zone record"): open period is `initial`, no organizer chose it (or it
+ * was confirmed at this event), no frame is stamped with it, and no event in `bracket`
+ * or `completed` holds a snapshot of it.
  */
 export function hasNoZoneRecord(
   record:
@@ -103,10 +104,14 @@ export function hasNoZoneRecord(
         period: { start_reason: ZoneChangeReason; started_by_user: string | null } | null;
         has_zone_activity: boolean;
       }
-    | undefined
+    | undefined,
+  opts: { confirmedHere?: boolean } = {}
 ): boolean {
   if (!record) return true;
   if (record.has_zone_activity) return false;
   if (!record.period) return true;
-  return record.period.start_reason === 'initial' && record.period.started_by_user === null;
+  return (
+    record.period.start_reason === 'initial' &&
+    (record.period.started_by_user === null || Boolean(opts.confirmedHere))
+  );
 }

@@ -16,6 +16,7 @@ import {
   player_zone_periods,
   players,
   qualification_frames,
+  team_member_substitutions,
 } from '@/lib/db/schema';
 import type {
   HandicapSettings,
@@ -734,6 +735,7 @@ export interface StartingZoneEntry {
   player_name: string;
   player_number: number;
   zone: number | null;
+  starting_zone_revision: string | null;
 }
 
 /** Paid, non-substituted-out entries of an event, in deterministic display order. */
@@ -747,6 +749,7 @@ export async function getStartingZoneEntries(
     player_name: players.full_name,
     player_number: players.player_number,
     zone: event_players.zone,
+    starting_zone_revision: event_players.starting_zone_revision,
   }).from(event_players)
     .innerJoin(players, eq(players.id, event_players.player_id))
     .where(and(
@@ -755,6 +758,63 @@ export async function getStartingZoneEntries(
       notSubstitutedOut(ex, eventId)
     ))
     .orderBy(asc(players.full_name), asc(event_players.id));
+}
+
+export interface LockedStartingZoneEntry {
+  id: string;
+  player_id: string;
+  payment_type: string | null;
+  zone: number | null;
+  starting_zone_revision: string | null;
+  is_substituted_out: boolean;
+}
+
+/**
+ * Lock the listed event entries `FOR NO KEY UPDATE` in ascending id order, so payment
+ * updates serialize against starting-zone confirmation without blocking frame FK checks.
+ */
+export async function lockStartingZoneEntries(
+  ex: Executor,
+  eventId: string,
+  entryIds: readonly string[]
+): Promise<LockedStartingZoneEntry[]> {
+  if (entryIds.length === 0) return [];
+  const rows = await ex.select({
+    id: event_players.id,
+    player_id: event_players.player_id,
+    payment_type: event_players.payment_type,
+    zone: event_players.zone,
+    starting_zone_revision: event_players.starting_zone_revision,
+    is_substituted_out: sql<boolean>`exists (
+      select 1 from ${team_member_substitutions} s
+      where s.event_id = ${eventId} and s.out_event_player_id = putting_league.event_players.id
+    )`,
+  }).from(event_players)
+    .where(and(
+      eq(event_players.event_id, eventId),
+      inArray(event_players.id, [...new Set(entryIds)])
+    ))
+    .orderBy(asc(event_players.id))
+    .for('no key update');
+  return rows.map((row) => ({ ...row, is_substituted_out: Boolean(row.is_substituted_out) }));
+}
+
+export async function setStartingZoneRevisions(
+  ex: Executor,
+  eventId: string,
+  updates: ReadonlyArray<{ id: string; revision: string }>
+): Promise<void> {
+  for (const batch of chunks(updates)) {
+    const values = sql.join(
+      batch.map((update) => sql`(${update.id}::uuid, ${update.revision}::text)`),
+      sql`, `
+    );
+    await ex.execute(sql`
+      update ${event_players} as ep
+      set starting_zone_revision = v.revision
+      from (values ${values}) as v(id, revision)
+      where ep.id = v.id and ep.event_id = ${eventId}`);
+  }
 }
 
 export interface ZoneRecordState {
@@ -813,20 +873,23 @@ export async function getOpenPeriodZoneRecords(
  */
 export async function updateOpenPeriodStarts(
   ex: Executor,
-  starts: ReadonlyArray<{ id: string; zone: number; distance_ft: number }>,
+  starts: ReadonlyArray<{ id: string; zone: number; distance_ft: number; note?: string | null }>,
   by: { started_by_user: string; note: string | null }
 ): Promise<string[]> {
   const updated: string[] = [];
   for (const batch of chunks(starts)) {
     const values = sql.join(
-      batch.map((start) => sql`(${start.id}::uuid, ${start.zone}::smallint, ${String(start.distance_ft)}::numeric)`),
+      batch.map((start) => {
+        const note = start.note !== undefined ? start.note : by.note;
+        return sql`(${start.id}::uuid, ${start.zone}::smallint, ${String(start.distance_ft)}::numeric, ${note}::text)`;
+      }),
       sql`, `
     );
     const rows = await ex.execute<{ id: string }>(sql`
       update ${player_zone_periods} as p
       set zone = v.zone, distance_ft = v.distance_ft,
-          started_by_user = ${by.started_by_user}::uuid, note = ${by.note}
-      from (values ${values}) as v(id, zone, distance_ft)
+          started_by_user = ${by.started_by_user}::uuid, note = v.note
+      from (values ${values}) as v(id, zone, distance_ft, note)
       where p.id = v.id and p.ended_at is null and p.start_reason = 'initial'
       returning p.id`);
     updated.push(...rows.map((row) => row.id));

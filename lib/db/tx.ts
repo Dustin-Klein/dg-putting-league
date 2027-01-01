@@ -15,8 +15,9 @@ export type Executor = Db | Tx;
  *
  * Lock order (prevents deadlocks): event advisory lock (several events: ascending
  * event id, see lockEvents) → event row (FOR SHARE / FOR UPDATE) → match rows
- * (ascending id) → lane rows (ascending id) → league handicap lock →
- * league owner advisory lock → owner plan lock (always last).
+ * (ascending id) → lane rows (ascending id) → entry rows (event_players, FOR NO KEY
+ * UPDATE, ascending id) → league handicap lock → league owner advisory lock →
+ * owner plan lock (always last).
  */
 export function withTransaction<T>(
   ex: Executor,

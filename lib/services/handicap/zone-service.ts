@@ -349,6 +349,34 @@ export async function setPlayerZone(
 }
 
 /**
+ * Lock a league's unstarted handicap events (advisory locks, then rows `FOR UPDATE`,
+ * ascending by id), run an optional hook (such as locking entry rows `FOR NO KEY UPDATE`)
+ * before taking `lockLeagueHandicap`, and reject if a new unstarted event appeared while
+ * waiting. Shared by `seedPlayerZones` and `confirmStartingZones`.
+ */
+export async function lockUnstartedEventsAndHandicap<T = void>(
+  tx: Tx,
+  leagueId: string,
+  opts: {
+    extraEventIds?: readonly string[];
+    beforeHandicapLock?: () => Promise<T>;
+  } = {}
+): Promise<{ eventIds: string[]; before: T }> {
+  const initial = await handicapDb.getUnstartedEventIds(tx, leagueId);
+  await lockEvents(tx, opts.extraEventIds ? [...initial, ...opts.extraEventIds] : initial);
+  // Re-read under the locks: an event that started in between is no longer ours to refresh.
+  const eventIds = await handicapDb.getUnstartedEventIds(tx, leagueId, { lock: 'update' });
+  const before = (opts.beforeHandicapLock ? await opts.beforeHandicapLock() : undefined) as T;
+  await lockLeagueHandicap(tx, leagueId);
+  // An event that appeared while we waited can't be refreshed here: its lock would come after this one.
+  const latestEventIds = await handicapDb.getUnstartedEventIds(tx, leagueId);
+  if (latestEventIds.some((eventId) => !eventIds.includes(eventId))) {
+    throw new ConflictError('An event was just created. Try again.');
+  }
+  return { eventIds, before };
+}
+
+/**
  * Set players' starting zones before they first putt in the league. Writes `initial`
  * periods only, as new rows or in place, so it can be re-run until a player's first
  * putt; it never closes a period (that is what `setPlayerZone` is for). Entries in
@@ -365,15 +393,7 @@ export async function seedPlayerZones(
   if (new Set(playerIds).size !== playerIds.length) throw new BadRequestError('A player is listed more than once');
 
   return withTransaction(pg, async (tx) => {
-    await lockEvents(tx, await handicapDb.getUnstartedEventIds(tx, leagueId));
-    // Re-read under the locks: an event that started in between is no longer ours to refresh.
-    const eventIds = await handicapDb.getUnstartedEventIds(tx, leagueId, { lock: 'update' });
-    await lockLeagueHandicap(tx, leagueId);
-    // An event that appeared while we waited can't be refreshed here: its lock would come after this one.
-    const latestEventIds = await handicapDb.getUnstartedEventIds(tx, leagueId);
-    if (latestEventIds.some((eventId) => !eventIds.includes(eventId))) {
-      throw new ConflictError('An event was just created. Try again.');
-    }
+    const { eventIds } = await lockUnstartedEventsAndHandicap(tx, leagueId);
 
     const { zones } = await loadLadder(tx, leagueId);
     const distanceOf = new Map(zones.map((zone) => [zone.zone, zone.distance_ft]));
