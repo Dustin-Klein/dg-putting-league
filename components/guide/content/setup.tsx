@@ -221,6 +221,13 @@ export const setupPage: GuidePage = {
             </li>
           </ul>
           <p>
+            <strong>Tied qualification totals?</strong> Compare the last frame first. Whoever made
+            more putts ranks higher. If they’re still tied, work backwards one frame at a time.
+            If every frame matches, a Pool A/B draw checks <Ui>Default Pool</Ui> (A before B).
+            In all formats, any remaining tie goes to whoever registered for the event first.
+            If both registered at the same instant, the app uses their entry IDs.
+          </p>
+          <p>
             With one distance for everyone, players qualify from that distance. On a zone night, set
             the <Ui>Qualifying distance</Ui> when you create the event. It starts at the distance of
             your league’s <Ui>Starting zone</Ui>, or at your last zone night’s qualifying distance if
@@ -247,9 +254,12 @@ export const setupPage: GuidePage = {
       body: (
         <>
           <p>
-            Pools only apply to <Ui>Random draw, one from Pool A and Pool B</Ui>. The app fills them
-            when you start the bracket:
+            Pools only apply to <Ui>Random draw, one from Pool A and Pool B</Ui>. With a
+            qualification round, the top half goes to Pool A and the rest to Pool B. At the cut,
+            the <GuideLink to="setup#seeding">qualification tie rules</GuideLink> decide who goes
+            into Pool A.
           </p>
+          <p>With past averages, the app fills the pools in this order.</p>
           <Steps>
             <li>Each pool holds half the field. With an odd count, Pool A gets the extra player.</li>
             <li>
@@ -275,15 +285,11 @@ export const setupPage: GuidePage = {
             change it in <GuideLink to="start-bracket#build-teams-by-hand">Build teams by hand</GuideLink>.
           </p>
           <p>
-            With a qualification round, everyone has a score, so the pools are the top and bottom
-            half by qualification total. The Default Pool only breaks ties: at equal scores, a
-            player who defaults to Pool A goes ahead of one who defaults to Pool B.
-          </p>
-          <p>
             These rules apply to a fresh draw. If you{' '}
             <GuideLink to="late-changes#reopen-registration">reopen registration</GuideLink> and keep
-            teams, kept players stay in their pools, and players who still need a team are split by
-            score, the higher half to Pool A, without using Default Pool.
+            teams, kept players stay in their pools. Of the players who still need a team, the
+            higher half goes to Pool A by qualification rank or past average. In this case, past
+            averages ignore Default Pool.
           </p>
         </>
       ),

@@ -21,6 +21,7 @@ export const changelog: ChangelogRelease[] = [
         items: [
           'Organizers can remove a knocked-out player who isn’t interested in the second chance. In the admin’s Present on TV view, move the mouse over the list or tap it, then tap the X beside their name. Undo it right away, or put them back later on the second chance’s page.',
           'Event stats pages now show your own stats at the top when you’re signed in and linked to a player who took part.',
+          'Before the bracket starts, admins can tap a paid player’s score or dash in the Qualification column to correct a submitted score or enter missing frames.',
         ],
       },
       {
@@ -30,6 +31,8 @@ export const changelog: ChangelogRelease[] = [
           'You can also open teammates’ profiles from a player’s page and the profile you’ve reported as yours from My player. Organizers can follow names in team lists, results, handicap summaries and the Stats tab.',
           'Beside the TV bracket, players already signed up for the second chance now fill the free space, so more names show at once.',
           'On the TV Lanes view, doubles names are larger and easier to read from across the room, with a first initial and last name for each player.',
+          'Tied qualification totals now go to the better last frame, then the frame before it, working backwards. If every frame matches, Pool A/B draws check Default Pool (A first), then all formats use registration order.',
+          'If a qualification score changes while you’re checking the draw, you’ll need a fresh team preview before starting the bracket.',
         ],
       },
     ],

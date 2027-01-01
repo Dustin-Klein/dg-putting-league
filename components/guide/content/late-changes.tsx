@@ -140,8 +140,10 @@ export const lateChangesPage: GuidePage = {
             <li>
               Choose the option with your team count, such as <Ui dynamic>Keep the 8 teams already announced</Ui>, to preserve partners and
               pair players who still need a team. Seeds are recalculated. In pool formats, kept
-              players stay in their pools, and players who still need a team are split by score,
-              the higher half to Pool A, without using Default Pool. Choose <Ui>Draw all teams again</Ui>{' '}
+              players stay in their pools. Of the players who still need a team, the higher half
+              goes to Pool A by <GuideLink to="setup#seeding">qualification rank</GuideLink> or
+              past average. With past averages, this split ignores Default Pool.
+              Choose <Ui>Draw all teams again</Ui>{' '}
               to redo the draw, including pools where used. Partners may change.
             </li>
             <li>Tap <Ui>Delete scores and reopen</Ui> or, if there are no scores, <Ui>Reopen registration</Ui>.</li>

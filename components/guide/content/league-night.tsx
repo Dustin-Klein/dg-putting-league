@@ -114,9 +114,10 @@ export const leagueNightPage: GuidePage = {
           </p>
           <p>
             <Ui>Default Pool</Ui> only matters in a Pool A/B draw. It places players with no score
-            history, and it breaks exact ties between scored players (Pool A first). The form
-            starts on Pool B. Pools are capped at half the field, so it’s a preference, not a
-            promise. See <GuideLink to="setup#pools">how pools are filled</GuideLink>.
+            history and breaks ties between equal past averages (Pool A first). In qualification,
+            it breaks ties only when every frame matches. The form starts on Pool B. Each pool
+            holds half the field, so your choice is a preference.
+            See <GuideLink to="setup#pools">how pools are filled</GuideLink>.
           </p>
           <p>
             The header keeps count: <Ui dynamic>3 unpaid</Ui> in orange until everyone has paid,
@@ -202,7 +203,8 @@ export const leagueNightPage: GuidePage = {
         <>
           <p>
             If the night has a qualification round, every player has to finish it before the
-            bracket can start. Their total decides the pools and seeds.
+            bracket can start. Scores set seeds and, in a Pool A/B draw, pools.
+            See <GuideLink to="setup#seeding">how qualification ties are broken</GuideLink>.
           </p>
           <p>
             Everyone putts from the same distance, even on a zone night. The scoring page shows it:{' '}
@@ -232,13 +234,12 @@ export const leagueNightPage: GuidePage = {
               name.
             </p>
           </Callout>
-          <Callout kind="gap">
-            <p>
-              A qualification score can’t be changed after it’s submitted. Ask scorers to check
-              the review screen before they submit. If a wrong score is already in, see{' '}
-              <GuideLink to="troubleshooting#wrong-qualification-score">A wrong qualification score</GuideLink>.
-            </p>
-          </Callout>
+          <p>
+            Until the bracket starts, an admin can tap a paid player’s score or dash in the{' '}
+            <Ui>Qualification</Ui> column to{' '}
+            <GuideLink to="troubleshooting#wrong-qualification-score">correct a score or enter missing frames</GuideLink>.
+            This works even after the scorer submits.
+          </p>
         </>
       ),
     },
