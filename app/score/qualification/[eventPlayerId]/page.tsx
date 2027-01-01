@@ -132,10 +132,9 @@ export default function QualificationScoringPage() {
 
       const data = await response.json();
 
-      // Update local state
       setPlayer(data.player);
-      setFrames((prev) => [...prev, data.frame].sort((a, b) => a.frame_number - b.frame_number));
-      setNextFrameNumber((prev) => prev + 1);
+      setFrames(data.frames);
+      setNextFrameNumber(data.nextFrameNumber);
       setSelection(null);
 
     } catch (err) {

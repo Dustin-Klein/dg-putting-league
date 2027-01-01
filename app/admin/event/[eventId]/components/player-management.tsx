@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { KeptTeamsNotice } from '@/components/kept-teams-notice';
 import Link from 'next/link';
-import { Search, Plus, X, Loader2, UserPlus, Trophy, ChevronUp, ChevronDown, Monitor } from 'lucide-react';
+import { Search, Plus, X, Loader2, UserPlus, ChevronUp, ChevronDown, Monitor } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -13,7 +13,6 @@ import { useToast } from '@/components/ui/use-toast';
 import { EventWithDetails } from '@/lib/types/event';
 import type { PaymentType } from '@/lib/types/player';
 import { format } from 'date-fns';
-import { Progress } from '@/components/ui/progress';
 import {
   Dialog,
   DialogContent,
@@ -27,25 +26,21 @@ import { useCoalescedRefresh } from '@/lib/hooks/use-coalesced-refresh';
 import { createClient } from '@/lib/supabase/client';
 import { useDebouncedCallback } from 'use-debounce';
 import { EntryZoneCell, ZoneLadderChip } from './event-handicap';
+import { QualificationCell, type QualificationStatus } from './qualification-cell';
 import { RemoveUnpaidPlayers } from './remove-unpaid-players';
-
-interface QualificationStatus {
-  event_player_id: string;
-  frames_completed: number;
-  total_frames_required: number;
-  total_points: number;
-  is_complete: boolean;
-}
 
 export function PlayerManagement({
   event,
   isAdmin,
   onPlayersUpdate,
+  onQualificationSaved,
   onRefresh,
 }: {
   event: EventWithDetails;
   isAdmin: boolean;
   onPlayersUpdate?: (players: EventWithDetails['players']) => void;
+  /** Qualification scores may have changed here, for other parts of the page that show them. */
+  onQualificationSaved?: () => void;
   /** Re-fetches the event, for when this roster turns out to be stale. */
   onRefresh?: () => Promise<void>;
 }) {
@@ -79,6 +74,13 @@ export function PlayerManagement({
     }
   }, [event.id]);
   const qualificationRefresh = useCoalescedRefresh(fetchQualificationStatus, event.id);
+
+  const handleQualificationSaved = () => {
+    // A read already in flight may predate the save.
+    qualificationRefresh.invalidate();
+    qualificationRefresh.refresh();
+    onQualificationSaved?.();
+  };
 
   // Initial fetch and realtime subscription for qualification status
   useEffect(() => {
@@ -797,33 +799,14 @@ export function PlayerManagement({
                   )}
                   {showQualificationColumn && (
                     <TableCell>
-                      {eventPlayer.payment_type !== null ? (
-                        (() => {
-                          const status = qualificationStatus[eventPlayer.id];
-                          if (!status) {
-                            return <span className="text-muted-foreground text-sm">-</span>;
-                          }
-                          return (
-                            <div className="flex items-center gap-2">
-                              {status.is_complete ? (
-                                <Trophy className="h-4 w-4 text-gold" />
-                              ) : null}
-                              <div className="flex flex-col gap-1 min-w-[80px]">
-                                <div className="flex items-center justify-between text-xs">
-                                  <span>{status.frames_completed}/{status.total_frames_required}</span>
-                                  <span className="font-score tabular-nums font-medium">{status.total_points}pts</span>
-                                </div>
-                                <Progress
-                                  value={status.total_frames_required > 0 ? (status.frames_completed / status.total_frames_required) * 100 : 0}
-                                  className="h-1.5"
-                                />
-                              </div>
-                            </div>
-                          );
-                        })()
-                      ) : (
-                        <span className="text-muted-foreground text-xs">Pay to qualify</span>
-                      )}
+                      <QualificationCell
+                        eventId={event.id}
+                        entry={eventPlayer}
+                        status={qualificationStatus[eventPlayer.id]}
+                        editable={isAdmin && !substitutedOut.has(eventPlayer.id)}
+                        disabled={refreshing || updatingPayment.has(eventPlayer.id)}
+                        onSaved={handleQualificationSaved}
+                      />
                     </TableCell>
                   )}
                   {isAdmin && event.status === 'pre-bracket' && (

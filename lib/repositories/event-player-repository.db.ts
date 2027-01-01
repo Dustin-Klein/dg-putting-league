@@ -151,6 +151,21 @@ export async function getEventPlayer(
   return row;
 }
 
+/**
+ * Lock an entry (`FOR NO KEY UPDATE`) and return its payment, or null when it isn't in
+ * the event. Payment changes wait; frame inserts, which reference the entry, don't.
+ */
+export async function lockEventPlayerPayment(
+  ex: Executor,
+  eventId: string,
+  eventPlayerId: string
+): Promise<{ payment_type: PaymentType | null } | null> {
+  const [row] = await ex.select({ payment_type: event_players.payment_type }).from(event_players)
+    .where(and(eq(event_players.id, eventPlayerId), eq(event_players.event_id, eventId)))
+    .for('no key update');
+  return row ? { payment_type: row.payment_type as PaymentType | null } : null;
+}
+
 export async function getEventPlayersBulk(
   ex: Executor,
   eventId: string,

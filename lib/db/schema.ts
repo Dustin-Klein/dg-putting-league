@@ -788,7 +788,7 @@ export const qualification_frames = putting_league.table("qualification_frames",
 			columns: [table.recorded_by],
 			foreignColumns: [users.id],
 			name: "qualification_frames_recorded_by_fkey"
-		}),
+		}).onDelete("set null"),
 	foreignKey({
 			columns: [table.zone_period_id],
 			foreignColumns: [player_zone_periods.id],

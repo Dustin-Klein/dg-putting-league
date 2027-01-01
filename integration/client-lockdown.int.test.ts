@@ -7,10 +7,12 @@
  *
  * The putting league's tables live in the `putting_league` schema, which PostgREST
  * doesn't expose: the API can't reach them at all. Only the shared `players` table
- * is in `public`. (Grants and RLS on putting_league, which Realtime relies on, are
- * covered by supabase/tests/security_lockdown.test.sql.)
+ * is in `public`. Realtime still relies on the grants and RLS on putting_league, which are
+ * covered by supabase/tests/security_lockdown.test.sql and the role checks below; those
+ * connect to Postgres directly (TEST_ADMIN_DATABASE_URL).
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import postgres from 'postgres';
 
 const url = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
 const publishableKey =
@@ -95,5 +97,31 @@ describe.each([
   it('can still read public player identity', async () => {
     const players = await client.from('players').select('id, player_number, full_name, nickname').limit(1);
     expect(players.error).toBeNull();
+  });
+});
+
+describe.each(['anon', 'authenticated'])('qualification_frames columns as the %s role', (role) => {
+  const admin = postgres(
+    process.env.TEST_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+    { max: 1, onnotice: () => {} }
+  );
+
+  afterAll(() => admin.end());
+
+  const readAs = (columns: string) =>
+    admin.begin(async (tx) => {
+      await tx`set local role ${tx(role)}`;
+      await tx.unsafe(`select ${columns} from putting_league.qualification_frames limit 1`);
+    });
+
+  // Realtime sends subscribers every column their role can select.
+  it.each(['recorded_by', '*'])('cannot select %s', async (columns) => {
+    await expect(readAs(columns)).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('can still select the public score columns', async () => {
+    await expect(
+      readAs('id, qualification_round_id, event_id, event_player_id, frame_number, putts_made, points_earned, recorded_at, putt_distance_ft')
+    ).resolves.toBeUndefined();
   });
 });

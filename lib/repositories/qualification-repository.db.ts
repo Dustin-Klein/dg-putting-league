@@ -43,7 +43,7 @@ function mapRound(row: typeof qualification_rounds.$inferSelect): QualificationR
 }
 
 function mapFrame(row: typeof qualification_frames.$inferSelect): QualificationFrame {
-  // Explicit fields: the zone stamp columns are server-only, and frames reach public scoring screens.
+  // Scorers can read these frames. Keep zone stamps and the recorder's auth ID private.
   return {
     id: row.id,
     qualification_round_id: row.qualification_round_id,
@@ -52,9 +52,31 @@ function mapFrame(row: typeof qualification_frames.$inferSelect): QualificationF
     frame_number: row.frame_number,
     putts_made: row.putts_made,
     points_earned: row.points_earned,
-    recorded_by: row.recorded_by,
+    recorded_by: null,
     recorded_at: toIsoTimestamp(row.recorded_at),
   };
+}
+
+export interface QualificationEventSettings {
+  status: string;
+  qualification_round_enabled: boolean;
+  qualification_distance_ft: number | null;
+  qualification_frame_count: number;
+  bonus_point_enabled: boolean;
+}
+
+const qualificationEventColumns = {
+  status: events.status,
+  qualification_round_enabled: events.qualification_round_enabled,
+  qualification_distance_ft: events.qualification_distance_ft,
+  qualification_frame_count: events.qualification_frame_count,
+  bonus_point_enabled: events.bonus_point_enabled,
+};
+
+/** The event's qualification settings, for reads; writes use `lockQualificationEvent`. */
+export async function getQualificationEvent(ex: Executor, eventId: string): Promise<QualificationEventSettings | null> {
+  const [row] = await ex.select(qualificationEventColumns).from(events).where(eq(events.id, eventId));
+  return row ? { ...row, qualification_distance_ft: toNumber(row.qualification_distance_ft) } : null;
 }
 
 /**
@@ -62,20 +84,8 @@ function mapFrame(row: typeof qualification_frames.$inferSelect): QualificationF
  * can check under the lock that the event still accepts qualification scores (bracket
  * start takes the row `FOR UPDATE`, so it can't commit in between).
  */
-export async function lockQualificationEvent(ex: Executor, eventId: string): Promise<{
-  status: string;
-  qualification_round_enabled: boolean;
-  qualification_distance_ft: number | null;
-  qualification_frame_count: number;
-  bonus_point_enabled: boolean;
-} | null> {
-  const [row] = await ex.select({
-    status: events.status,
-    qualification_round_enabled: events.qualification_round_enabled,
-    qualification_distance_ft: events.qualification_distance_ft,
-    qualification_frame_count: events.qualification_frame_count,
-    bonus_point_enabled: events.bonus_point_enabled,
-  }).from(events).where(eq(events.id, eventId)).for('share');
+export async function lockQualificationEvent(ex: Executor, eventId: string): Promise<QualificationEventSettings | null> {
+  const [row] = await ex.select(qualificationEventColumns).from(events).where(eq(events.id, eventId)).for('share');
   return row ? { ...row, qualification_distance_ft: toNumber(row.qualification_distance_ft) } : null;
 }
 
@@ -233,9 +243,9 @@ export async function recordQualificationFrame(
 }
 
 /**
- * Record several players' frames in one statement (insert, or overwrite the same
- * player's frame number). The caller holds the round lock and has checked that every
- * player belongs to the event. Returns the written frames.
+ * Record several frames in one statement (insert, or overwrite the same player's frame
+ * number). Each player and frame number may appear once. The caller holds the round lock
+ * and has checked that every player belongs to the event. Returns the written frames.
  */
 export async function recordQualificationFrames(
   ex: Executor,
@@ -247,6 +257,7 @@ export async function recordQualificationFrames(
     frameNumber: number;
     puttsMade: number;
     pointsEarned: number;
+    recordedBy?: string | null;
   }>
 ): Promise<QualificationFrame[]> {
   if (rows.length === 0) return [];
@@ -257,7 +268,7 @@ export async function recordQualificationFrames(
     frame_number: row.frameNumber,
     putts_made: row.puttsMade,
     points_earned: row.pointsEarned,
-    recorded_by: null,
+    recorded_by: row.recordedBy ?? null,
     recorded_at: sql`now()`,
     ...qualificationStamp(row.eventPlayerId, row.qualificationDistanceFt),
   }))).onConflictDoUpdate({

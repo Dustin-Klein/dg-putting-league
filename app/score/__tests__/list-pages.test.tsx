@@ -582,6 +582,22 @@ describe('shared qualifying distance', () => {
     expect(screen.queryAllByText(/^Zone 2/)).toHaveLength(text ? 0 : 1);
   });
 
+  it('continues at the first gap after an organizer enters a later frame', async () => {
+    const frame = { id: 'f1', frame_number: 1, putts_made: 2, points_earned: 2 };
+    const later = { id: 'f2', frame_number: 2, putts_made: 0, points_earned: 0 };
+    fetchMock.mockResolvedValueOnce(at(27)).mockResolvedValueOnce(reply({
+      player: { ...player, frames_completed: 2, total_points: 2 },
+      frame, frames: [frame, later], nextFrameNumber: 3,
+    }));
+    render(<PlayerQualificationPage />);
+    await screen.findByRole('heading', { name: 'Frame 1' });
+    await userEvent.click(putts(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Record Score' }));
+    expect(await screen.findByRole('heading', { name: 'Frame 3' })).toBeInTheDocument();
+    expect(screen.getByText('Frame 2')).toBeInTheDocument();
+    expect(saves()[0].frame_number).toBe(1);
+  });
+
   it('reloads the single-player page after a refused save without sending the frame again', async () => {
     fetchMock
       .mockResolvedValueOnce(at(27))

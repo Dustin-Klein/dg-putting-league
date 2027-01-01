@@ -4,8 +4,11 @@ import type { EventWithDetails } from '@/lib/types/event';
 import EventPage from '../page';
 
 jest.mock('../components', () => ({
-  EventHeader: ({ onStatusUpdate }: { onStatusUpdate: () => void }) => (
-    <button type="button" onClick={onStatusUpdate}>Change status</button>
+  EventHeader: ({ onStatusUpdate, qualificationSaves }: { onStatusUpdate: () => void; qualificationSaves: number }) => (
+    <>
+      <button type="button" onClick={onStatusUpdate}>Change status</button>
+      <p>Header saves {qualificationSaves}</p>
+    </>
   ),
   BracketSection: ({ isAdmin, onEventChanged }: { isAdmin: boolean; onEventChanged: () => void }) => (
     <div>
@@ -14,7 +17,9 @@ jest.mock('../components', () => ({
     </div>
   ),
   TeamDisplay: () => null,
-  PlayerManagement: () => null,
+  PlayerManagement: ({ onQualificationSaved }: { onQualificationSaved: () => void }) => (
+    <button type="button" onClick={onQualificationSaved}>Save qualification</button>
+  ),
   ResultsDisplay: () => null,
   PayoutsDisplay: () => null,
 }));
@@ -86,6 +91,14 @@ function expectFailureUi() {
   expect(screen.queryByText(/^Bracket /)).not.toBeInTheDocument();
   expect(screen.queryByText('Second chance panel')).not.toBeInTheDocument();
 }
+
+it('tells the header when a qualification score is saved in the roster', async () => {
+  fetchMock.mockResolvedValueOnce(response(200, { ...bracketEvent(true), status: 'pre-bracket' }));
+  render(<EventPage params={Promise.resolve({ eventId: EVENT_ID })} />);
+  expect(await screen.findByText('Header saves 0')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Save qualification' }));
+  expect(screen.getByText('Header saves 1')).toBeInTheDocument();
+});
 
 it('drops admin controls when a quiet refresh returns the public view', async () => {
   await renderAsAdmin();

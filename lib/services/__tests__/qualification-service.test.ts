@@ -65,11 +65,14 @@ jest.mock('@/lib/repositories/qualification-repository.db', () => ({
   getEventPlayersQualificationStatus: jest.fn(),
   getQualificationFramesBulk: jest.fn(),
   lockQualificationEvent: jest.fn(),
+  getQualificationEvent: jest.fn(),
+  recordQualificationFrames: jest.fn(),
 }));
 
 jest.mock('@/lib/repositories/event-player-repository.db', () => ({
   getEventPlayer: jest.fn(),
   getEventPlayersBulk: jest.fn(),
+  lockEventPlayerPayment: jest.fn(),
 }));
 
 // Import after mocking
@@ -84,6 +87,8 @@ import {
   recordQualificationScore,
   getEventQualificationStatus,
   getBatchPlayerQualificationData,
+  getEntryQualification,
+  saveEntryQualification,
 } from '../qualification/qualification-service';
 
 describe('Qualification Service', () => {
@@ -247,6 +252,9 @@ describe('Qualification Service', () => {
       expect(result.player.is_complete).toBe(false);
       expect(result.frames).toEqual(mockFrames);
       expect(result.nextFrameNumber).toBe(3);
+
+      (qualificationRepo.getPlayerQualificationFrames as jest.Mock).mockResolvedValue([mockFrames[1]]);
+      expect((await getPlayerQualificationData(accessCode, eventPlayerId)).nextFrameNumber).toBe(1);
     });
 
     it('should throw ForbiddenError when player belongs to different event', async () => {
@@ -556,6 +564,34 @@ describe('Qualification Service', () => {
       await expect(getEventQualificationStatus(eventId)).rejects.toThrow(ForbiddenError);
       expect(qualificationRepo.getQualificationRoundFull).not.toHaveBeenCalled();
     });
+  });
+
+  describe('saveEntryQualification', () => {
+    const scores = [{ frameNumber: 1, puttsMade: 3, expectedPuttsMade: null }];
+
+    it('records the admin and recomputed points', async () => {
+      (qualificationRepo.lockQualificationEvent as jest.Mock).mockResolvedValue({
+        status: 'pre-bracket', qualification_round_enabled: true, qualification_frame_count: 5,
+        qualification_distance_ft: null, bonus_point_enabled: true,
+      });
+      (eventPlayerRepo.getEventPlayer as jest.Mock).mockResolvedValue(createMockEventPlayer({ payment_type: 'cash' }));
+      (qualificationRepo.getOrCreateQualificationRound as jest.Mock).mockResolvedValue(createMockQualificationRound({ frame_count: 5 }));
+      (qualificationRepo.getPlayerQualificationFrames as jest.Mock).mockResolvedValue([]);
+      (eventPlayerRepo.lockEventPlayerPayment as jest.Mock).mockResolvedValue({ payment_type: 'cash' });
+
+      await saveEntryQualification('event-123', 'ep-1', scores);
+      expect(qualificationRepo.recordQualificationFrames).toHaveBeenCalledWith(mockSupabase, [
+        expect.objectContaining({ eventPlayerId: 'ep-1', puttsMade: 3, pointsEarned: 4, recordedBy: 'admin-1' }),
+      ]);
+    });
+
+    it('reads and writes nothing for a non-admin', async () => {
+      const refused = new ForbiddenError('Insufficient permissions');
+      (authorizeEventAdmin as jest.Mock).mockRejectedValueOnce(refused).mockRejectedValueOnce(refused);
+      await expect(saveEntryQualification('event-123', 'ep-1', scores)).rejects.toThrow(ForbiddenError);
+      await expect(getEntryQualification('event-123', 'ep-1')).rejects.toThrow(ForbiddenError);
+      expect(qualificationRepo.lockQualificationEvent).not.toHaveBeenCalled();
+      expect(qualificationRepo.getQualificationEvent).not.toHaveBeenCalled();    });
   });
 
   describe('getBatchPlayerQualificationData', () => {

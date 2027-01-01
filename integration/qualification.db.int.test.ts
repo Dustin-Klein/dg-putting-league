@@ -9,7 +9,8 @@ import type { Executor } from '@/lib/db/tx';
 import { closeDb, createCountingTestDb, createTestDb, waitForBlockedBy, withRollback } from './db/harness';
 import { cleanupLeague, getBracketSnapshot, getParticipantPlayers, seedBracket, seedEvent, type SeededEvent } from './db/seed';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
-import { getEventPlayersQualificationStatus, getPaidEventPlayers, getQualificationFrameAggregations } from '@/lib/repositories/qualification-repository.db';
+import { getEventPlayersQualificationStatus, getPaidEventPlayers, getQualificationFrameAggregations, getQualificationFramesBulk } from '@/lib/repositories/qualification-repository.db';
+import { testUsers } from './db/users';
 import { reopenRegistrationDb } from '@/lib/services/event/reopen-registration';
 import { substituteTeamMemberDb } from '@/lib/services/team/substitution';
 import { opponentId, playableMatches, playMatch } from './db/play';
@@ -113,6 +114,33 @@ describe('group qualification saves', () => {
   async function framesOf(ex: Parameters<Parameters<typeof withRollback>[1]>[0], ids: string[]) {
     return ex.select().from(qualification_frames).where(inArray(qualification_frames.event_player_id, ids));
   }
+
+  it('skips a previously entered zero and keeps its recorder private in single and group frame histories', async () => {
+    const users = testUsers();
+    try {
+      const admin = await users.create();
+      await withRollback(db, async (tx) => {
+        const { eventId, eventPlayerIds: [id] } = await seedQualificationEvent(tx, 1);
+        const event = eventInfo(eventId);
+        await recordQualificationScoreDb(tx, event, id, 2, 0);
+        await tx.update(qualification_frames).set({ recorded_by: admin.id }).where(eq(qualification_frames.event_player_id, id));
+        const result = await recordQualificationScoreDb(tx, event, id, 1, 2);
+        expect(result.nextFrameNumber).toBe(3);
+        expect(result.frames).toMatchObject([{ frame_number: 1 }, { frame_number: 2, putts_made: 0, recorded_by: null }]);
+        const group = await getQualificationFramesBulk(tx, eventId, [id]);
+        expect(group[id][1].recorded_by).toBeNull();
+        const { results } = await recordQualificationScoresDb(tx, event, 1, [{ eventPlayerId: id, puttsMade: 3 }]);
+        expect(results[0].frames).toMatchObject([
+          { frame_number: 1, putts_made: 3 },
+          { frame_number: 2, putts_made: 0, recorded_by: null },
+        ]);
+        expect(results[0].player).toMatchObject({ frames_completed: 2, total_points: 4 });
+        expect((await framesOf(tx, [id])).find((f) => f.frame_number === 2)?.recorded_by).toBe(admin.id);
+      });
+    } finally {
+      await users.cleanup();
+    }
+  });
 
   it('excludes A and B from qualification after A → B → C and reopening, preserving recorded totals', async () => {
     await withRollback(counting.db, async (tx) => {

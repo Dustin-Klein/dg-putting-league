@@ -180,7 +180,7 @@ describe('QualificationScoringPage', () => {
           json: async () => ({
             results: [
               {
-                frame: { id: 'frame-1-player-1', frame_number: 1, putts_made: 3, points_earned: 4 },
+                frames: [{ id: 'frame-1-player-1', frame_number: 1, putts_made: 3, points_earned: 4 }],
                 player: {
                   event_player_id: 'player-1',
                   player_id: 'player-a',
@@ -194,7 +194,7 @@ describe('QualificationScoringPage', () => {
                 },
               },
               {
-                frame: { id: 'frame-1-player-2', frame_number: 1, putts_made: 2, points_earned: 2 },
+                frames: [{ id: 'frame-1-player-2', frame_number: 1, putts_made: 2, points_earned: 2 }],
                 player: {
                   event_player_id: 'player-2',
                   player_id: 'player-b',
@@ -362,6 +362,56 @@ describe('QualificationScoringPage', () => {
     expect(await screen.findByText('1 / 1')).toBeInTheDocument();
   });
 
+  it('shows frames an admin filled or corrected mid-session and reaches review without re-entering them', async () => {
+    const frame = (number: number, putts: number) => ({
+      id: `frame-${number}`, frame_number: number, putts_made: putts, points_earned: putts === 3 ? 4 : putts,
+    });
+    const batch = createBatchResponse();
+    const player = { ...batch.players[0], frames_completed: 1, total_points: 1 };
+    let recorded = [frame(1, 1)];
+    const saves: Array<{ frame_number: number; scores: unknown[] }> = [];
+    global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/score/qualification/batch') {
+        return { ok: true, json: async () => ({ ...batch, players: [{ ...player, frames: recorded }] }) };
+      }
+      const body = JSON.parse(String(init?.body));
+      saves.push(body);
+      // Meanwhile an admin corrected frame 1 and filled frame 3.
+      recorded = [frame(1, 2), frame(2, body.scores[0].putts_made), frame(3, 3)];
+      return {
+        ok: true,
+        json: async () => ({
+          results: [{
+            frame: recorded[1],
+            frames: recorded,
+            player: { ...player, frames_completed: 3, total_points: 7, is_complete: true },
+          }],
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    const user = userEvent.setup();
+    render(<QualificationScoringPage />);
+    expect(await screen.findByText('2 / 3')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /^1 putts made/ }));
+    await user.click(screen.getByRole('button', { name: /next frame/i }));
+
+    expect(await screen.findByText('3 / 3')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^3 putts made/ })).toBeChecked();
+    const card = screen.getByRole('region', { name: 'Player One' });
+    expect(within(card).getByText('7')).toBeInTheDocument();
+    expect(within(card).getByText('F1')).toHaveTextContent('F1 2');
+    expect(within(card).getByText('F2')).toHaveTextContent('F2 1');
+
+    await user.click(screen.getByRole('button', { name: /review/i }));
+    expect(await screen.findByText('Review scores')).toBeInTheDocument();
+    const cells = within(screen.getByRole('row', { name: /player one/i })).getAllByRole('cell');
+    expect(cells.map((cell) => cell.textContent)).toEqual(['2', '1', '4', '7']);
+    expect(saves).toEqual([
+      expect.objectContaining({ frame_number: 2, scores: [{ event_player_id: 'player-1', putts_made: 1 }] }),
+    ]);
+  });
+
   it('preserves newer local scores when clearing saved frame entries', () => {
     const previousScores = new Map([
       ['player-1:1', 2],
@@ -427,12 +477,12 @@ describe('QualificationScoringPage', () => {
               json: async () => ({
                 results: [
                   {
-                    frame: {
+                    frames: [{
                       id: 'frame-1-player-1',
                       frame_number: 1,
                       putts_made: 1,
                       points_earned: 0,
-                    },
+                    }],
                     player: {
                       event_player_id: 'player-1',
                       player_id: 'player-a',
