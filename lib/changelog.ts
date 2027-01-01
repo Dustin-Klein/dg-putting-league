@@ -29,6 +29,7 @@ export const changelog: ChangelogRelease[] = [
           'Tap a player’s name to open their profile on the public bracket, in match results, on the Lanes view and in event stats. On a phone, zoom in to tap names on running or finished matches, or tap the match and choose a name in its results.',
           'You can also open teammates’ profiles from a player’s page and the profile you’ve reported as yours from My player. Organizers can follow names in team lists, results, handicap summaries and the Stats tab.',
           'Beside the TV bracket, players already signed up for the second chance now fill the free space, so more names show at once.',
+          'On the TV Lanes view, doubles names are larger and easier to read from across the room, with a first initial and last name for each player.',
         ],
       },
     ],

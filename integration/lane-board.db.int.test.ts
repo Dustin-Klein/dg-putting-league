@@ -93,9 +93,32 @@ describe('lane board', () => {
       }
       for (const entry of board.on_deck) {
         expect(entry.player_numbers).toEqual(entry.teams.map((team) => team.map((name) => byName.get(name))));
+        expect(entry.short_teams!.map((team) => team.length)).toEqual(entry.teams.map((team) => team.length));
       }
       expect(JSON.stringify(board)).not.toMatch(/email|payment_type|access_code/);
       expect(JSON.stringify(board)).not.toContain(event.accessCode);
+    });
+  });
+
+  it('shortens names, except for players of the night who would share a short one', async () => {
+    await withBoard(async (tx) => {
+      const event = await seedBracket(tx, { teams: 8, laneCount: 1 });
+      const before = await getPublicLaneBoard(event.eventId);
+      const [onLane, partner] = before.lanes[0].match!.sides[0].players;
+      const rename = (id: string, full_name: string) => tx.update(players).set({ full_name }).where(eq(players.id, id));
+      await rename(onLane.player_id, 'Chris Baker');
+      await rename(partner.player_id, 'Dana Uhlman');
+
+      const first = async () => (await getPublicLaneBoard(event.eventId)).lanes[0].match!.sides[0].players.map((p) => p.short_name);
+      expect(await first()).toEqual(['C. Baker', 'D. Uhlman']);
+
+      const shown = new Set([
+        ...before.lanes[0].match!.sides.flatMap((side) => side.players.map((p) => p.name)),
+        ...before.on_deck.flatMap((entry) => entry.teams.flat()),
+      ]);
+      const waiting = event.playerIds.find((_, i) => !shown.has(event.playerNames[i]))!;
+      await rename(waiting, 'Cody baker');
+      expect(await first()).toEqual(['Chris Baker', 'D. Uhlman']);
     });
   });
 

@@ -1,4 +1,5 @@
-import type { LaneBoardFrame, LaneBoardMatch, LaneBoardSide } from '@/lib/types/lane-board';
+import type { LaneBoardFrame, LaneBoardMatch, LaneBoardPlayer, LaneBoardSide } from '@/lib/types/lane-board';
+import { partnerDivider, type PartnerDivider } from './lane-dividers';
 
 export interface ScorecardRow {
   number: number;
@@ -52,6 +53,21 @@ export function splitName(name: string): string[] {
   return rest.length > 0 ? [first, rest.join(' ')] : [first];
 }
 
+/** "C. Baker" for Chris Baker. */
+function initialName(name: string): string {
+  const [first, rest] = splitName(name);
+  return rest ? `${[...first][0].toUpperCase()}. ${rest}` : first;
+}
+
+/** Each player's short name by `player_id`. Different players who would share one get their full names. */
+export function rosterShortNames(roster: { player_id: string; name: string }[]): Map<string, string> {
+  const nameById = new Map(roster.map(({ player_id, name }) => [player_id, name]));
+  const key = (name: string) => initialName(name).toLowerCase();
+  const uses = new Map<string, number>();
+  for (const name of nameById.values()) uses.set(key(name), (uses.get(key(name)) ?? 0) + 1);
+  return new Map([...nameById].map(([id, name]) => [id, uses.get(key(name)) === 1 ? initialName(name) : name]));
+}
+
 export function shortPlayerNames(names: string[]): string[] {
   return names.length > 1 ? names.map((name) => splitName(name).at(-1)!) : names;
 }
@@ -81,6 +97,10 @@ export function textWidth(text: string): number {
 /** Three or more names side by side would be unreadable, so they are listed one per line. */
 export const stacksNames = (sides: LaneBoardSide[]) => sides.some(({ players }) => players.length > 2);
 
+/** Doubles on the wide board: partners get a line each, which both can use the full width of. */
+export const staggersNames = (sides: LaneBoardSide[]) =>
+  !stacksNames(sides) && sides.some(({ players }) => players.length === 2);
+
 /** The lines a player's name is set on. */
 export const nameLines = (name: string, stacked: boolean) => (stacked ? [name.trim()] : splitName(name));
 
@@ -99,4 +119,66 @@ export function fitNames(sides: LaneBoardSide[], sideWidth: number, largest = NA
   );
   if (size >= NAME_EM) return { condensed: false, size: Math.min(size, largest) };
   return { condensed: true, size: Math.max(MIN_NAME_EM, Math.min(NAME_EM, size / CONDENSED_WIDTH)) };
+}
+
+/** At least the width of `text` in semibold Barlow Condensed, in units of its font size. */
+function condensedWidth(text: string): number {
+  return [...text].reduce((width, char) => {
+    // Not in the font, so drawn in a wider fallback.
+    if (/[^\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}]|[\u2E80-\uFFEF]/u.test(char)) return width + 1.05;
+    if (/[ijlI.'’ ]/.test(char)) return width + 0.22;
+    if (/[frt-]/.test(char)) return width + 0.31;
+    if (/[mwW]/.test(char)) return width + 0.67;
+    if (/[MN]/.test(char)) return width + 0.54;
+    return width + (char === char.toLowerCase() ? 0.44 : 0.48);
+  }, 0);
+}
+
+/** Space at the edges of a side, and the least of it when a name is long. */
+const STAGGERED_INSET_EM = 0.4;
+const MIN_STAGGERED_INSET_EM = 0.2;
+/** Between a name and the line around it. */
+const DIVIDER_GAP_EM = 0.4;
+/** The `You` tag beside a name, with the space between them. */
+const YOU_TAG_EM = 2.9;
+
+export interface StaggeredNames {
+  size: number;
+  inset: number;
+  /** False when a long name leaves no room for the `You` tag beside it. */
+  tagged: boolean;
+  /** The line between the partners of each side; null for a side that is not a pair. */
+  dividers: (PartnerDivider | null)[];
+}
+
+/**
+ * `fitNames` for staggered names: short, condensed and on one line each, with room for the line that goes
+ * around them. `myPlayerId` gets room for a `You` tag too.
+ */
+export function fitStaggeredNames(sides: LaneBoardSide[], sideWidth: number, largest: number, myPlayerId?: string): StaggeredNames {
+  const width = ({ name, short_name }: LaneBoardPlayer) => condensedWidth(short_name ?? name);
+  const tag = (player: LaneBoardPlayer) => (myPlayerId && player.player_id === myPlayerId ? YOU_TAG_EM : 0);
+  const fit = (inset: number, tagged: boolean) => {
+    const sizes = sides.flatMap(({ players }) => {
+      if (players.length !== 2) return players.flatMap(({ name }) => splitName(name).map((line) => (sideWidth - NAME_PADDING_EM) / condensedWidth(line)));
+      return players.map((player) => (sideWidth - 2 * inset - DIVIDER_GAP_EM - (tagged ? tag(player) : 0)) / width(player));
+    });
+    return { size: Math.max(MIN_NAME_EM, Math.min(largest, ...sizes)), inset, tagged };
+  };
+  const best = [fit(STAGGERED_INSET_EM, true), fit(MIN_STAGGERED_INSET_EM, true)].find(({ size }) => size >= NAME_EM)
+    ?? fit(MIN_STAGGERED_INSET_EM, false);
+
+  const { size, inset, tagged } = best;
+  // From a name's own edge of the side: centered over the scores, or from the inset when it is wider.
+  const reach = (player: LaneBoardPlayer) => {
+    const name = size * width(player);
+    const end = Math.max(inset + name, sideWidth / 4 + name / 2) + (tagged ? tag(player) : 0) + DIVIDER_GAP_EM;
+    return Math.min(end, sideWidth - inset);
+  };
+  return {
+    ...best,
+    dividers: sides.map(({ players }) =>
+      players.length === 2 ? partnerDivider(sideWidth / 2, reach(players[0]), sideWidth - reach(players[1])) : null
+    ),
+  };
 }

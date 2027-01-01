@@ -24,7 +24,7 @@ describe('laneBoardLayout', () => {
     const layout = laneBoardLayout(lanes(match(), null, match(), match()));
     expect(ids(layout.columns)).toBe('1,2,3,4');
     expect(layout).toMatchObject({ strip: null, rowEm: 4, totalEm: 8 });
-    expect(laneBoardLayout(many(4))).toMatchObject({ rowEm: 4, nameEm: 1.375, scoreEm: 2.375 });
+    expect(laneBoardLayout(many(4))).toMatchObject({ rowEm: 4, nameEm: 1.375, staggered: { nameEm: 1.85 }, scoreEm: 2.375 });
   });
 
   it('moves the baskets of more lanes into a strip over the lanes with a match', () => {
@@ -41,8 +41,23 @@ describe('laneBoardLayout', () => {
     expect(laneBoardLayout(lanes(match({ regulation: 10, status: 'called' }), match())).rowEm).toBe(4);
   });
 
-  it.each([1, 4, 5, 8, 10, 11, 20, 34])('fits %i lanes of the longest scorecards in the height of a TV', (count) => {
-    const { strip, cardEm, namesEm, rowEm, totalEm } = laneBoardLayout(many(count, match({ size: 4, regulation: 10, done: 13 })));
+  it('makes room for the names of every kind of lane', () => {
+    const height = (...matches: (LaneBoardMatch | null)[]) => laneBoardLayout(lanes(...matches)).namesEm;
+    const singles = match({ size: 1 });
+    expect(height(singles, singles, singles, singles)).toBeCloseTo(2 * 1.375 * 1.3 + 1.625);
+    expect(height(singles, match(), singles, singles)).toBeCloseTo(2 * 1.85 * 1.3 + 0.2 + 1.625);
+    expect(height(match(), match())).toBeCloseTo(2 * 2.25 * 1.3 + 0.2 + 1.625);
+    expect(height(match({ size: 4 }), match(), singles, singles)).toBeCloseTo(4 * 1.375 * 1.3 + 1.625);
+  });
+
+  it('keeps five frames of doubles at the full row height', () => {
+    const { rowEm, staggered, namesEm } = laneBoardLayout(many(4));
+    expect(rowEm).toBe(4);
+    expect(staggered).toEqual({ nameEm: 1.85, namesEm, rowEm });
+  });
+
+  it.each([1, 3, 4, 5, 8, 10, 11, 20, 34].flatMap((count) => [[count, 4], [count, 2]]))('fits %i lanes of the longest scorecards for teams of %i in the height of a TV', (count, size) => {
+    const { strip, cardEm, namesEm, rowEm, totalEm } = laneBoardLayout(many(count, match({ size, regulation: 10, done: 13 })));
     const top = strip ? Math.ceil(count / 10) * (strip.basketEm + 3.5) + 1 : 12.25;
     expect(top + cardEm + 0.375 + 1 + totalEm).toBeLessThanOrEqual(54.5 + 1e-9);
     expect(2.625 + namesEm + 0.25 + rowEm * 10 + 0.625).toBeLessThanOrEqual(cardEm + 1e-9);

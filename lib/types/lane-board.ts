@@ -22,6 +22,8 @@ export interface LaneBoardOnDeck {
   position: 1 | 2;
   /** Full names. */
   teams: [string[], string[]];
+  /** Parallel to teams: each player's `short_name`. */
+  short_teams?: [string[], string[]];
   /** Parallel to teams, in the same slot order. */
   player_numbers?: [(number | null)[], (number | null)[]];
 }
@@ -57,5 +59,14 @@ export interface LaneBoardSide {
   /** The match's stored score, which a manual score can make differ from the frames. */
   score: number | null;
   /** In slot order; `id` is the event_player_id. */
-  players: { id: string; player_id: string; name: string; player_number?: number | null }[];
+  players: LaneBoardPlayer[];
+}
+
+export interface LaneBoardPlayer {
+  id: string;
+  player_id: string;
+  name: string;
+  /** "C. Baker", or the full name when that would name two players of the night. Missing in older payloads. */
+  short_name?: string;
+  player_number?: number | null;
 }

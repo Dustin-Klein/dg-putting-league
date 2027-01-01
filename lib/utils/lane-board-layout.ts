@@ -1,5 +1,5 @@
 import type { LaneBoardLane, LaneBoardMatch } from '@/lib/types/lane-board';
-import { NAME_EM, scorecardRows, stacksNames, textWidth, type ScorecardRow } from './lane-scorecard';
+import { NAME_EM, scorecardRows, stacksNames, staggersNames, textWidth, type ScorecardRow } from './lane-scorecard';
 
 /*
  * Sizes of the wide lane board, in `em` of the board's own font. The board is 114em wide. Without the
@@ -16,6 +16,10 @@ const WIDEST_LANE_EM = 67.5;
 /** With three lanes or fewer sharing the board, names and scores have room to be larger. */
 const ROOMY_LANE_EM = 36;
 const ROOMY_NAME_EM = 1.75;
+const STAGGERED_NAME_EM = 1.85;
+const ROOMY_STAGGERED_NAME_EM = 2.25;
+/** Between staggered names, for the line that runs between them. */
+export const STAGGERED_GAP_EM = 0.2;
 const SCORE_EM = 2.375;
 const ROOMY_SCORE_EM = 2.875;
 
@@ -28,6 +32,10 @@ const TOTAL_EM = 8;
 const SMALL_TOTAL_EM = 4.5;
 const ROW_EM = 4;
 export const NAME_LINE_HEIGHT = 1.3;
+/** Over and under the names; then the rule under them, and the space under that. */
+export const NAMES_PADDING_EM = 0.75;
+const NAMES_RULE_EM = 0.125;
+export const NAMES_MARGIN_EM = 0.25;
 export const MAX_ROWS = 10;
 
 export const SCORECARDS_PER_PAGE = 4;
@@ -48,6 +56,8 @@ export interface LaneBoardLayout {
   namesEm: number;
   /** Largest font sizes of a name and of a frame score. */
   nameEm: number;
+  /** The largest name of a doubles lane, where partners get a line each, with the shared heights. */
+  staggered: { nameEm: number; namesEm: number; rowEm: number };
   scoreEm: number;
   cardEm: number;
   totalEm: number;
@@ -59,10 +69,7 @@ export function laneBoardLayout(lanes: LaneBoardLane[]): LaneBoardLayout {
   const roomy = Math.max(...columnWidths(lanesOnPage(columns, 0))) >= ROOMY_LANE_EM;
   const nameEm = roomy ? ROOMY_NAME_EM : NAME_EM;
   const matches = lanes.flatMap(({ match }) => match ?? []);
-  const nameRows = Math.max(2, ...matches.filter(({ sides }) => stacksNames(sides)).flatMap(({ sides }) =>
-    sides.map(({ players }) => players.length)
-  ));
-  const namesEm = nameRows * nameEm * NAME_LINE_HEIGHT + 1.625;
+  const staggeredNameEm = roomy ? ROOMY_STAGGERED_NAME_EM : STAGGERED_NAME_EM;
   const rows = Math.max(1, ...matches.filter(({ status }) => status === 'playing').map((match) => visibleRows(match).length));
 
   let strip: LaneBoardLayout['strip'] = null;
@@ -76,12 +83,19 @@ export function laneBoardLayout(lanes: LaneBoardLane[]): LaneBoardLayout {
     if (stripRows > 1) totalEm = SMALL_TOTAL_EM;
   }
   const cardEm = LANES_EM - top - BAR_EM - totalEm;
+  const nameRows = Math.max(2, ...matches.filter(({ sides }) => stacksNames(sides)).flatMap(({ sides }) =>
+    sides.map(({ players }) => players.length)
+  ));
+  const staggeredEm = matches.some(({ sides }) => staggersNames(sides)) ? 2 * staggeredNameEm * NAME_LINE_HEIGHT + STAGGERED_GAP_EM : 0;
+  const namesEm = Math.max(nameRows * nameEm * NAME_LINE_HEIGHT, staggeredEm) + 2 * NAMES_PADDING_EM + NAMES_RULE_EM;
+  const rowEm = Math.min(ROW_EM, (cardEm - CARD_TRIM_EM - namesEm) / rows);
   return {
     columns,
     strip,
-    rowEm: Math.min(ROW_EM, (cardEm - CARD_TRIM_EM - namesEm) / rows),
+    rowEm,
     namesEm,
     nameEm,
+    staggered: { nameEm: staggeredNameEm, namesEm, rowEm },
     scoreEm: roomy ? ROOMY_SCORE_EM : SCORE_EM,
     cardEm,
     totalEm,
