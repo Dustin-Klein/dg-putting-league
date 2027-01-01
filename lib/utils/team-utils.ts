@@ -22,6 +22,7 @@ export function poolLabel(pool: 'A' | 'B' | null | undefined): string | null {
 export function toStartBracketRequest(preview: TeamPreview, teamPairings: TeamPairing[] = preview.teamPairings) {
   const pooled = preview.teamSize === 2 && preview.teamAssignment === 'random_pairing';
   return {
+    qualificationRevision: preview.qualificationRevision,
     ...(pooled
       ? { poolAssignments: preview.players.map((p) => ({ eventPlayerId: p.eventPlayerId, pool: p.pool, pfaScore: p.pfaScore })) }
       : {}),

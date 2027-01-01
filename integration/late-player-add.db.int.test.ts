@@ -288,17 +288,18 @@ describe('reopening registration', () => {
         await reopenRegistrationDb(tx, eventId, { keepTeams });
         expect(await getEventWithPlayers(tx, eventId)).not.toHaveProperty('substituted_out_ids');
         const preview = await previewTeams(eventId);
+        const revision = { qualificationRevision: preview.qualificationRevision };
         expect(preview.players.map(p => p.eventPlayerId).sort()).toEqual([...eligible].sort());
         if (keepTeams) expect(preview.keptTeamCount).toBe(4);
         const pools = preview.players.map(p => ({ eventPlayerId: p.eventPlayerId, pool: p.pool!, pfaScore: p.pfaScore }));
         const badTeams = structuredClone(preview.teamPairings);
         badTeams[0].members[0].eventPlayerId = a;
-        await expect(startBracketPlay(eventId, pools, badTeams)).rejects.toMatchObject({ name: 'ConflictError' });
+        await expect(startBracketPlay(eventId, pools, badTeams, revision)).rejects.toMatchObject({ name: 'ConflictError' });
         const badPools = [{ ...pools[0], eventPlayerId: a }, ...pools.slice(1)];
-        await expect(startBracketPlay(eventId, badPools, preview.teamPairings)).rejects.toMatchObject({ name: 'ConflictError' });
+        await expect(startBracketPlay(eventId, badPools, preview.teamPairings, revision)).rejects.toMatchObject({ name: 'ConflictError' });
         const started = keepTeams
-          ? await startBracketPlay(eventId, pools, preview.teamPairings)
-          : await startBracketPlay(eventId, undefined, preview.teamPairings, { teamAssignment: 'manual' });
+          ? await startBracketPlay(eventId, pools, preview.teamPairings, revision)
+          : await startBracketPlay(eventId, undefined, preview.teamPairings, { ...revision, teamAssignment: 'manual' });
         const members = started.teams!.flatMap(t => t.team_members);
         expect(members.map(m => m.event_player_id).sort()).toEqual([...eligible].sort());
         const team = started.teams![0];

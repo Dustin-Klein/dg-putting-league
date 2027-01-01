@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { QualificationFrame } from '@/lib/repositories/qualification-repository.db';
+import { usesPools, type TeamFormat } from '@/lib/services/team/composition';
 import type { EventPlayer } from '@/lib/types/player';
 import type { PlayerScore } from './event-player-service';
 
@@ -8,8 +10,9 @@ type RankingFrames = Record<string, Pick<QualificationFrame, 'frame_number' | 'p
 export function rankQualification(
   players: EventPlayer[],
   framesByPlayer: RankingFrames,
-  pooled: boolean
-): PlayerScore[] {
+  format: TeamFormat
+): { scores: PlayerScore[]; qualificationRevision: string } {
+  const pooled = usesPools(format);
   const entries = players.map((entry) => {
     const points: number[] = [];
     let total = 0;
@@ -30,7 +33,14 @@ export function rankQualification(
     return a.entry.created_at.localeCompare(b.entry.created_at) || a.entry.id.localeCompare(b.entry.id);
   });
 
-  return entries.map(({ entry, total, defaultPool }, index) => ({
+  // Ranked order and frame-number slots make the revision independent of query order.
+  const inputs = entries.map(({ entry, points, defaultPool }) => [
+    entry.id, entry.created_at, points, pooled ? defaultPool : null,
+  ]);
+  const qualificationRevision = createHash('sha256')
+    .update(JSON.stringify([format.teamSize, format.teamAssignment, inputs]))
+    .digest('hex');
+  const scores: PlayerScore[] = entries.map(({ entry, total, defaultPool }, index) => ({
     eventPlayerId: entry.id,
     playerId: entry.player_id,
     playerName: entry.player.full_name,
@@ -39,4 +49,5 @@ export function rankQualification(
     defaultPool,
     qualificationRank: index + 1,
   }));
+  return { scores, qualificationRevision };
 }

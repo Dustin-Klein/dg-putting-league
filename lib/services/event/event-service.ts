@@ -57,7 +57,7 @@ import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
 import type { EvaluationSummary } from '@/lib/types/handicap';
 import { getDefaultPayoutStructure, calculatePayouts, PayoutBreakdown } from './payout-calculator';
 import { logger } from '@/lib/utils/logger';
-import { BRACKET_NOT_DECIDED_MESSAGE, SHARED_QUALIFICATION_ENABLED } from '@/lib/constants/event';
+import { BRACKET_NOT_DECIDED_MESSAGE, SHARED_QUALIFICATION_ENABLED, STALE_PREVIEW_MESSAGE } from '@/lib/constants/event';
 import {
   computeEventPlacements,
   isBracketDecided,
@@ -774,7 +774,7 @@ export async function previewTeams(eventId: string): Promise<TeamPreview> {
 
 async function computeTeamPreview(ex: Executor, eventId: string, event: EventWithDetails): Promise<TeamPreview> {
   const format: TeamFormat = { teamSize: event.team_size, teamAssignment: event.team_assignment };
-  const playerScores = await computePlayerScoresDb(ex, eventId, event);
+  const { scores: playerScores, qualificationRevision } = await computePlayerScoresDb(ex, eventId, event);
   const entryById = new Map((event.players ?? []).map((entry) => [entry.id, entry]));
   const zoneOf = (eventPlayerId: string) => ({
     zone: entryById.get(eventPlayerId)?.zone ?? null,
@@ -788,6 +788,7 @@ async function computeTeamPreview(ex: Executor, eventId: string, event: EventWit
     if (shortfall && format.teamAssignment === 'random_flat') throw new UnevenDrawError(shortfall);
     const preview = keptTeamPreview({ scores: playerScores, kept, teamSize: format.teamSize, pooled: usesPools(format) });
     return {
+      qualificationRevision,
       teamSize: format.teamSize,
       teamAssignment: format.teamAssignment,
       players: preview.players.map((player) => ({
@@ -810,6 +811,7 @@ async function computeTeamPreview(ex: Executor, eventId: string, event: EventWit
   const teamPairings = format.teamAssignment === 'manual' ? [] : computeTeamPairings(format, entrants);
 
   return {
+    qualificationRevision,
     teamSize: format.teamSize,
     teamAssignment: format.teamAssignment,
     players: entrants.map((entrant) => ({
@@ -839,7 +841,7 @@ export async function startBracketPlay(
   eventId: string,
   providedPoolAssignments?: ProvidedPoolAssignment[],
   providedTeamPairings?: ProvidedTeamPairing[],
-  options: { teamAssignment?: 'manual' } = {}
+  options: { teamAssignment?: 'manual'; qualificationRevision?: string } = {}
 ): Promise<EventWithDetails> {
   const { pg } = await requireEventAdmin(eventId);
   return withTransaction(pg, async (tx) => {
@@ -867,7 +869,10 @@ export async function startBracketPlay(
     }
 
     // Use provided pairings if available, otherwise compute new ones
-    const playerScores = await computePlayerScoresDb(tx, eventId, event);
+    const { scores: playerScores, qualificationRevision } = await computePlayerScoresDb(tx, eventId, event);
+    if (providedTeamPairings && qualificationRevision && options.qualificationRevision !== qualificationRevision) {
+      throw new ConflictError(STALE_PREVIEW_MESSAGE);
+    }
     const recomputedPools = usesPools(format) ? assignPoolsFromScores(playerScores) : undefined;
     const poolAssignments = recomputedPools && (providedPoolAssignments ?? recomputedPools);
     const teamPairings = providedTeamPairings ?? computeTeamPairings(format, recomputedPools ?? playerScores);

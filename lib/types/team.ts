@@ -83,6 +83,8 @@ export interface TeamPreviewPlayer {
  * assignment, where the organizer builds the teams from `players`.
  */
 export interface TeamPreview {
+  /** Ranking inputs for a qualification draw, echoed at bracket start. */
+  qualificationRevision?: string;
   teamSize: number;
   teamAssignment: TeamAssignment;
   players: TeamPreviewPlayer[];
