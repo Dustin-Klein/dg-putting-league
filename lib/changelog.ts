@@ -14,6 +14,18 @@ export interface ChangelogRelease {
 /** Newest first. One entry without a version per date: add to it if the date already has one. */
 export const changelog: ChangelogRelease[] = [
   {
+    date: '2027-01-01',
+    sections: [
+      {
+        title: 'New',
+        items: [
+          'On zone nights with a shared qualifying distance, a Starting zones card appears above the player list for new players who have paid. After they finish qualifying, confirm the suggested zone or pick another — one at a time or with Confirm all — and adjust it any time until the bracket starts.',
+          'Before the bracket starts, the roster check now names any players whose starting zone isn’t confirmed and shows which zone they’ll play from. It warns without stopping you from starting.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-12-31',
     sections: [
       {

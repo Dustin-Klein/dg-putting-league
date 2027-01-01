@@ -170,7 +170,10 @@ export const handicapsPage: GuidePage = {
         <>
           <p>
             New players start in the <Ui>Starting zone</Ui>. If they putted in another league
-            without handicaps, such as last season, you can place them from that history instead.
+            without handicaps, such as last season, you can place them from that history instead. For
+            players you haven’t placed, you can{' '}
+            <GuideLink to="handicaps-night#starting-zones">confirm a suggested starting zone</GuideLink>{' '}
+            after they qualify on a zone night.
           </p>
           <Steps>
             <li>
@@ -200,8 +203,8 @@ export const handicapsPage: GuidePage = {
               override them.
             </li>
             <li>
-              Anyone who has already putted in this league, or been moved, is skipped. Use{' '}
-              <Ui>Change zone</Ui> for them.
+              Anyone who already has a frame in this league — including qualifying frames — or has
+              been moved is skipped. Use <Ui>Change zone</Ui> for them.
             </li>
             <li>
               Apply starting zones before each player’s first frame in this league and before
