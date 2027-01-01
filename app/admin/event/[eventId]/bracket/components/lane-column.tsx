@@ -1,8 +1,14 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { PlayerLink } from '@/components/player-link';
 import type { LaneBoardLane, LaneBoardMatch, LaneBoardSide } from '@/lib/types/lane-board';
-import { FRAME_COLUMN_EM, visibleRows } from '@/lib/utils/lane-board-layout';
-import { fitNames, nameLines, scorecardRows, shortTeamName, stacksNames, type ScorecardRow } from '@/lib/utils/lane-scorecard';
+import {
+  FRAME_COLUMN_EM, NAME_LINE_HEIGHT, NAMES_MARGIN_EM, NAMES_PADDING_EM, STAGGERED_GAP_EM, visibleRows, type LaneBoardLayout,
+} from '@/lib/utils/lane-board-layout';
+import { partnerPath } from '@/lib/utils/lane-dividers';
+import {
+  fitNames, fitStaggeredNames, nameLines, scorecardRows, shortTeamName, stacksNames, staggersNames,
+  type ScorecardRow, type StaggeredNames,
+} from '@/lib/utils/lane-scorecard';
 import { cn } from '@/lib/utils/utils';
 import { LaneBasket } from './lane-basket';
 
@@ -45,12 +51,25 @@ interface LaneColumnProps {
   widthEm: number;
   /** Largest font size of a name. */
   nameEm: number;
+  /** The same in a doubles lane, and the height of the names over the scores. */
+  staggered: LaneBoardLayout['staggered'];
   /** Name the lane on its scorecard instead of drawing its basket, which is in the strip above. */
   plate?: boolean;
 }
 
+/** A player's short name, with the full one for screen readers and on hover. */
+export function ShortName({ name, short }: { name: string; short: string }) {
+  if (short === name) return <>{name}</>;
+  return (
+    <span title={name} className="relative">
+      <span className="sr-only">{name}</span>
+      <span aria-hidden="true">{short}</span>
+    </span>
+  );
+}
+
 /** One lane as a basket over its scorecard. Sized in `em`; the board sets the shared heights as variables. */
-export function LaneColumn({ lane, widthEm, nameEm, plate = false }: LaneColumnProps) {
+export function LaneColumn({ lane, widthEm, nameEm, staggered, plate = false }: LaneColumnProps) {
   const { label, match } = lane;
   return (
     <li className="flex min-w-0 flex-col text-center">
@@ -61,7 +80,7 @@ export function LaneColumn({ lane, widthEm, nameEm, plate = false }: LaneColumnP
           <MyLaneMark match={match} className="text-[1.4em]" />
         </div>
       )}
-      <LaneScorecard lane={lane} widthEm={widthEm} nameEm={nameEm} plate={plate} />
+      <LaneScorecard lane={lane} widthEm={widthEm} nameEm={nameEm} staggered={staggered} plate={plate} />
     </li>
   );
 }
@@ -71,7 +90,9 @@ export function LaneColumn({ lane, widthEm, nameEm, plate = false }: LaneColumnP
  * Without `widthEm` it is a lane shown alone in a card that may scroll: it adds the round name and
  * shows every frame.
  */
-export function LaneScorecard({ lane, widthEm, nameEm, plate = false }: Pick<LaneColumnProps, 'lane'> & Partial<LaneColumnProps>) {
+export function LaneScorecard({
+  lane, widthEm, nameEm, staggered, plate = false,
+}: Pick<LaneColumnProps, 'lane'> & Partial<LaneColumnProps>) {
   const { label, maintenance, match } = lane;
   const single = widthEm === undefined;
   const tone = laneTone(match);
@@ -107,6 +128,7 @@ export function LaneScorecard({ lane, widthEm, nameEm, plate = false }: Pick<Lan
             rowTone={cn(tone.row, tone.text)}
             sideEm={single ? SINGLE_SIDE_EM : (widthEm - FRAME_COLUMN_EM) / 2}
             nameEm={nameEm}
+            staggered={staggered}
           />
         ) : (
           <p className="my-auto text-[1.625em] font-semibold text-muted-foreground">{maintenance ? 'Maintenance' : 'Open'}</p>
@@ -125,27 +147,30 @@ interface ScorecardProps {
   rowTone: string;
   sideEm: number;
   nameEm?: number;
+  /** Without it, doubles names share a line. */
+  staggered?: LaneBoardLayout['staggered'];
 }
 
-function Scorecard({ label, match, rows, rowTone, sideEm, nameEm }: ScorecardProps) {
+function Scorecard({ label, match, rows, rowTone, sideEm, nameEm, staggered }: ScorecardProps) {
   const { myPlayerId, linkPlayers } = useContext(LaneViewerContext);
   const stacked = stacksNames(match.sides);
-  const { condensed, size } = fitNames(match.sides, sideEm, nameEm);
-  // Out of the flow, in space the layout leaves empty: under the name, or for a one-line name in the frame column.
-  const youTag = (side: LaneBoardSide) => (
-    <span
-      className={cn(
-        YOU_TAG,
-        'absolute px-[0.25em]',
-        !stacked && 'top-full left-1/2 -translate-x-1/2 leading-[1.2]',
-        stacked && 'inset-y-0 flex items-center',
-        stacked && (side === match.sides[0] ? 'left-full rounded-l-none' : 'right-full rounded-r-none')
-      )}
-      style={{ fontSize: `${YOU_EM / size}em` }}
-    >
-      You
-    </span>
+  const doubles = staggered && staggersNames(match.sides)
+    ? { ...staggered, ...fitStaggeredNames(match.sides, sideEm, staggered.nameEm, myPlayerId) }
+    : null;
+  // Names smaller than another lane's spread out a little, and move down to stay near their scores.
+  const spareEm = doubles ? 2 * (doubles.nameEm - doubles.size) * NAME_LINE_HEIGHT : 0;
+  const gapEm = STAGGERED_GAP_EM + spareEm / 4;
+  const namesTopEm = NAMES_PADDING_EM + spareEm * 0.75;
+  const { condensed, size } = doubles ? { condensed: true, size: doubles.size } : fitNames(match.sides, sideEm, nameEm);
+  const header = cn('relative min-w-0 leading-[1.3] font-semibold [text-rendering:geometricPrecision]', condensed && 'font-score');
+  const link = (playerNumber: number | null | undefined, children: ReactNode) => (
+    <PlayerLink playerNumber={linkPlayers ? playerNumber : undefined} className="block">{children}</PlayerLink>
   );
+  // Out of the flow, in space the layout leaves empty.
+  const youTag = (className: string) => (
+    <span className={cn(YOU_TAG, 'absolute px-[0.25em]', className)} style={{ fontSize: `${YOU_EM / size}em` }}>You</span>
+  );
+
   const names = (side: LaneBoardSide) => (
     <SideCells stacked={stacked}>
       {side.players.length === 0 && <span role="columnheader" className="text-[1.375em] text-muted-foreground">TBD</span>}
@@ -156,34 +181,78 @@ function Scorecard({ label, match, rows, rowTone, sideEm, nameEm }: ScorecardPro
             key={id}
             role="columnheader"
             title={name}
-            className={cn(
-              'relative min-w-0 leading-[1.3] font-semibold [text-rendering:geometricPrecision]',
-              condensed && 'font-score',
-              // Both sides' names meet the frame column, so the fill shows which one the tag is on.
-              isMe && stacked && 'bg-foreground text-background'
-            )}
+            // Both sides' stacked names meet the frame column, so the fill shows which one the tag is on.
+            className={cn(header, doubles && 'self-start', isMe && stacked && 'bg-foreground text-background')}
             style={{ fontSize: `${size}em` }}
           >
-            <PlayerLink playerNumber={linkPlayers ? player_number : undefined} className="block">
-              {nameLines(name, stacked).map((line, index) => <span key={index} className="block truncate">{line} </span>)}
-            </PlayerLink>
-            {isMe && youTag(side)}
+            {link(player_number, nameLines(name, stacked).map((line, index) => <span key={index} className="block truncate">{line} </span>))}
+            {isMe && youTag(stacked
+              ? cn('inset-y-0 flex items-center', side === match.sides[0] ? 'left-full rounded-l-none' : 'right-full rounded-r-none')
+              : 'top-full left-1/2 -translate-x-1/2 leading-[1.2]')}
           </span>
         );
       })}
     </SideCells>
   );
 
+  const staggeredNames = (side: LaneBoardSide, { size, inset, tagged }: StaggeredNames) => (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start" style={{ rowGap: `${gapEm}em` }}>
+      {side.players.map(({ id, player_id, name, short_name, player_number }, slot) => {
+        const isMe = !!myPlayerId && player_id === myPlayerId;
+        return (
+          <span
+            key={id}
+            role="columnheader"
+            title={name}
+            // Centered over the player's own scores, growing toward the partner's when wider.
+            className={cn(header, 'max-w-full min-w-1/2', slot === 0 ? 'justify-self-start' : 'justify-self-end')}
+            style={{ fontSize: `${size}em`, paddingInline: `${inset / size}em` }}
+          >
+            <span className={cn('relative inline-block max-w-full align-top', isMe && !tagged && 'bg-foreground text-background')}>
+              {link(player_number, <span className="block truncate"><ShortName name={name} short={short_name ?? name} /> </span>)}
+              {isMe && (tagged
+                ? youTag(cn('top-1/2 -translate-y-1/2 leading-[1.2]', slot === 0 ? 'left-full ml-[0.27em]' : 'right-full mr-[0.27em]'))
+                : <span className="sr-only">You</span>)}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+  const sideNames = (index: 0 | 1) => {
+    const side = match.sides[index];
+    return doubles && side.players.length === 2 ? staggeredNames(side, doubles) : names(side);
+  };
+
   return (
     <>
-      <div role="table" aria-label={`${label} scores`}>
-        <div role="row" className="mb-[0.25em] grid min-h-[var(--names-height,5.2em)] grid-cols-[1fr_2.75em_1fr] border-b-[0.125em] py-[0.75em]">
-          {names(match.sides[0])}
+      <div role="table" aria-label={`${label} scores`} className="relative">
+        <div
+          role="row"
+          className={cn(
+            'mb-[0.25em] grid min-h-[var(--names-height,5.2em)] grid-cols-[1fr_2.75em_1fr] border-b-[0.125em] py-[0.75em]',
+            // The dividers run on into the scores.
+            doubles && 'border-transparent'
+          )}
+          style={doubles ? { paddingTop: `${namesTopEm}em` } : undefined}
+        >
+          {sideNames(0)}
           <span role="columnheader"><span className="sr-only">Frame</span></span>
-          {names(match.sides[1])}
+          {sideNames(1)}
         </div>
         {match.status === 'playing' &&
           rows.map((row) => <FrameRow key={row.number} row={row} sides={match.sides} tone={rowTone} />)}
+        {doubles && (
+          <Dividers
+            names={doubles}
+            sideEm={sideEm}
+            topEm={namesTopEm}
+            gapEm={gapEm}
+            namesEm={doubles.namesEm}
+            rowEm={doubles.rowEm}
+            rowCount={match.status === 'playing' ? rows.length : 0}
+          />
+        )}
       </div>
       {match.status === 'playing' ? (
         <p className="sr-only">Playing</p>
@@ -247,6 +316,64 @@ function FrameRow({ row, sides, tone }: { row: ScorecardRow; sides: LaneBoardMat
 /** One equal column per player, so a side's names and scores line up, or one line per player. */
 function SideCells({ stacked = false, children }: { stacked?: boolean; children: ReactNode }) {
   return <div className={cn('grid min-w-0', stacked ? 'content-center' : 'auto-cols-[minmax(0,1fr)] grid-flow-col')}>{children}</div>;
+}
+
+interface DividersProps {
+  names: StaggeredNames;
+  sideEm: number;
+  /** Where the names start, and the space between partners' names. */
+  topEm: number;
+  gapEm: number;
+  /** Height of the names, and of each row under them. */
+  namesEm: number;
+  rowEm: number;
+  /** None on a called lane. */
+  rowCount: number;
+}
+
+/** From the middle of a row up to the line between the teams, clear of the frame's number. */
+const NUMBER_EM = 0.95;
+/** Space over the lines. */
+const START_EM = 0.1;
+
+/** Lines around each player's name and scores, over the whole table and one unit to an `em`. */
+function Dividers({ names: { size, tagged, dividers }, sideEm, topEm, gapEm, namesEm, rowEm, rowCount }: DividersProps) {
+  const width = 2 * sideEm + FRAME_COLUMN_EM;
+  const rowsTop = namesEm + NAMES_MARGIN_EM;
+  const height = rowCount > 0 ? rowsTop + rowCount * rowEm : namesEm;
+  const line = size * NAME_LINE_HEIGHT;
+  const turns = {
+    top: START_EM,
+    // Halfway from a g or y to the capitals under it, or between the fills of names without a tag.
+    between: topEm + line + gapEm / 2 + (tagged ? 0.15 * size : 0),
+    // Without scores there is no middle to return to.
+    under: rowCount > 0 ? topEm + 2 * line + gapEm + 0.35 : null,
+    bottom: height,
+  };
+  // Down to the first frame's number: the numbers carry the line on from there.
+  const teamsEnd = rowCount > 0 ? rowsTop + rowEm / 2 - NUMBER_EM : height;
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute top-0 left-0 w-full text-muted-foreground opacity-50"
+      style={{ height: `${height}em` }}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="0.125"
+      strokeLinecap="round"
+    >
+      {dividers.map((divider, index) => divider && (
+        <path
+          key={index}
+          transform={index === 1 ? `translate(${sideEm + FRAME_COLUMN_EM})` : undefined}
+          d={partnerPath(divider, turns)}
+        />
+      ))}
+      <path d={`M${width / 2} ${START_EM}V${teamsEnd}`} />
+    </svg>
+  );
 }
 
 function Totals({ match }: { match: LaneBoardMatch }) {

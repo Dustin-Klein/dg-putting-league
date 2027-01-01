@@ -3,7 +3,7 @@
  * holding only what is in bracket play.
  */
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { bracket_match, bracket_stage, event_players, events, lanes, players } from '@/lib/db/schema';
 import type { Tx } from '@/lib/db/tx';
 import { getLanesForEvent } from '@/lib/repositories/lane-repository.db';
@@ -96,6 +96,29 @@ const laneOf = (board: LaneBoard, laneId: string) => board.lanes.find((lane) => 
 const onDeck = (board: LaneBoard) => board.on_deck.map((entry) => [entry.event, entry.position]);
 
 describe('lane board of a main event and its second chance', () => {
+  it('shortens names over both rosters, where one player in both is no clash', async () => {
+    await withPair(async (pair) => {
+      const { tx, mainId, childId } = pair;
+      await startSecondChance(pair);
+      const lent = await lendOpenLane(tx, mainId);
+      const shortNames = async () =>
+        laneOf(await getPublicLaneBoard(mainId), lent)!.match!.sides.map((side) => side.players[0].short_name);
+      const [first, second] = laneOf(await getPublicLaneBoard(mainId), lent)!.match!.sides.map((side) => side.players[0].player_id);
+      const rename = (id: string, full_name: string) => tx.update(players).set({ full_name }).where(eq(players.id, id));
+      await rename(first, 'Chris Baker');
+      await rename(second, 'Dana Uhlman');
+      expect(await shortNames()).toEqual(['C. Baker', 'D. Uhlman']);
+
+      const entrants = await tx.select({ id: event_players.player_id }).from(event_players).where(eq(event_players.event_id, childId));
+      const mainOnly = await tx
+        .select({ id: event_players.player_id })
+        .from(event_players)
+        .where(and(eq(event_players.event_id, mainId), notInArray(event_players.player_id, entrants.map(({ id }) => id))));
+      await rename(mainOnly[0].id, 'Cody Baker');
+      expect(await shortNames()).toEqual(['Chris Baker', 'D. Uhlman']);
+    });
+  });
+
   it('is the same board from either event, with a live second-chance match on the lent lane', async () => {
     await withPair(async (pair) => {
       const { tx, mainId, childId } = pair;

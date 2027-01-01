@@ -69,9 +69,31 @@ describe('LaneBoard', () => {
           { event: 'main', position: 2, teams: singles, player_numbers: [[9], [10]] },
         ],
       }, false, 'Alex Kim', true);
-      const names = ['Alex Kim', 'Ted Park', 'Ray Li', 'Sam Yu', 'Pike', 'Dalton', 'Farrell', 'Jensen', 'Drew Lang', 'Max Boyd'];
+      const names = ['Alex Kim', 'Ted Park', 'Ray Li', 'Sam Yu', ...(isWide ? doubles.flat() : ['Pike', 'Dalton', 'Farrell', 'Jensen']), 'Drew Lang', 'Max Boyd'];
       names.forEach((name, i) => expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/player/${i + 1}`));
-      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen', 'In the holeDrew LangvsMax Boyd']);
+      expect(upNext()).toEqual([
+        isWide ? 'On deckJordan Pike & Reese DaltonvsNico Farrell & Val Jensen' : 'On deckPike & DaltonvsFarrell & Jensen',
+        'In the holeDrew LangvsMax Boyd',
+      ]);
+    });
+
+    it('shortens doubles on the wide board only, keeping the full names for screen readers', () => {
+      const short_teams: [string[], string[]] = [['J. Pike', 'R. Dalton'], ['N. Farrell', 'V. Jensen']];
+      const board = {
+        lanes: [lane(1)],
+        on_deck: [{ event: 'main' as const, position: 1 as const, teams: doubles, short_teams, player_numbers: [[1, 2], [3, 4]] as [number[], number[]] }],
+      };
+      const view = show(board, false, undefined, true);
+      [...doubles.flat()].forEach((name, i) => {
+        const link = screen.getByRole('link', { name });
+        expect(link).toHaveAttribute('href', `/player/${i + 1}`);
+        expect(within(link).getByText(short_teams.flat()[i])).toHaveAttribute('aria-hidden', 'true');
+        expect(within(link).getByTitle(name)).toBeInTheDocument();
+      });
+      view.unmount();
+      wide = false;
+      show(board);
+      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen']);
     });
 
     it('keeps TV boards and older payloads as plain names', () => {
@@ -87,7 +109,7 @@ describe('LaneBoard', () => {
 
     it('names the first two matches of one event', () => {
       show({ lanes: [lane(1)], on_deck: [{ event: 'main', position: 1, teams: doubles }, { event: 'main', position: 2, teams: singles }] });
-      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen', 'In the holeDrew LangvsMax Boyd']);
+      expect(upNext()).toEqual(['On deckJordan Pike & Reese DaltonvsNico Farrell & Val Jensen', 'In the holeDrew LangvsMax Boyd']);
     });
 
     it('labels the second chance entry while both events are in play', () => {
@@ -95,7 +117,7 @@ describe('LaneBoard', () => {
         partner_event_id: 'partner', lanes: [lane(1)],
         on_deck: [{ event: 'main', position: 1, teams: doubles }, { event: 'second_chance', position: 1, teams: singles }],
       });
-      expect(upNext()).toEqual(['On deckPike & DaltonvsFarrell & Jensen', 'Second chance on deckDrew LangvsMax Boyd']);
+      expect(upNext()).toEqual(['On deckJordan Pike & Reese DaltonvsNico Farrell & Val Jensen', 'Second chance on deckDrew LangvsMax Boyd']);
     });
 
     it.each([
@@ -163,6 +185,16 @@ describe('LaneBoard', () => {
       unmount();
       show({ lanes: all }, false, 'Dan');
       expect(marked()).toEqual({ names: ['Dan'], baskets: ['1'] });
+    });
+
+    it.each([
+      ['Ann', 'left-full'],
+      ['Bob', 'right-full'],
+    ])('has the tag of doubles partner %s on the free side of the name', (me, side) => {
+      show({ lanes: four }, false, me);
+      expect(marked()).toEqual({ names: [me], baskets: ['1'] });
+      const tag = within(screen.getByTitle(me)).getByText('You');
+      expect(tag).toHaveClass(side);
     });
 
     it('is not marked without a match or a linked player', () => {

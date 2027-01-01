@@ -16,7 +16,7 @@ const em = (size: number) => `${Math.floor(size * 100) / 100}em`;
  * every lane's basket and totals in view, over the scorecards of the lanes with a match, 4 at a time.
  */
 export function WideLanes({ lanes }: { lanes: LaneBoardLane[] }) {
-  const { columns, strip, rowEm, namesEm, nameEm, scoreEm, cardEm, totalEm } = laneBoardLayout(lanes);
+  const { columns, strip, rowEm, namesEm, nameEm, staggered, scoreEm, cardEm, totalEm } = laneBoardLayout(lanes);
   const pages = strip ? pageCount(columns) : 1;
   const [turned, setPage] = useState(0);
   const page = Math.min(turned, pages - 1);
@@ -38,7 +38,16 @@ export function WideLanes({ lanes }: { lanes: LaneBoardLane[] }) {
       {strip && <LaneStrip lanes={lanes} shown={shown} basketEm={strip.basketEm} />}
       {shown.length > 0 ? (
         <ul aria-label={strip ? 'Scorecards' : 'Lanes'} style={sizes} className="grid justify-center">
-          {shown.map((lane, index) => <LaneColumn key={lane.id} lane={lane} widthEm={widths[index]} nameEm={nameEm} plate={!!strip} />)}
+          {shown.map((lane, index) => (
+            <LaneColumn
+              key={lane.id}
+              lane={lane}
+              widthEm={widths[index]}
+              nameEm={nameEm}
+              staggered={staggered}
+              plate={!!strip}
+            />
+          ))}
         </ul>
       ) : (
         <p className="py-[4em] text-center text-[1.625em] font-semibold text-muted-foreground">No matches on the lanes</p>

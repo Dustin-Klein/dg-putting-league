@@ -14,16 +14,23 @@ import { authorizeEventView } from '@/lib/services/auth';
 import { PUTTS_PER_FRAME } from '@/lib/services/event-stats/metrics';
 import { loanPair } from '@/lib/services/lane';
 import type { Lane } from '@/lib/types/bracket';
-import type { BoardEvent, LaneBoard, LaneBoardFrame, LaneBoardMatch, LaneBoardSide } from '@/lib/types/lane-board';
+import type {
+  BoardEvent, LaneBoard, LaneBoardFrame, LaneBoardMatch, LaneBoardOnDeck, LaneBoardPlayer, LaneBoardSide,
+} from '@/lib/types/lane-board';
+import { rosterShortNames } from '@/lib/utils/lane-scorecard';
 import { getOnDeckMatchIds, type QueuedMatch } from '@/lib/utils/match-queue';
 import { withoutUnusedGrandFinalReset } from './bracket-service';
 
 type Opponent = { id?: number | null; score?: number } | null;
 
+type Sides = LaneBoardMatch['sides'];
+
 interface EventPlay {
+  /** Players of every team, on a lane or not. */
+  roster: LaneBoardPlayer[];
   lanes: Lane[];
   matchByLane: Map<string, LaneBoardMatch>;
-  onDeck: LaneBoard['on_deck'];
+  onDeck: (Pick<LaneBoardOnDeck, 'event' | 'position'> & { sides: Sides })[];
 }
 
 /**
@@ -58,6 +65,16 @@ export async function getPublicLaneBoard(eventId: string): Promise<LaneBoard> {
   const lanes = new Map<string, Pick<Lane, 'id' | 'label' | 'status'>>(
     [...(main ? [...main.lanes, ...lentOut] : []), ...(secondChance?.lanes ?? [])].map((lane) => [lane.id, lane])
   );
+  // From both events' whole rosters, so a name stays the same as matches come and go.
+  const shortNames = rosterShortNames(plays.flatMap(({ roster }) => roster));
+  const named = (side: LaneBoardSide): LaneBoardSide => ({
+    ...side,
+    players: side.players.map((player) => ({ ...player, short_name: shortNames.get(player.player_id) })),
+  });
+  const matchOn = (laneId: string): LaneBoardMatch | null => {
+    const match = main?.matchByLane.get(laneId) ?? secondChance?.matchByLane.get(laneId);
+    return match ? { ...match, sides: [named(match.sides[0]), named(match.sides[1])] } : null;
+  };
 
   return {
     title: league.name,
@@ -70,10 +87,19 @@ export async function getPublicLaneBoard(eventId: string): Promise<LaneBoard> {
         label: lane.label,
         maintenance: lane.status === 'maintenance',
         lent: loans.get(lane.id) ?? null,
-        match: main?.matchByLane.get(lane.id) ?? secondChance?.matchByLane.get(lane.id) ?? null,
+        match: matchOn(lane.id),
       }))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
-    on_deck: plays.flatMap((p) => (plays.length > 1 ? p.onDeck.slice(0, 1) : p.onDeck)),
+    on_deck: plays.flatMap((p) => (plays.length > 1 ? p.onDeck.slice(0, 1) : p.onDeck)).map(({ event, position, sides }) => {
+      const [first, second] = sides.map((side) => named(side).players);
+      return {
+        event,
+        position,
+        teams: [first.map((p) => p.name), second.map((p) => p.name)],
+        short_teams: [first.map((p) => p.short_name ?? p.name), second.map((p) => p.short_name ?? p.name)],
+        player_numbers: [first.map((p) => p.player_number ?? null), second.map((p) => p.player_number ?? null)],
+      };
+    }),
   };
 }
 
@@ -108,7 +134,7 @@ async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEv
     score: opponent?.score ?? null,
     players: playersByParticipant.get(Number(opponent?.id)) ?? [],
   });
-  const sides = (match: QueuedMatch): [LaneBoardSide, LaneBoardSide] => [
+  const sides = (match: QueuedMatch): Sides => [
     side(match.opponent1 as Opponent),
     side(match.opponent2 as Opponent),
   ];
@@ -128,6 +154,7 @@ async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEv
   const onDeckIds = [...getOnDeckMatchIds(queue, rounds, lanes, event.status)].slice(0, 2);
 
   return {
+    roster: [...playersByParticipant.values()].flat(),
     lanes,
     matchByLane: new Map(
       onLanes.map((match) => [
@@ -143,15 +170,11 @@ async function loadEventPlay(ex: Executor, event: EventData, boardEvent: BoardEv
         },
       ])
     ),
-    onDeck: onDeckIds.map((id, index) => {
-      const [first, second] = sides(matchById.get(id)!);
-      return {
-        event: boardEvent,
-        position: index === 0 ? 1 : 2,
-        teams: [first.players.map((p) => p.name), second.players.map((p) => p.name)],
-        player_numbers: [first.players.map((p) => p.player_number ?? null), second.players.map((p) => p.player_number ?? null)],
-      };
-    }),
+    onDeck: onDeckIds.map((id, index) => ({
+      event: boardEvent,
+      position: index === 0 ? 1 : 2,
+      sides: sides(matchById.get(id)!),
+    })),
   };
 }
 

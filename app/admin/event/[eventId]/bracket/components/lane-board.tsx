@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react';
-import { useContext } from 'react';
-import { PlayerNames } from '@/components/player-link';
+import { Fragment, useContext } from 'react';
+import { PlayerLink, PlayerNames } from '@/components/player-link';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/lib/hooks/use-media-query';
@@ -9,7 +9,7 @@ import type { LaneBoard as LaneBoardData } from '@/lib/types/lane-board';
 import { fitOnDeck, ON_DECK_EM } from '@/lib/utils/lane-board-layout';
 import { shortPlayerNames, shortTeamName } from '@/lib/utils/lane-scorecard';
 import { LaneBoardSingle } from './lane-board-single';
-import { LaneViewerContext } from './lane-column';
+import { LaneViewerContext, ShortName } from './lane-column';
 import { WideLanes } from './lane-strip';
 
 /** Narrower, four doubles scorecards side by side would be unreadable. */
@@ -67,20 +67,30 @@ function OnDeckLine({ board, wide = false }: { board: LaneBoardData; wide?: bool
   const { linkPlayers } = useContext(LaneViewerContext);
   if (board.on_deck.length === 0) return null;
   const bothInPlay = board.event_status === 'bracket' && board.partner_event_id !== null;
-  const entries = board.on_deck.map(({ event, position, teams, player_numbers }) => {
+  const entries = board.on_deck.map(({ event, position, teams, short_teams, player_numbers }) => {
     const secondChance = bothInPlay && event === 'second_chance';
     const place = position === 1 ? 'On deck' : 'In the hole';
+    const shortened = (team: string[], side: number) =>
+      wide && team.length === 2 ? team.map((name, slot) => short_teams?.[side]?.[slot] ?? name) : null;
+    const playerNumber = (side: number, slot: number) => (linkPlayers ? player_numbers?.[side]?.[slot] : undefined);
     return {
       key: `${event}-${position}`,
       color: secondChance ? 'text-info' : 'text-on-deck',
       place: secondChance ? `Second chance ${place.toLowerCase()}` : place,
-      text: teams.map(shortTeamName).join(' vs '),
-      teams: teams.map((team, side) => (
-        <PlayerNames key={side} players={shortPlayerNames(team).map((name, slot) => ({
-          name,
-          player_number: linkPlayers ? player_numbers?.[side]?.[slot] : undefined,
-        }))} />
-      )),
+      text: teams.map((team, side) => shortened(team, side)?.join(' & ') ?? shortTeamName(team)).join(' vs '),
+      teams: teams.map((team, side) =>
+        shortened(team, side)?.map((short, slot) => (
+          <Fragment key={slot}>
+            {slot > 0 && ' & '}
+            <PlayerLink playerNumber={playerNumber(side, slot)}><ShortName name={team[slot]} short={short} /></PlayerLink>
+          </Fragment>
+        )) ?? (
+          <PlayerNames key={side} players={shortPlayerNames(team).map((name, slot) => ({
+            name,
+            player_number: playerNumber(side, slot),
+          }))} />
+        )
+      ),
     };
   });
 
