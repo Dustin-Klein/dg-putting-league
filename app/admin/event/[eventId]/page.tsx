@@ -16,11 +16,13 @@ function EventContent({
   event,
   isAdmin,
   onPlayersUpdate,
+  onQualificationSaved,
   onRefresh,
 }: {
   event: EventWithDetails;
   isAdmin: boolean;
   onPlayersUpdate: (players: EventWithDetails['players']) => void;
+  onQualificationSaved: () => void;
   onRefresh: () => Promise<void>;
 }) {
   const hasEntryFee = event.entry_fee_per_player != null;
@@ -91,7 +93,15 @@ function EventContent({
     );
   }
 
-  return <PlayerManagement event={event} isAdmin={isAdmin} onPlayersUpdate={onPlayersUpdate} onRefresh={onRefresh} />;
+  return (
+    <PlayerManagement
+      event={event}
+      isAdmin={isAdmin}
+      onPlayersUpdate={onPlayersUpdate}
+      onQualificationSaved={onQualificationSaved}
+      onRefresh={onRefresh}
+    />
+  );
 }
 
 class EventAccessLostError extends Error {}
@@ -191,6 +201,10 @@ export default function EventPage({
     }
   }, [loadEvent]);
 
+  // The header loads qualification progress itself, so a save in the roster has to tell it.
+  const [qualificationSaves, setQualificationSaves] = useState(0);
+  const handleQualificationSaved = useCallback(() => setQualificationSaves((count) => count + 1), []);
+
   const handlePlayersUpdate = useCallback((players: EventWithDetails['players']) => {
     setEvent(prev => prev ? { ...prev, players } : null);
   }, []);
@@ -279,10 +293,16 @@ export default function EventPage({
 
   const content = (
     <>
-      <EventHeader event={event} onStatusUpdate={handleStatusUpdate} />
+      <EventHeader event={event} onStatusUpdate={handleStatusUpdate} qualificationSaves={qualificationSaves} />
       {secondChance && <div className="mt-6">{secondChance}</div>}
       <div className="mt-8">
-        <EventContent event={event} isAdmin={isAdmin} onPlayersUpdate={handlePlayersUpdate} onRefresh={handleRefresh} />
+        <EventContent
+          event={event}
+          isAdmin={isAdmin}
+          onPlayersUpdate={handlePlayersUpdate}
+          onQualificationSaved={handleQualificationSaved}
+          onRefresh={handleRefresh}
+        />
       </div>
     </>
   );

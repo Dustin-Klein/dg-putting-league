@@ -274,7 +274,7 @@ export default function QualificationScoringPage() {
       }
 
       const { results: responses } = (await response.json()) as {
-        results: Array<{ frame: FrameInfo; player: Omit<PlayerInfo, 'frames'> }>;
+        results: Array<{ frames: FrameInfo[]; player: Omit<PlayerInfo, 'frames'> }>;
       };
 
       setPlayers((previousPlayers) =>
@@ -285,19 +285,7 @@ export default function QualificationScoringPage() {
             return player;
           }
 
-          const existingIndex = player.frames.findIndex(
-            (frame) => frame.frame_number === update.frame.frame_number
-          );
-          const nextFrames =
-            existingIndex >= 0
-              ? player.frames.map((frame, index) => (index === existingIndex ? update.frame : frame))
-              : [...player.frames, update.frame].sort((left, right) => left.frame_number - right.frame_number);
-
-          return {
-            ...player,
-            ...update.player,
-            frames: nextFrames,
-          };
+          return { ...player, ...update.player, frames: update.frames };
         })
       );
 

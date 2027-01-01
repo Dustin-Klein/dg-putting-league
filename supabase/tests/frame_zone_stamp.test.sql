@@ -16,6 +16,13 @@ SELECT ok(
 )
 FROM unnest(ARRAY['anon', 'authenticated']) AS r, unnest(ARRAY['frame_results', 'qualification_frames']) AS t;
 
+-- recorded_by is an admin's auth user id.
+SELECT ok(
+  NOT has_column_privilege(r, 'putting_league.qualification_frames', 'recorded_by', 'SELECT'),
+  format('%s cannot read qualification_frames.recorded_by', r)
+)
+FROM unnest(ARRAY['anon', 'authenticated']) AS r;
+
 SELECT ok(
   has_column_privilege(r, 'putting_league.' || t, c, 'SELECT'),
   format('%s can read %s.%s', r, t, c)
@@ -28,8 +35,7 @@ FROM unnest(ARRAY['anon', 'authenticated']) AS r,
     ('qualification_frames', 'id'), ('qualification_frames', 'qualification_round_id'),
     ('qualification_frames', 'event_id'), ('qualification_frames', 'event_player_id'),
     ('qualification_frames', 'frame_number'), ('qualification_frames', 'putts_made'),
-    ('qualification_frames', 'points_earned'), ('qualification_frames', 'recorded_by'),
-    ('qualification_frames', 'recorded_at'), ('qualification_frames', 'putt_distance_ft')
+    ('qualification_frames', 'points_earned'), ('qualification_frames', 'recorded_at'), ('qualification_frames', 'putt_distance_ft')
   ) AS cols(t, c);
 
 SELECT * FROM finish();

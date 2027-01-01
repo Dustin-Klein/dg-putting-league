@@ -29,9 +29,9 @@ interface QualificationProgress {
 
 /**
  * Players who finished their qualification frames; admins only, before the bracket.
- * Refreshes on the same qualification_frames changes the roster listens to.
+ * Refreshes on the same qualification_frames changes the roster listens to, and when `saves` changes.
  */
-function useQualificationProgress(event: EventWithDetails): QualificationProgress | null {
+function useQualificationProgress(event: EventWithDetails, saves: number): QualificationProgress | null {
   const [progress, setProgress] = useState<QualificationProgress | null>(null);
   const active = event.viewer_is_admin === true && event.status === 'pre-bracket' && event.qualification_round_enabled;
   const playerCount = event.players.length;
@@ -51,7 +51,7 @@ function useQualificationProgress(event: EventWithDetails): QualificationProgres
 
   useEffect(() => {
     if (active) refresh.refresh();
-  }, [active, refresh, playerCount]);
+  }, [active, refresh, playerCount, saves]);
 
   useEffect(() => {
     if (!active) return;
@@ -350,12 +350,21 @@ function StatCell({
   }
 }
 
-export function EventHeader({ event, onStatusUpdate }: { event: EventWithDetails; onStatusUpdate?: () => void }) {
+export function EventHeader({
+  event,
+  onStatusUpdate,
+  qualificationSaves = 0,
+}: {
+  event: EventWithDetails;
+  onStatusUpdate?: () => void;
+  /** Counts qualification saves made on this page; a change reloads the progress. */
+  qualificationSaves?: number;
+}) {
   const isAdmin = event.viewer_is_admin === true;
   const bracketContext = useEventBracket();
   const bracket = event.status === 'bracket' && bracketContext?.bracketData ? bracketProgress(bracketContext.bracketData) : null;
   const borrowed = useBorrowedLanes(event, (bracket?.lanes.length ?? 0) > 0);
-  const qualification = useQualificationProgress(event);
+  const qualification = useQualificationProgress(event, qualificationSaves);
   const trackProgress = event.status === 'bracket'
     ? (bracket ? { done: bracket.played, total: bracket.total } : null)
     : qualification;

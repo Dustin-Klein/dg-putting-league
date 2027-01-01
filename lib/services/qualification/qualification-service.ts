@@ -10,7 +10,10 @@ import { authorizeAccessCode, authorizeEventAdmin, type AccessCodeEvent, type Db
 import { withTransaction, type Executor } from '@/lib/db/tx';
 import * as qualificationRepo from '@/lib/repositories/qualification-repository.db';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
+import type { EventPlayer } from '@/lib/types/player';
+import type { EntryQualification } from '@/lib/types/qualification';
 import type {
+  QualificationEventSettings,
   QualificationRound,
   QualificationFrame,
   PlayerQualificationStatus,
@@ -145,9 +148,13 @@ export async function getPlayersForQualificationDb(
   });
 }
 
-/**
- * Get qualification scoring data for a specific player
- */
+/** Both frame queries are ordered by frame number. An admin can fill any frame first. */
+function firstMissingFrame(frames: QualificationFrame[]): number {
+  const gap = frames.findIndex((frame, index) => frame.frame_number !== index + 1);
+  return gap === -1 ? frames.length + 1 : gap + 1;
+}
+
+/** Get qualification scoring data for a specific player. */
 export async function getPlayerQualificationData(
   accessCode: string,
   eventPlayerId: string
@@ -195,8 +202,16 @@ export async function getPlayerQualificationData(
       is_complete: isComplete,
     },
     frames,
-    nextFrameNumber: framesCompleted + 1,
+    nextFrameNumber: firstMissingFrame(frames),
   };
+}
+
+function assertAcceptingScores(
+  event: QualificationEventSettings | null
+): asserts event is QualificationEventSettings {
+  if (!event || event.status !== 'pre-bracket' || !event.qualification_round_enabled) {
+    throw new BadRequestError('Event is not accepting qualification scores');
+  }
 }
 
 /** The shared distance on the scorer's screen; undefined when the page doesn't send one. */
@@ -209,9 +224,7 @@ type ShownDistance = number | null | undefined;
  */
 async function lockQualificationScoring(tx: Executor, eventId: string, shownDistanceFt: ShownDistance) {
   const current = await qualificationRepo.lockQualificationEvent(tx, eventId);
-  if (!current || current.status !== 'pre-bracket' || !current.qualification_round_enabled) {
-    throw new BadRequestError('Event is not accepting qualification scores');
-  }
+  assertAcceptingScores(current);
   if (current.qualification_distance_ft !== null && current.qualification_distance_ft !== shownDistanceFt) {
     throw new ConflictError(
       shownDistanceFt === undefined
@@ -222,16 +235,21 @@ async function lockQualificationScoring(tx: Executor, eventId: string, shownDist
   return current;
 }
 
-/**
- * Record a qualification score for a player
- */
+interface RecordedQualificationScore {
+  frame: QualificationFrame;
+  frames: QualificationFrame[];
+  nextFrameNumber: number;
+  player: PublicQualificationPlayerInfo;
+}
+
+/** Record a qualification score for a player. */
 export async function recordQualificationScore(
   accessCode: string,
   eventPlayerId: string,
   frameNumber: number,
   puttsMade: number,
   shownDistanceFt?: ShownDistance
-): Promise<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> {
+): Promise<RecordedQualificationScore> {
   const { event, pg } = await authorizeQualificationScorer(accessCode);
 
   return recordQualificationScoreDb(pg, event, eventPlayerId, frameNumber, puttsMade, shownDistanceFt);
@@ -245,7 +263,7 @@ export async function recordQualificationScoreDb(
   frameNumber: number,
   puttsMade: number,
   shownDistanceFt?: ShownDistance
-): Promise<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> {
+): Promise<RecordedQualificationScore> {
 
   // Validate putts
   if (puttsMade < 0 || puttsMade > 3) {
@@ -290,6 +308,8 @@ export async function recordQualificationScoreDb(
 
   return {
     frame,
+    frames: updatedFrames,
+    nextFrameNumber: firstMissingFrame(updatedFrames),
     player: {
       event_player_id: eventPlayer.id,
       player_id: eventPlayer.player_id,
@@ -311,6 +331,13 @@ export interface QualificationFrameEntry {
   puttsMade: number;
 }
 
+/** One player's state after a group save. `frames` is everything recorded, by any scorer or admin. */
+export interface GroupQualificationResult {
+  frame: QualificationFrame;
+  frames: QualificationFrame[];
+  player: PublicQualificationPlayerInfo;
+}
+
 /**
  * Record the same frame for a group of players in one request. All or nothing: any
  * invalid, unpaid, foreign or already-complete player rejects the whole group.
@@ -321,7 +348,7 @@ export async function recordQualificationScores(
   frameNumber: number,
   entries: QualificationFrameEntry[],
   shownDistanceFt?: ShownDistance
-): Promise<{ results: Array<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> }> {
+): Promise<{ results: GroupQualificationResult[] }> {
   const { event, pg } = await authorizeQualificationScorer(accessCode);
 
   return recordQualificationScoresDb(pg, event, frameNumber, entries, shownDistanceFt);
@@ -334,7 +361,7 @@ export async function recordQualificationScoresDb(
   frameNumber: number,
   entries: QualificationFrameEntry[],
   shownDistanceFt?: ShownDistance
-): Promise<{ results: Array<{ frame: QualificationFrame; player: PublicQualificationPlayerInfo }> }> {
+): Promise<{ results: GroupQualificationResult[] }> {
   if (entries.length === 0) {
     throw new BadRequestError('At least one score is required');
   }
@@ -399,6 +426,7 @@ export async function recordQualificationScoresDb(
       const framesCompleted = playerFrames.length;
       return {
         frame: frameByPlayer.get(id)!,
+        frames: playerFrames,
         player: {
           event_player_id: eventPlayer.id,
           player_id: eventPlayer.player_id,
@@ -438,6 +466,110 @@ export async function getEventQualificationStatus(
   const allComplete = players.length > 0 && players.every((p) => p.is_complete);
 
   return { round, players, allComplete };
+}
+
+function toEntryQualification(
+  event: QualificationEventSettings,
+  entry: EventPlayer,
+  frameCount: number,
+  frames: QualificationFrame[]
+): EntryQualification {
+  return {
+    event_player_id: entry.id,
+    frame_count: frameCount,
+    bonus_point_enabled: event.bonus_point_enabled,
+    qualification_distance_ft: event.qualification_distance_ft,
+    putt_distance_ft: qualifyingDistance(event.qualification_distance_ft, entry).putt_distance_ft,
+    frames: frames.map(({ frame_number, putts_made, points_earned }) => ({ frame_number, putts_made, points_earned })),
+  };
+}
+
+function assertPaid(entry: Pick<EventPlayer, 'payment_type'>) {
+  if (entry.payment_type === null) {
+    throw new BadRequestError('Player must be marked as paid to participate in qualification');
+  }
+}
+
+/** An entry that may qualify (paid, not substituted out), or a rejection. */
+async function getQualifyingEntry(ex: Executor, eventId: string, eventPlayerId: string): Promise<EventPlayer> {
+  const entry = await eventPlayerRepo.getEventPlayer(ex, eventId, eventPlayerId, { excludeSubstitutedOut: true });
+  assertPaid(entry);
+  return entry;
+}
+
+/** Event admin: one player's qualification frames, for correcting them. Never creates the round. */
+export async function getEntryQualification(eventId: string, eventPlayerId: string): Promise<EntryQualification> {
+  const { pg } = await authorizeEventAdmin(eventId);
+  const event = await qualificationRepo.getQualificationEvent(pg, eventId);
+  assertAcceptingScores(event);
+  const entry = await getQualifyingEntry(pg, eventId, eventPlayerId);
+  const [round, frames] = await Promise.all([
+    qualificationRepo.getQualificationRoundFull(pg, eventId),
+    qualificationRepo.getPlayerQualificationFrames(pg, eventId, eventPlayerId),
+  ]);
+  return toEntryQualification(event, entry, round?.frame_count ?? event.qualification_frame_count, frames);
+}
+
+/**
+ * Event admin: correct or enter some of one player's qualification frames, all or
+ * nothing. Frames left out stay as they are. Each listed frame carries the putts the
+ * admin was shown (null for none); the save is refused if any of them has changed.
+ */
+export async function saveEntryQualification(
+  eventId: string,
+  eventPlayerId: string,
+  scores: Array<{ frameNumber: number; puttsMade: number; expectedPuttsMade: number | null }>,
+  shownDistanceFt?: ShownDistance
+): Promise<EntryQualification> {
+  const { user, pg } = await authorizeEventAdmin(eventId);
+  if (scores.length === 0) throw new BadRequestError('At least one score is required');
+  if (new Set(scores.map((score) => score.frameNumber)).size !== scores.length) {
+    throw new BadRequestError('Each frame can be scored only once');
+  }
+  if (scores.some(({ puttsMade }) => puttsMade < 0 || puttsMade > 3)) {
+    throw new BadRequestError('Putts must be between 0 and 3');
+  }
+
+  return withTransaction(pg, async (tx) => {
+    const current = await lockQualificationScoring(tx, eventId, shownDistanceFt);
+    const entry = await getQualifyingEntry(tx, eventId, eventPlayerId);
+    const round = await qualificationRepo.getOrCreateQualificationRound(tx, eventId, current.qualification_frame_count);
+    if (scores.some(({ frameNumber }) => frameNumber < 1 || frameNumber > round.frame_count)) {
+      throw new BadRequestError(`Frame number must be between 1 and ${round.frame_count}`);
+    }
+    // Lock order: event row, round, entry. The payment read above may be stale by now.
+    const locked = await eventPlayerRepo.lockEventPlayerPayment(tx, eventId, eventPlayerId);
+    if (!locked) throw new NotFoundError('Event player not found');
+    assertPaid(locked);
+
+    const existing = await qualificationRepo.getPlayerQualificationFrames(tx, eventId, eventPlayerId);
+    const recorded = new Map(existing.map((frame) => [frame.frame_number, frame.putts_made]));
+    if (scores.some((score) => (recorded.get(score.frameNumber) ?? null) !== score.expectedPuttsMade)) {
+      throw new ConflictError(
+        'This player’s scores changed while you were editing. Check the current scores, then make any changes still needed.'
+      );
+    }
+    const added = scores.filter((score) => !recorded.has(score.frameNumber)).length;
+    if (added > 0 && existing.length + added > round.frame_count) {
+      throw new BadRequestError(`Player has already completed all ${round.frame_count} qualification frames`);
+    }
+
+    await qualificationRepo.recordQualificationFrames(tx, scores.map(({ frameNumber, puttsMade }) => ({
+      qualificationDistanceFt: current.qualification_distance_ft,
+      qualificationRoundId: round.id,
+      eventId,
+      eventPlayerId,
+      frameNumber,
+      puttsMade,
+      pointsEarned: calculatePoints(puttsMade, current.bonus_point_enabled),
+      recordedBy: user.id,
+    })));
+    if (round.status === 'not_started') {
+      await qualificationRepo.updateQualificationRoundStatus(tx, eventId, round.id, 'in_progress');
+    }
+    const frames = await qualificationRepo.getPlayerQualificationFrames(tx, eventId, eventPlayerId);
+    return toEntryQualification(current, entry, round.frame_count, frames);
+  });
 }
 
 /**

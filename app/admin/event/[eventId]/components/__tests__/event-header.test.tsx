@@ -122,6 +122,18 @@ describe('EventHeader', () => {
     expect(await screen.findByText('Qualifying · 3 of 3')).toBeInTheDocument();
   });
 
+  it('reloads qualification progress after a save on the page', async () => {
+    const qualifying = event({ qualification_round_enabled: true });
+    const { rerender } = render(<EventHeader event={qualifying} qualificationSaves={0} />);
+    expect(await screen.findByText('Qualifying · 2 of 3')).toBeInTheDocument();
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ players: [{ is_complete: true }, { is_complete: true }, { is_complete: true }] }),
+    });
+    rerender(<EventHeader event={qualifying} qualificationSaves={1} />);
+    expect(await screen.findByText('Qualifying · 3 of 3')).toBeInTheDocument();
+  });
+
   it('links admins to the run of show in a new tab', () => {
     render(<EventHeader event={event()} />);
     const link = screen.getByRole('link', { name: /How do I run the night/ });
