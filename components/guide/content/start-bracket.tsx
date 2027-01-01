@@ -71,7 +71,8 @@ export const startBracketPage: GuidePage = {
             <li>
               Next to each name is their score: the qualification total, or their past average.
               An <strong>X</strong> means no score history, which counts as 0. On a qualification
-              night, someone who hasn’t scored yet shows 0.00.
+              night, the preview counts missing frames as zero. Everyone still has to finish
+              before the bracket starts.
             </li>
             <li>
               <Ui>Combined</Ui> adds up the team. Seeds go from the highest combined score down.{' '}
@@ -79,6 +80,10 @@ export const startBracketPage: GuidePage = {
               of them do.
             </li>
           </ul>
+          <p>
+            If teams tie on qualification points, the team with the highest-ranked player gets
+            the better seed. See <GuideLink to="setup#seeding">how qualification ties are broken</GuideLink>.
+          </p>
           <Steps>
             <li>
               Don’t like the draw? Tap <Ui>Reshuffle</Ui> for new partners. Pools stay the same.
@@ -186,8 +191,14 @@ export const startBracketPage: GuidePage = {
             <li>
               <strong>Qualification isn’t finished.</strong> Starting fails with{' '}
               <Ui dynamic>All players must complete 5 qualifying frames before starting bracket play</Ui>.
-              Sort the <Ui>Qualification</Ui> column to find who’s short. If a paid player went
-              home without qualifying, removing them is the only way to start.
+              Sort the <Ui>Qualification</Ui> column to find who’s short. Have them finish, or{' '}
+              <GuideLink to="troubleshooting#wrong-qualification-score">enter missing frames</GuideLink>{' '}
+              if they’ve already putted. Remove a paid player who went home without finishing.
+            </li>
+            <li>
+              <strong>Qualification changed while the preview was open.</strong> A corrected frame
+              can change the ranking even when the total stays the same. If the preview is out
+              of date, open a fresh preview and check the seeds and teams again.
             </li>
             <li>
               <strong>Only one team.</strong> Two players in doubles pass the roster check, but

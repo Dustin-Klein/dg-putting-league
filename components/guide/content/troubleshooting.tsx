@@ -96,51 +96,26 @@ export const troubleshootingPage: GuidePage = {
             <Ui>Who&apos;s putting on your lane?</Ui>, tap the wrong frame’s number, enter the right
             putts and tap <Ui>Next frame</Ui> or <Ui>Review</Ui> to save.
           </p>
-          <Callout kind="gap">
-            <p>
-              Once a player shows <Ui>Done</Ui> and no scorer still has them selected, nobody can
-              change their qualification frames, not even an admin. If the difference doesn’t
-              change pools or seeds, we suggest leaving it.
-            </p>
-          </Callout>
           <p>
-            <strong>Last resort, before <Ui>Start Bracket Play</Ui> only.</strong>
+            <strong>Already submitted or missing frames?</strong> An admin can edit a paid
+            player’s round while the event is open for qualification, even if the player shows{' '}
+            <Ui>Done</Ui>.
           </p>
-          <Callout kind="warning">
-            <p>
-              Removing a player deletes all their qualification frames. They also lose their
-              place in the registration order.
-            </p>
-            <p>
-              <strong>Check first:</strong> if their zone was changed partway through qualifying,
-              stop. Every re-entered frame would count at the new zone.
-            </p>
-          </Callout>
           <Steps>
             <li>
-              Write down every frame’s putts, their payment type, any custom distance, and whether{' '}
-              <Ui>Don&apos;t count this night</Ui> is on, with its note.
-            </li>
-            <li>Remove them with the X on their row, then add them back with <Ui>Add Player</Ui>.</li>
-            <li>Set their payment under <Ui>Paid</Ui> again.</li>
-            <li>
-              Set the custom distance again <em>before</em> any frame: it locks after their first
-              frame.
+              On the event page, tap the player’s score in the <Ui>Qualification</Ui> column.
+              If nobody has started scoring, tap the dash.
             </li>
             <li>
-              Have every scorer save their current frame (<Ui>Next frame</Ui> or <Ui>Review</Ui>),
-              then reload <code>/score</code> so no phone still shows the old entry. Reloading
-              throws away putts that weren’t saved. Then re-enter every frame.
+              In <Ui>Edit qualification score</Ui>, choose how many putts they made in each
+              wrong or missing frame, from 0 to 3. Use 0 for three misses.
             </li>
-            <li>
-              Turn <Ui>Don&apos;t count this night</Ui> back on if it was on, then re-type the note and
-              tap <Ui>Save note</Ui>.
-            </li>
+            <li>Check the new total with the player and tap <Ui>Save score</Ui>.</li>
           </Steps>
           <p>
-            Their zone belongs to the league, so it comes back by itself. The corrected total can
-            change pools and seeds, and a random draw reshuffles anyway, so check the{' '}
-            <GuideLink to="start-bracket#team-preview">team preview</GuideLink> before you start.
+            Even if the total stays the same, the correction can break a tie differently.
+            Check a fresh <GuideLink to="start-bracket#team-preview">team preview</GuideLink>{' '}
+            before you start.
           </p>
         </>
       ),
@@ -330,7 +305,9 @@ export const troubleshootingPage: GuidePage = {
             </li>
             <li>
               <Ui dynamic>All players must complete 5 qualifying frames before starting bracket play</Ui>:
-              find who isn’t <Ui>Done</Ui> and have them finish.
+              have the player finish or{' '}
+              <GuideLink to="troubleshooting#wrong-qualification-score">enter missing frames</GuideLink>{' '}
+              if they’ve already putted. Remove anyone who went home without finishing.
             </li>
             <li>
               <Ui dynamic>9 players can&apos;t be split into teams of 2</Ui>: see{' '}
@@ -447,9 +424,15 @@ export const troubleshootingPage: GuidePage = {
           </p>
           <p>
             <strong>A player removed from tonight:</strong> add them back with{' '}
-            <Ui>Add Player</Ui> and set their payment. Their qualification frames are gone; re-enter
-            them as in{' '}
-            <GuideLink to="troubleshooting#wrong-qualification-score">A qualification score is wrong</GuideLink>.
+            <Ui>Add Player</Ui> and set their payment. They get a new registration time, which can
+            change their rank if they’re still tied after the other{' '}
+            <GuideLink to="setup#seeding">qualification tie rules</GuideLink>.
+          </p>
+          <p>
+            Restore any <GuideLink to="handicaps-night#zone-on-the-night">custom distance</GuideLink>{' '}
+            before you <GuideLink to="troubleshooting#wrong-qualification-score">re-enter their qualification frames</GuideLink>.
+            If <Ui>Don&apos;t count this night</Ui> was on, turn it back on. Re-enter any note and
+            tap <Ui>Save note</Ui>.
           </p>
           <p>
             Details: <GuideLink to="setup#delete-and-restore">Deleting a night or league</GuideLink>.
