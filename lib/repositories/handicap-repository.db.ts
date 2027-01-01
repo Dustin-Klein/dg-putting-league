@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, count, desc, eq, inArray, isNull, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
 import { chunks } from '@/lib/db/batch';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
@@ -31,6 +31,7 @@ import type {
 } from '@/lib/types/handicap';
 import type { EventStatus } from '@/lib/types/event';
 import type { EntryCounts, SeedEntryCounts } from '@/lib/services/handicap/stats';
+import { notSubstitutedOut } from './event-player-repository.db';
 
 /** bracket_match.status values that mean "finished": Completed and Archived. */
 const FINISHED_MATCH_STATUSES = [4, 5];
@@ -134,6 +135,8 @@ export interface EventHandicapContext {
   league_id: string;
   status: EventStatus;
   handicap_enabled: boolean;
+  qualification_round_enabled: boolean;
+  qualification_frame_count: number;
   qualification_distance_ft: number | null;
   putt_distance_ft: number;
   parent_event_id: string | null;
@@ -145,6 +148,8 @@ export async function getEventHandicapContext(ex: Executor, eventId: string): Pr
     league_id: events.league_id,
     status: events.status,
     handicap_enabled: events.handicap_enabled,
+    qualification_round_enabled: events.qualification_round_enabled,
+    qualification_frame_count: events.qualification_frame_count,
     qualification_distance_ft: events.qualification_distance_ft,
     putt_distance_ft: events.putt_distance_ft,
     parent_event_id: events.parent_event_id,
@@ -721,6 +726,85 @@ export async function getSeedablePeriods(
   ]);
   const used = new Set(usedRows.map((row) => row.player_id));
   return new Map(ids.map((id) => [id, { period: periods.get(id) ?? null, used: used.has(id) }]));
+}
+
+export interface StartingZoneEntry {
+  id: string;
+  player_id: string;
+  player_name: string;
+  player_number: number;
+  zone: number | null;
+}
+
+/** Paid, non-substituted-out entries of an event, in deterministic display order. */
+export async function getStartingZoneEntries(
+  ex: Executor,
+  eventId: string
+): Promise<StartingZoneEntry[]> {
+  return ex.select({
+    id: event_players.id,
+    player_id: event_players.player_id,
+    player_name: players.full_name,
+    player_number: players.player_number,
+    zone: event_players.zone,
+  }).from(event_players)
+    .innerJoin(players, eq(players.id, event_players.player_id))
+    .where(and(
+      eq(event_players.event_id, eventId),
+      isNotNull(event_players.payment_type),
+      notSubstitutedOut(ex, eventId)
+    ))
+    .orderBy(asc(players.full_name), asc(event_players.id));
+}
+
+export interface ZoneRecordState {
+  period: ZonePeriodRow | null;
+  /**
+   * True when the open period is already stamped onto a frame (bracket or qualification)
+   * or held as a snapshot by an event in `bracket` or `completed`.
+   */
+  has_zone_activity: boolean;
+}
+
+/**
+ * Each player's open period in the league and whether that period already has zone
+ * activity (decision 7). Unlike `getSeedablePeriods`, one-distance frames and
+ * shared-distance qualifying frames have NULL `zone_period_id` and do not count.
+ */
+export async function getOpenPeriodZoneRecords(
+  ex: Executor,
+  leagueId: string,
+  playerIds: readonly string[]
+): Promise<Map<string, ZoneRecordState>> {
+  if (playerIds.length === 0) return new Map();
+  const ids = [...new Set(playerIds)];
+  const periods = await getOpenPeriods(ex, leagueId, ids);
+  const periodIds = [...periods.values()].map((period) => period.id);
+
+  const activePeriodIds = new Set<string>();
+  for (const batch of chunks(periodIds)) {
+    const idList = sql.join(batch.map((id) => sql`${id}::uuid`), sql`, `);
+    const rows = await ex.execute<{ id: string }>(sql`
+      select fr.zone_period_id as id
+      from ${frame_results} fr
+      where fr.zone_period_id in (${idList})
+      union
+      select qf.zone_period_id as id
+      from ${qualification_frames} qf
+      where qf.zone_period_id in (${idList})
+      union
+      select ep.zone_period_id as id
+      from ${event_players} ep
+      join ${events} e on e.id = ep.event_id
+      where ep.zone_period_id in (${idList})
+        and e.status in ('bracket', 'completed')`);
+    for (const row of rows) activePeriodIds.add(row.id);
+  }
+
+  return new Map(ids.map((playerId) => {
+    const period = periods.get(playerId) ?? null;
+    return [playerId, { period, has_zone_activity: period !== null && activePeriodIds.has(period.id) }];
+  }));
 }
 
 /**

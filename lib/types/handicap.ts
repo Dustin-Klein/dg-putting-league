@@ -276,3 +276,26 @@ export interface EntryHandicapPatch {
   exclude_from_handicap?: boolean;
   note?: string | null;
 }
+
+export interface StartingZoneSuggestion {
+  event_player_id: string;
+  player_id: string;
+  player_name: string;
+  player_number: number;
+  frames_completed: number;
+  frames_required: number;
+  putts_made: number;
+  putts_attempted: number;
+  current_zone: number;
+  /** Null until the player has completed every required frame. */
+  suggested_zone: number | null;
+  /** Digest of the player's recorded qualifying frames (frame numbers and putts). */
+  revision: string;
+}
+
+export interface EventStartingZones {
+  event_id: string;
+  qualification_distance_ft: number | null;
+  zones: ZoneDefinition[];
+  players: StartingZoneSuggestion[];
+}
