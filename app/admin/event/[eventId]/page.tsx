@@ -11,18 +11,29 @@ import { EntryZoneCell, EventHandicapProvider, EventHandicapSummary } from './co
 import { EventBracketProvider } from './components/event-bracket-context';
 import { SecondChancePanel, SecondChanceRosterPanel } from './components/second-chance';
 import { EventStatsTab } from './components/event-stats-tab';
+import { StartingZonesCard } from './components/starting-zones';
 
 function EventContent({
   event,
   isAdmin,
+  qualificationSaves,
+  paymentSaves,
+  distanceSaves,
   onPlayersUpdate,
   onQualificationSaved,
+  onPaymentSaved,
+  onZonesConfirmed,
   onRefresh,
 }: {
   event: EventWithDetails;
   isAdmin: boolean;
+  qualificationSaves: number;
+  paymentSaves: number;
+  distanceSaves: number;
   onPlayersUpdate: (players: EventWithDetails['players']) => void;
   onQualificationSaved: () => void;
+  onPaymentSaved: () => void;
+  onZonesConfirmed: () => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
   const hasEntryFee = event.entry_fee_per_player != null;
@@ -94,17 +105,47 @@ function EventContent({
   }
 
   return (
-    <PlayerManagement
-      event={event}
-      isAdmin={isAdmin}
-      onPlayersUpdate={onPlayersUpdate}
-      onQualificationSaved={onQualificationSaved}
-      onRefresh={onRefresh}
-    />
+    <div className="space-y-6">
+      {isAdmin && event.status === 'pre-bracket' && (
+        <StartingZonesCard
+          event={event}
+          qualificationSaves={qualificationSaves}
+          paymentSaves={paymentSaves}
+          distanceSaves={distanceSaves}
+          onZonesConfirmed={onZonesConfirmed}
+        />
+      )}
+      <PlayerManagement
+        event={event}
+        isAdmin={isAdmin}
+        onPlayersUpdate={onPlayersUpdate}
+        onQualificationSaved={onQualificationSaved}
+        onPaymentSaved={onPaymentSaved}
+        onRefresh={onRefresh}
+      />
+    </div>
   );
 }
 
 class EventAccessLostError extends Error {}
+
+function mergeZoneFields(
+  target: EventWithDetails['players'],
+  source: EventWithDetails['players']
+): EventWithDetails['players'] {
+  const byId = new Map(source.map((player) => [player.id, player]));
+  return target.map((player) => {
+    const updated = byId.get(player.id);
+    return updated
+      ? {
+          ...player,
+          zone: updated.zone,
+          putt_distance_ft: updated.putt_distance_ft,
+          distance_override: updated.distance_override,
+        }
+      : player;
+  });
+}
 
 async function fetchEvent(eventId: string): Promise<EventWithDetails> {
   const response = await fetch(`/api/event/${eventId}`, {
@@ -138,8 +179,9 @@ export default function EventPage({
   const eventIdRef = useRef<string | null>(null);
   const activeRef = useRef(false);
   const issuedRef = useRef(0);
-  // Sequence of the newest response applied; older ones must not overwrite it (e.g. restore admin data after a denial).
+  // Sequence of the newest full load (or denial) applied, and of the newest zone-only merge applied.
   const appliedRef = useRef(0);
+  const zoneMergeRef = useRef(0);
   const isAdmin = event?.viewer_is_admin === true;
 
   useEffect(() => {
@@ -157,7 +199,12 @@ export default function EventPage({
       const eventData = await fetchEvent(eventId);
       if (!isCurrent()) return;
       appliedRef.current = seq;
-      setEvent(eventData);
+      setEvent((prev) => {
+        if (seq < appliedRef.current) return prev;
+        return seq < zoneMergeRef.current && prev && prev.id === eventId
+          ? { ...eventData, players: mergeZoneFields(eventData.players, prev.players) }
+          : eventData;
+      });
       setLoadFailed(false);
     } catch (error) {
       if (!isCurrent()) return;
@@ -201,9 +248,12 @@ export default function EventPage({
     }
   }, [loadEvent]);
 
-  // The header loads qualification progress itself, so a save in the roster has to tell it.
+  // The header and starting zones load qualification data themselves, so saves in the roster tell them.
   const [qualificationSaves, setQualificationSaves] = useState(0);
   const handleQualificationSaved = useCallback(() => setQualificationSaves((count) => count + 1), []);
+  const [paymentSaves, setPaymentSaves] = useState(0);
+  const handlePaymentSaved = useCallback(() => setPaymentSaves((count) => count + 1), []);
+  const [distanceSaves, setDistanceSaves] = useState(0);
 
   const handlePlayersUpdate = useCallback((players: EventWithDetails['players']) => {
     setEvent(prev => prev ? { ...prev, players } : null);
@@ -218,6 +268,44 @@ export default function EventPage({
       console.error('Failed to refresh event:', error);
     }
   }, [loadEvent]);
+
+  const handleHandicapEntriesChanged = useCallback(async () => {
+    setDistanceSaves((count) => count + 1);
+    await handleRefresh();
+  }, [handleRefresh]);
+
+  // Merge only zone fields from a refreshed event so concurrent payment or roster edits are never undone,
+  // unless the event's status changed (e.g. another admin started the bracket), in which case apply the full event.
+  const handleZonesConfirmed = useCallback(async () => {
+    const eventId = eventIdRef.current;
+    if (!eventId) return;
+    const seq = ++issuedRef.current;
+    const isCurrent = () =>
+      activeRef.current && eventIdRef.current === eventId && seq > appliedRef.current && seq > zoneMergeRef.current;
+    try {
+      const refreshed = await fetchEvent(eventId);
+      if (!isCurrent()) return;
+      zoneMergeRef.current = seq;
+      setEvent((prev) => {
+        if (!prev || prev.id !== eventId || seq < appliedRef.current) return prev;
+        if (refreshed.status !== prev.status) {
+          appliedRef.current = Math.max(appliedRef.current, seq);
+          return refreshed;
+        }
+        return { ...prev, players: mergeZoneFields(prev.players, refreshed.players) };
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error instanceof EventAccessLostError) {
+        console.error('Lost access to event:', error);
+        appliedRef.current = seq;
+        setEvent(null);
+        setLoadFailed(true);
+        return;
+      }
+      console.error('Failed to refresh zones:', error);
+    }
+  }, []);
 
   if (!loading && !event && loadFailed) {
     return (
@@ -299,8 +387,13 @@ export default function EventPage({
         <EventContent
           event={event}
           isAdmin={isAdmin}
+          qualificationSaves={qualificationSaves}
+          paymentSaves={paymentSaves}
+          distanceSaves={distanceSaves}
           onPlayersUpdate={handlePlayersUpdate}
           onQualificationSaved={handleQualificationSaved}
+          onPaymentSaved={handlePaymentSaved}
+          onZonesConfirmed={handleZonesConfirmed}
           onRefresh={handleRefresh}
         />
       </div>
@@ -320,7 +413,7 @@ export default function EventPage({
         Back to league
       </Link>
       {isAdmin && event.handicap_enabled ? (
-        <EventHandicapProvider event={event} onEntriesChanged={handleRefresh}>{body}</EventHandicapProvider>
+        <EventHandicapProvider event={event} onEntriesChanged={handleHandicapEntriesChanged}>{body}</EventHandicapProvider>
       ) : body}
     </div>
   );

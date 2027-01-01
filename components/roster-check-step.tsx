@@ -2,14 +2,34 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatMoney } from '@/lib/utils/event-setup';
+import { formatDistanceFt } from '@/components/zone-badge';
 import { cn } from '@/lib/utils/utils';
 import { KeptTeamsNotice } from '@/components/kept-teams-notice';
 import type { EventWithDetails } from '@/lib/types/event';
+import type { EventStartingZones, StartingZoneSuggestion } from '@/lib/types/handicap';
 import { rosterCheck } from '@/lib/utils/roster-check';
+
+function checksStartingZones(e: Pick<EventWithDetails, 'status' | 'handicap_enabled' | 'qualification_round_enabled' | 'qualification_distance_ft'>): boolean {
+  return e.status === 'pre-bracket' && e.handicap_enabled && e.qualification_round_enabled && e.qualification_distance_ft != null;
+}
+
+function unconfirmedSummary(players: StartingZoneSuggestion[], zones: EventStartingZones['zones']): string {
+  const dist = (zone: number) => zones.find((z) => z.zone === zone)?.distance_ft;
+  if (players.length === 1) {
+    const [player] = players;
+    const ft = dist(player.current_zone);
+    return `${player.player_name} will play from Zone ${player.current_zone}${ft != null ? ` (${formatDistanceFt(ft)} ft)` : ''}.`;
+  }
+  const list = players.map((p) => {
+    const ft = dist(p.current_zone);
+    return `${p.player_name} (Zone ${p.current_zone}${ft != null ? `, ${formatDistanceFt(ft)} ft` : ''})`;
+  });
+  return `Will play from their current zone: ${list.join(', ')}.`;
+}
 
 type CheckState = 'ok' | 'warn';
 
@@ -49,13 +69,19 @@ export function RosterCheckStep({
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [event, setEvent] = useState(pageEvent);
+  const [startingZones, setStartingZones] = useState<EventStartingZones | null>(null);
+  const [startingZonesStatus, setStartingZonesStatus] = useState<'idle' | 'loading' | 'loaded' | 'failed'>('idle');
   const [freshness, setFreshness] = useState<'loading' | 'current' | 'failed' | 'signed-out'>('loading');
   const latestRequest = useRef(0);
   const eventId = pageEvent.id;
+  const prefetchStartingZones = checksStartingZones(pageEvent);
 
   const refresh = useCallback(async () => {
     const request = ++latestRequest.current;
     setFreshness('loading');
+    const zonesFetch = prefetchStartingZones
+      ? fetch(`/api/event/${eventId}/starting-zones`, { cache: 'no-store' }).catch(() => null)
+      : null;
     try {
       const response = await fetch(`/api/event/${eventId}`, { cache: 'no-store' });
       if (request !== latestRequest.current) return;
@@ -73,10 +99,38 @@ export function RosterCheckStep({
       }
       setEvent(loaded);
       setFreshness('current');
+
+      if (!checksStartingZones(loaded)) {
+        setStartingZones(null);
+        setStartingZonesStatus('idle');
+        return;
+      }
+      // Fill in starting zones separately so a slow request never blocks Preview teams.
+      setStartingZonesStatus('loading');
+      void (async () => {
+        try {
+          const res = await (zonesFetch ?? fetch(`/api/event/${eventId}/starting-zones`, { cache: 'no-store' }));
+          if (request !== latestRequest.current) return;
+          if (!res || !res.ok) {
+            setStartingZones(null);
+            setStartingZonesStatus('failed');
+            return;
+          }
+          const data: EventStartingZones = await res.json();
+          if (request !== latestRequest.current) return;
+          setStartingZones(data);
+          setStartingZonesStatus('loaded');
+        } catch {
+          if (request === latestRequest.current) {
+            setStartingZones(null);
+            setStartingZonesStatus('failed');
+          }
+        }
+      })();
     } catch {
       if (request === latestRequest.current) setFreshness('failed');
     }
-  }, [eventId]);
+  }, [eventId, prefetchStartingZones]);
 
   useEffect(() => {
     void refresh();
@@ -95,6 +149,7 @@ export function RosterCheckStep({
   }, [refresh]);
 
   const { substitutedOut, playerCount, teamCount, shortfall, unpaid, split, missingZone, zones } = rosterCheck(event);
+  const unconfirmedStartingZones = startingZones?.players.filter((player) => !player.confirmed) ?? [];
 
   const countTitle = [
     `${playerCount} player${playerCount === 1 ? '' : 's'}`,
@@ -162,6 +217,32 @@ export function RosterCheckStep({
                 </span>
               </CheckRow>
             )}
+
+            {startingZonesStatus === 'loading' ? (
+              <li className="flex items-center gap-3 border-b px-3.5 py-3 text-[13px] text-muted-foreground last:border-b-0">
+                <Loader2 className="size-4 flex-none animate-spin" aria-hidden="true" />
+                <span>Checking starting zones…</span>
+              </li>
+            ) : startingZonesStatus === 'failed' ? (
+              <CheckRow state="warn" title="Couldn’t check starting zones">
+                <span className="text-[13px] text-muted-foreground">
+                  Players with unconfirmed starting zones will play from their current zone.
+                </span>
+              </CheckRow>
+            ) : startingZonesStatus === 'loaded' && unconfirmedStartingZones.length > 0 ? (
+              <CheckRow
+                state="warn"
+                title={`${unconfirmedStartingZones.length} starting ${unconfirmedStartingZones.length === 1 ? 'zone' : 'zones'} not confirmed`}
+              >
+                <span className="wrap-anywhere text-[13px] text-muted-foreground">
+                  {unconfirmedSummary(unconfirmedStartingZones, startingZones?.zones ?? [])}
+                </span>
+              </CheckRow>
+            ) : startingZonesStatus === 'loaded' && startingZones && startingZones.players.length > 0 ? (
+              <CheckRow state="ok" title="Starting zones confirmed">
+                <span className="text-[13px] text-muted-foreground">Every new player has a confirmed starting zone.</span>
+              </CheckRow>
+            ) : null}
           </ul>
         </div>
 

@@ -34,6 +34,7 @@ export function PlayerManagement({
   isAdmin,
   onPlayersUpdate,
   onQualificationSaved,
+  onPaymentSaved,
   onRefresh,
 }: {
   event: EventWithDetails;
@@ -41,6 +42,8 @@ export function PlayerManagement({
   onPlayersUpdate?: (players: EventWithDetails['players']) => void;
   /** Qualification scores may have changed here, for other parts of the page that show them. */
   onQualificationSaved?: () => void;
+  /** A payment update committed on the server, for other parts of the page that depend on paid status. */
+  onPaymentSaved?: () => void;
   /** Re-fetches the event, for when this roster turns out to be stale. */
   onRefresh?: () => Promise<void>;
 }) {
@@ -443,6 +446,7 @@ export function PlayerManagement({
       if (!response.ok) {
         throw new Error(data.error || 'Failed to update payment status');
       }
+      onPaymentSaved?.();
     } catch (error) {
       console.error('Failed to update payment status', error);
       // Revert on failure

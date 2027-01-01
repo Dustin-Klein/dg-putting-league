@@ -171,9 +171,9 @@ describe('CreateEventDialog: guided steps', () => {
     next();
     await screen.findByRole('heading', { name: 'How is the night played?' });
     const yes = () => screen.getByRole('radio', { name: /^Yes/ });
-    expect(yes()).toHaveAccessibleName(/Scores set Pool A and Pool B, and seeds/);
+    expect(yes()).toHaveAccessibleName(/Scores set Pool A and Pool B, and seeds\. New players also get a suggested zone\.$/);
     fireEvent.click(screen.getByRole('radio', { name: 'Singles' }));
-    expect(yes()).toHaveAccessibleName(/Scores set seeds\.$/);
+    expect(yes()).toHaveAccessibleName(/Scores set seeds\. New players also get a suggested zone\.$/);
 
     next();
     await screen.findByRole('heading', { name: 'How long and how far?' });
@@ -187,6 +187,11 @@ describe('CreateEventDialog: guided steps', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: /One distance for everyone/ }));
     expect(distance()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByRole('heading', { name: 'How is the night played?' });
+    expect(yes()).toHaveAccessibleName(/Scores set seeds\.$/);
+    next();
+    await screen.findByRole('heading', { name: 'How long and how far?' });
     fireEvent.change(screen.getByLabelText('Putt distance in feet'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('radio', { name: /From handicap zones/ }));
     expect(distance()).toHaveValue(27);

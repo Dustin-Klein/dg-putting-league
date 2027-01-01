@@ -149,11 +149,19 @@ export function teamFormatLabel(teamSize: number, assignment: TeamAssignment): s
 }
 
 /** What the qualifying scores decide, by how teams form. */
-export function qualificationPurpose(teamSize: number, assignment: TeamAssignment): string {
-  if (!teamAssignmentApplies(teamSize) || assignment === 'random_flat') return 'Scores set seeds';
-  return assignment === 'manual'
-    ? 'Scores set seeds and show while teams are built'
-    : 'Scores set Pool A and Pool B, and seeds';
+export function qualificationPurpose(
+  teamSize: number,
+  assignment: TeamAssignment,
+  handicapEnabled = false
+): string {
+  const base = !teamAssignmentApplies(teamSize) || assignment === 'random_flat'
+    ? 'Scores set seeds'
+    : assignment === 'manual'
+      ? 'Scores set seeds and show while teams are built'
+      : 'Scores set Pool A and Pool B, and seeds';
+  return SHARED_QUALIFICATION_ENABLED && handicapEnabled
+    ? `${base}. New players also get a suggested zone`
+    : base;
 }
 
 /** Where everyone qualifies from, on an event with a shared qualifying distance. */

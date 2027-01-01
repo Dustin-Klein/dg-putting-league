@@ -82,6 +82,7 @@ describe('qualifying distance', () => {
       jest.doMock('@/lib/constants/event', () => ({ SHARED_QUALIFICATION_ENABLED: false }));
       const off = jest.requireActual<typeof import('../event-setup')>('../event-setup');
       expect(off.setupFieldApplies('qualification_distance_ft', night())).toBe(false);
+      expect(off.qualificationPurpose(2, 'random_pairing', true)).toBe('Scores set Pool A and Pool B, and seeds');
       expect(off.setupSummary(night(), ZONES).format).toBe('Doubles, one from each pool · 5-frame qualification');
       expect(off.toCreateEventBody({ ...night(), event_date: new Date(2026, 10, 17), access_code: 'K7QM4R' }, ZONES))
         .not.toHaveProperty('qualification_distance_ft');
@@ -280,4 +281,6 @@ it.each([
   [2, 'manual', 'Scores set seeds and show while teams are built'],
 ] as const)('says what qualifying decides for teams of %s, %s', (size, assignment, text) => {
   expect(qualificationPurpose(size, assignment)).toBe(text);
+  expect(qualificationPurpose(size, assignment, false)).toBe(text);
+  expect(qualificationPurpose(size, assignment, true)).toBe(`${text}. New players also get a suggested zone`);
 });
