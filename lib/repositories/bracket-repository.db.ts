@@ -97,8 +97,26 @@ export async function fetchBracketStructure(ex: Executor, eventId: string): Prom
       .from(bracket_round)
       .where(eq(bracket_round.stage_id, stage.id))
       .orderBy(asc(bracket_round.group_id), asc(bracket_round.number)),
+    // score_override_by and score_override_reason are server-only admin audit metadata.
     ex
-      .select()
+      .select({
+        id: bracket_match.id,
+        stage_id: bracket_match.stage_id,
+        group_id: bracket_match.group_id,
+        round_id: bracket_match.round_id,
+        number: bracket_match.number,
+        child_count: bracket_match.child_count,
+        status: bracket_match.status,
+        opponent1: bracket_match.opponent1,
+        opponent2: bracket_match.opponent2,
+        lane_id: bracket_match.lane_id,
+        lane_assigned_at: bracket_match.lane_assigned_at,
+        event_id: bracket_match.event_id,
+        created_at: bracket_match.created_at,
+        updated_at: bracket_match.updated_at,
+        score_override_1: bracket_match.score_override_1,
+        score_override_2: bracket_match.score_override_2,
+      })
       .from(bracket_match)
       .where(and(eq(bracket_match.stage_id, stage.id), eq(bracket_match.event_id, eventId)))
       .orderBy(asc(bracket_match.round_id), asc(bracket_match.number)),

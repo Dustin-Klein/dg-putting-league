@@ -125,3 +125,30 @@ describe.each(['anon', 'authenticated'])('qualification_frames columns as the %s
     ).resolves.toBeUndefined();
   });
 });
+
+describe.each(['anon', 'authenticated'])('bracket_match columns as the %s role', (role) => {
+  const admin = postgres(
+    process.env.TEST_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+    { max: 1, onnotice: () => {} }
+  );
+
+  afterAll(() => admin.end());
+
+  const readAs = (columns: string) =>
+    admin.begin(async (tx) => {
+      await tx`set local role ${tx(role)}`;
+      await tx.unsafe(`select ${columns} from putting_league.bracket_match limit 1`);
+    });
+
+  it.each(['score_override_by', 'score_override_reason', '*'])('cannot select %s', async (columns) => {
+    await expect(readAs(columns)).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('can still select the public match columns', async () => {
+    await expect(
+      readAs(
+        'id, stage_id, group_id, round_id, number, child_count, status, opponent1, opponent2, lane_id, lane_assigned_at, event_id, created_at, updated_at, score_override_1, score_override_2'
+      )
+    ).resolves.toBeUndefined();
+  });
+});
