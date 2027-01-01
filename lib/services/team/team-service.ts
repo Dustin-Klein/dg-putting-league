@@ -110,7 +110,7 @@ export function computeTeamPairings(
   for (let i = 0; i < ordered.length; i += teamSize) {
     teams.push(buildTeamPairing(ordered.slice(i, i + teamSize)));
   }
-  return seedTeams(teams);
+  return seedTeams(teams, entrants);
 }
 
 /**
@@ -136,5 +136,5 @@ function pairAcrossPools(
     teams.push(buildTeamPairing([shuffledPoolA[i], shuffledPoolB[i]]));
   }
 
-  return seedTeams(teams);
+  return seedTeams(teams, entrants);
 }

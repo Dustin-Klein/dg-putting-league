@@ -917,6 +917,7 @@ export async function startBracket(
       pfaScore: assignment.pfaScore,
       scoringMethod: assignment.scoringMethod,
       defaultPool: assignment.defaultPool,
+      qualificationRank: assignment.qualificationRank,
     };
   });
 

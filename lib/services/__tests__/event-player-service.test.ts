@@ -59,11 +59,16 @@ jest.mock('@/lib/repositories/event-player-repository.db', () => ({
   deleteEventPlayer: jest.fn(),
   deleteUnpaidEventPlayers: jest.fn(),
   updateEventPlayerPayment: jest.fn(),
-  getQualificationScores: jest.fn(),
   getPfaScoresBulk: jest.fn(),
 }));
 
+jest.mock('@/lib/repositories/qualification-repository.db', () => ({ getQualificationFramesBulk: jest.fn() }));
+
 // Import after mocking
+import { getQualificationFramesBulk } from '@/lib/repositories/qualification-repository.db';
+import { rankQualification } from '../event-player/ranking';
+import { keptTeamPreview, validateTeamComposition } from '../event/preview';
+import { computeTeamPairings } from '../team/team-service';
 import { createClient } from '@/lib/supabase/server';
 import { requireEventAdmin } from '@/lib/services/auth/require-event-admin';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
@@ -82,6 +87,62 @@ import {
   PFA_LOOKBACK_MONTHS,
   getPfaSinceDate,
 } from '../event-player/event-player-service';
+
+describe('qualification rankings', () => {
+  it('uses countback at the pool cut, including missing frames as zero, independent of input order', () => {
+    const players = createMockEventPlayers(4);
+    const [first, second, third, last] = players;
+    const frames = {
+      [first.id]: [{ frame_number: 1, points_earned: 4 }],
+      [second.id]: [{ frame_number: 3, points_earned: 1 }, { frame_number: 2, points_earned: 2 }],
+      [third.id]: [{ frame_number: 1, points_earned: 2 }, { frame_number: 3, points_earned: 1 }],
+    };
+    for (const roster of [players, [...players].reverse()]) {
+      const scores = rankQualification(roster, frames, true);
+      expect(assignPoolsFromScores(scores.reverse()).map((p) => [p.eventPlayerId, p.pool])).toEqual([
+        [first.id, 'A'], [second.id, 'A'], [third.id, 'B'], [last.id, 'B'],
+      ]);
+    }
+  });
+
+  it('uses Default Pool only for pools, then earlier registration and entry id', () => {
+    const [a, b, c] = createMockEventPlayers(3);
+    b.created_at = '2023-10-20T12:00:00Z';
+    const order = (pooled: boolean) => rankQualification([c, b, a], {}, pooled).map((p) => p.eventPlayerId);
+    expect(order(true)).toEqual([a.id, c.id, b.id]);
+    expect(order(false)).toEqual([b.id, a.id, c.id]);
+  });
+
+  it.each([
+    { teamSize: 2, teamAssignment: 'random_pairing' },
+    { teamSize: 1, teamAssignment: 'random_pairing' },
+    { teamSize: 2, teamAssignment: 'random_flat' },
+  ] as const)('seeds tied $teamAssignment teams of $teamSize identically at preview and start', (format) => {
+    const pooled = format.teamSize === 2 && format.teamAssignment === 'random_pairing';
+    const players = rankQualification(createMockEventPlayers(4), {}, pooled);
+    const entrants = pooled ? assignPoolsFromScores(players) : players;
+    const preview = computeTeamPairings(format, [...entrants].reverse(), (max) => max - 1);
+    expect(preview[0].members.map((m) => m.eventPlayerId)).toContain(players[0].eventPlayerId);
+    expect(validateTeamComposition({ players, teams: [...preview].reverse(), teamSize: format.teamSize })).toEqual(preview);
+  });
+
+  it('ranks newcomers and breaks tied kept and hand-built teams by the best member in either slot', () => {
+    const players = rankQualification(createMockEventPlayers(4), {}, true);
+    const [first, second, third, fourth] = players.map((p) => p.eventPlayerId);
+    const kept = [{ members: [
+      { event_player_id: second, slot: 1, pool: 'A' as const },
+      { event_player_id: third, slot: 2, pool: 'B' as const },
+    ] }];
+    const preview = keptTeamPreview({ scores: [...players].reverse(), kept, teamSize: 2, pooled: true });
+    expect(preview.newTeamSeeds).toEqual([1]);
+    expect(preview.teamPairings[0].members.map((m) => m.eventPlayerId)).toEqual([first, fourth]);
+    const manual = [preview.teamPairings[1], { members: [
+      { eventPlayerId: fourth, slot: 1 }, { eventPlayerId: first, slot: 2 },
+    ] }];
+    const teams = validateTeamComposition({ players, teams: manual, teamSize: 2 });
+    expect(teams[0].members[1].eventPlayerId).toBe(first);
+  });
+});
 
 describe('Event Player Service', () => {
   let mockSupabase: MockSupabaseClient;
@@ -459,15 +520,15 @@ describe('Event Player Service', () => {
       );
 
       // All same scores to test tie-breaking
-      (eventPlayerRepo.getQualificationScores as jest.Mock).mockResolvedValue(
-        new Map(players.map((p) => [p.id, 10]))
+      (getQualificationFramesBulk as jest.Mock).mockResolvedValue(
+        Object.fromEntries(players.map((p) => [p.id, [{ frame_number: 1, points_earned: 2 }]]))
       );
 
       const result = assignPoolsFromScores(await computePlayerScoresDb(pg, eventId, event));
 
       // Players with default_pool 'A' should rank higher in ties
-      expect(result).toHaveLength(4);
-      expect(eventPlayerRepo.getQualificationScores).toHaveBeenCalledTimes(1);
+      expect(result.map((p) => p.eventPlayerId)).toEqual([players[0].id, players[2].id, players[1].id, players[3].id]);
+      expect(getQualificationFramesBulk).toHaveBeenCalledTimes(1);
     });
 
     it('reads every qualification total in one query and scores players without frames as 0', async () => {
@@ -476,15 +537,16 @@ describe('Event Player Service', () => {
         { id: eventId, qualification_round_enabled: true },
         players
       );
-      (eventPlayerRepo.getQualificationScores as jest.Mock).mockResolvedValue(
-        new Map([[players[0].id, 12], [players[2].id, 30]])
-      );
+      (getQualificationFramesBulk as jest.Mock).mockResolvedValue({
+        [players[0].id]: [{ frame_number: 1, points_earned: 1 }],
+        [players[2].id]: [{ frame_number: 1, points_earned: 4 }, { frame_number: 2, points_earned: 2 }],
+      });
 
       const scores = await computePlayerScoresDb(pg, eventId, event);
 
-      expect(eventPlayerRepo.getQualificationScores).toHaveBeenCalledTimes(1);
-      expect(scores.map((s) => s.eventPlayerId)).toEqual(players.map((p) => p.id));
-      expect(scores.map((s) => s.pfaScore)).toEqual([12, 0, 30]);
+      expect(getQualificationFramesBulk).toHaveBeenCalledTimes(1);
+      expect(scores.map((s) => s.eventPlayerId)).toEqual([players[2].id, players[0].id, players[1].id]);
+      expect(scores.map((s) => s.pfaScore)).toEqual([6, 1, 0]);
       expect(scores.every((s) => s.scoringMethod === 'qualification')).toBe(true);
     });
 
