@@ -24,7 +24,7 @@ SELECT column_privs_are('putting_league', 'event_players', c, r, ARRAY['SELECT']
 FROM unnest(ARRAY['zone', 'putt_distance_ft']) AS c, unnest(ARRAY['anon', 'authenticated']) AS r;
 
 SELECT column_privs_are('putting_league', 'event_players', c, r, ARRAY[]::text[])
-FROM unnest(ARRAY['zone_period_id', 'exclude_from_handicap', 'handicap_note', 'distance_override']) AS c,
+FROM unnest(ARRAY['zone_period_id', 'exclude_from_handicap', 'handicap_note', 'distance_override', 'starting_zone_revision']) AS c,
      unnest(ARRAY['anon', 'authenticated']) AS r;
 
 SELECT ok(

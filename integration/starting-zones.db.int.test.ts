@@ -1,16 +1,19 @@
 /**
- * Starting-zone suggestions (qualification-flow Stage C, Task 11) against real Postgres:
- * decision 7 ("no zone record"), decision 8 (suggestions from putts made, not points),
- * revision sensitivity to 0 frames, unpaid/substituted-out exclusions, and event gates.
+ * Starting-zone suggestions & confirmations (qualification-flow Stage C, Tasks 11-12)
+ * against real Postgres: decision 7 ("no zone record"), decision 8 (suggestions from putts
+ * made, not points), decision 9 (confirmed zone stands after score correction), revision
+ * sensitivity to 0 frames, unpaid/substituted-out exclusions, event gates, deletion-copy
+ * compatibility, and two-connection concurrency races in both commit orders.
  */
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   event_players,
   event_zone_distances,
   events,
   league_handicap_settings,
   league_handicap_zones,
+  player_zone_periods,
   players,
   qualification_frames,
   qualification_rounds,
@@ -18,16 +21,22 @@ import {
   teams,
 } from '@/lib/db/schema';
 import { withTransaction, type Executor } from '@/lib/db/tx';
-import { startBracket, updateEventSettingsTx } from '@/lib/services/event/event-service';
+import { deleteEventTx, startBracket, startBracketPlay, updateEventSettingsTx } from '@/lib/services/event/event-service';
+import { reopenRegistrationDb } from '@/lib/services/event/reopen-registration';
 import { refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
-import { getStartingZoneSuggestions } from '@/lib/services/handicap/starting-zones';
+import { confirmStartingZones, getStartingZoneSuggestions } from '@/lib/services/handicap/starting-zones';
 import { seedPlayerZones, setPlayerZone } from '@/lib/services/handicap/zone-service';
-import { recordQualificationScoresDb } from '@/lib/services/qualification/qualification-service';
+import {
+  recordQualificationScoresDb,
+  saveEntryQualification,
+} from '@/lib/services/qualification/qualification-service';
+import { restoreCopyTx } from '@/lib/services/site-admin/restore';
+import { updateEventPlayerPayment } from '@/lib/repositories/event-player-repository.db';
 import { entryZoneStamp } from '@/lib/repositories/frame-repository.db';
 import { DEFAULT_HANDICAP_SETTINGS, type HandicapSettings } from '@/lib/types/handicap';
-import { closeDb, createTestDb, withRollback } from './db/harness';
+import { closeDb, createTestDb, waitForBlockedBy, withRollback } from './db/harness';
 import { playOutBracket } from './db/play';
-import { buildDeterministicPairings, seedLeague, type SeededEvent } from './db/seed';
+import { buildDeterministicPairings, cleanupLeague, seedLeague, type SeededEvent } from './db/seed';
 import { testUsers } from './db/users';
 
 const mockAuth: { pg?: Executor; userId?: string } = {};
@@ -197,6 +206,33 @@ async function addPeriodStampedQualFrame(ex: Executor, eventId: string, eventPla
   });
 }
 
+async function openPeriodOf(ex: Executor, leagueId: string, playerId: string) {
+  const [row] = await ex.select().from(player_zone_periods).where(and(
+    eq(player_zone_periods.league_id, leagueId),
+    eq(player_zone_periods.player_id, playerId),
+    isNull(player_zone_periods.ended_at)
+  ));
+  return row;
+}
+
+async function entryRowOf(ex: Executor, eventPlayerId: string) {
+  const [row] = await ex.select().from(event_players).where(eq(event_players.id, eventPlayerId));
+  return row;
+}
+
+function confirmOf(
+  candidate: { event_player_id: string; revision: string; current_zone: number; confirmed: boolean },
+  zone: number
+) {
+  return {
+    event_player_id: candidate.event_player_id,
+    zone,
+    revision: candidate.revision,
+    expected_zone: candidate.current_zone,
+    expected_confirmed: candidate.confirmed,
+  };
+}
+
 describe('getStartingZoneSuggestions', () => {
   it('lists a player with only one-distance history in the same league', () => withRollback(db, async (tx) => {
     mockAuth.pg = tx;
@@ -230,6 +266,8 @@ describe('getStartingZoneSuggestions', () => {
       putts_attempted: 15,
       current_zone: 2,
       suggested_zone: 3,
+      confirmed: false,
+      score_changed: false,
     });
   }));
 
@@ -261,6 +299,8 @@ describe('getStartingZoneSuggestions', () => {
       putts_attempted: 15,
       current_zone: 2,
       suggested_zone: 2,
+      confirmed: false,
+      score_changed: false,
     });
   }));
 
@@ -355,6 +395,8 @@ describe('getStartingZoneSuggestions', () => {
       putts_made: 0,
       putts_attempted: 0,
       suggested_zone: null,
+      confirmed: false,
+      score_changed: false,
     });
     const rev0 = initial.players[0].revision;
     expect(await tx.select().from(qualification_rounds).where(eq(qualification_rounds.event_id, tonight.eventId)))
@@ -481,4 +523,660 @@ describe('getStartingZoneSuggestions', () => {
       players: [],
     });
   }));
+});
+
+describe('confirmStartingZones', () => {
+  it('saves the confirmed zone to the league period, tonight, and other unstarted entries, with started_by_event_id null', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [playerId] = await createPlayers(tx, [{ name: 'Confirmed P1' }]);
+
+      const tonight = await createNight(tx, leagueId, [playerId], {
+        qualificationDistanceFt: 27,
+        distances: [20, 26, 32],
+      });
+      const upcoming = await createNight(tx, leagueId, [playerId], {
+        status: 'created',
+        qualificationDistanceFt: 27,
+        distances: [21, 27, 33],
+      });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3, 2, 2, 2], 27);
+
+      const before = await getStartingZoneSuggestions(tonight.eventId);
+      const [candidate] = before.players;
+      expect(candidate).toMatchObject({ current_zone: 2, suggested_zone: 3, confirmed: false, score_changed: false });
+
+      const after = await confirmStartingZones(tonight.eventId, [confirmOf(candidate, 3)]);
+
+      expect(after.players).toHaveLength(1);
+      expect(after.players[0]).toMatchObject({
+        event_player_id: candidate.event_player_id,
+        current_zone: 3,
+        suggested_zone: 3,
+        confirmed: true,
+        score_changed: false,
+      });
+
+      const period = await openPeriodOf(tx, leagueId, playerId);
+      expect(period).toMatchObject({
+        zone: 3,
+        distance_ft: '33.00',
+        start_reason: 'initial',
+        started_by_user: adminId,
+        started_by_event_id: null,
+        note: '12 of 15 from 27 ft',
+      });
+      expect(await entryRowOf(tx, tonight.eventPlayerIds[0])).toMatchObject({
+        zone: 3,
+        putt_distance_ft: '32.00',
+        starting_zone_revision: candidate.revision,
+      });
+      expect(await entryRowOf(tx, upcoming.eventPlayerIds[0])).toMatchObject({
+        zone: 3,
+        putt_distance_ft: '33.00',
+        starting_zone_revision: null,
+      });
+    }));
+
+  it('saves a same-zone choice as confirmed and allows re-confirming until bracket start', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [playerId] = await createPlayers(tx, [{ name: 'SameZone' }]);
+
+      const tonight = await createNight(tx, leagueId, [playerId], { qualificationDistanceFt: 27 });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [2, 2, 2, 2, 3], 27); // 11 of 15
+
+      const [candidate] = (await getStartingZoneSuggestions(tonight.eventId)).players;
+      expect(candidate).toMatchObject({ current_zone: 2, suggested_zone: 2, confirmed: false });
+
+      const first = await confirmStartingZones(tonight.eventId, [confirmOf(candidate, 2)]);
+      expect(first.players[0]).toMatchObject({ current_zone: 2, confirmed: true, score_changed: false });
+      expect(await openPeriodOf(tx, leagueId, playerId)).toMatchObject({
+        zone: 2,
+        started_by_user: adminId,
+        started_by_event_id: null,
+        note: '11 of 15 from 27 ft',
+      });
+
+      // Organizer can still change their mind before bracket start using the refreshed state.
+      const second = await confirmStartingZones(tonight.eventId, [confirmOf(first.players[0], 3)]);
+      expect(second.players[0]).toMatchObject({ current_zone: 3, confirmed: true, score_changed: false });
+      expect(await entryRowOf(tx, tonight.eventPlayerIds[0])).toMatchObject({ zone: 3, putt_distance_ft: '33.00' });
+    }));
+
+  it('does not make a confirmation at one event look confirmed at another event', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [playerId] = await createPlayers(tx, [{ name: 'TwoNights' }]);
+
+      const night1 = await createNight(tx, leagueId, [playerId], { qualificationDistanceFt: 27 });
+      const night2 = await createNight(tx, leagueId, [playerId], { qualificationDistanceFt: 27 });
+      await recordFrames(tx, night1.eventId, night1.eventPlayerIds[0], [3, 3, 2, 2, 2], 27);
+      await recordFrames(tx, night2.eventId, night2.eventPlayerIds[0], [1, 1, 1, 1, 1], 27);
+
+      const [c1] = (await getStartingZoneSuggestions(night1.eventId)).players;
+      const [c2] = (await getStartingZoneSuggestions(night2.eventId)).players;
+
+      await confirmStartingZones(night1.eventId, [confirmOf(c1, 3)]);
+
+      expect((await getStartingZoneSuggestions(night1.eventId)).players).toMatchObject([
+        { player_id: playerId, confirmed: true, current_zone: 3 },
+      ]);
+      expect((await getStartingZoneSuggestions(night2.eventId)).players).toEqual([]);
+      await expect(confirmStartingZones(night2.eventId, [confirmOf(c2, 1)])).rejects.toMatchObject({ name: 'ConflictError' });
+    }));
+
+  it('keeps the confirmed zone after a later score correction and reports score_changed with the new suggestion', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [playerId] = await createPlayers(tx, [{ name: 'Corrected' }]);
+
+      const tonight = await createNight(tx, leagueId, [playerId], { qualificationDistanceFt: 27 });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3, 2, 2, 2], 27); // 12/15 -> Zone 3
+
+      const [before] = (await getStartingZoneSuggestions(tonight.eventId)).players;
+      await confirmStartingZones(tonight.eventId, [confirmOf(before, 3)]);
+
+      // Admin corrects scores down to 6/15 (suggests Zone 1), confirmed Zone 3 stands.
+      await saveEntryQualification(
+        tonight.eventId,
+        tonight.eventPlayerIds[0],
+        [
+          { frameNumber: 1, puttsMade: 1, expectedPuttsMade: 3 },
+          { frameNumber: 2, puttsMade: 1, expectedPuttsMade: 3 },
+          { frameNumber: 3, puttsMade: 1, expectedPuttsMade: 2 },
+          { frameNumber: 4, puttsMade: 1, expectedPuttsMade: 2 },
+        ],
+        27
+      );
+
+      const afterCorrection = await getStartingZoneSuggestions(tonight.eventId);
+      expect(afterCorrection.players).toHaveLength(1);
+      expect(afterCorrection.players[0]).toMatchObject({
+        current_zone: 3,
+        suggested_zone: 1,
+        putts_made: 6,
+        putts_attempted: 15,
+        confirmed: true,
+        score_changed: true,
+      });
+      expect(afterCorrection.players[0].revision).not.toBe(before.revision);
+      expect(await openPeriodOf(tx, leagueId, playerId)).toMatchObject({ zone: 3 });
+
+      // Stale revision is refused; fresh revision re-confirms and clears score_changed.
+      await expect(confirmStartingZones(tonight.eventId, [
+        { ...confirmOf(afterCorrection.players[0], 1), revision: before.revision },
+      ])).rejects.toMatchObject({ name: 'ConflictError' });
+
+      const reconfirmed = await confirmStartingZones(tonight.eventId, [confirmOf(afterCorrection.players[0], 1)]);
+      expect(reconfirmed.players[0]).toMatchObject({
+        current_zone: 1,
+        suggested_zone: 1,
+        confirmed: true,
+        score_changed: false,
+      });
+    }));
+
+  it('works after registration is reopened', () => withRollback(db, async (tx) => {
+    mockAuth.pg = tx;
+    const { leagueId } = await seedLeague(tx);
+    await enableHandicaps(tx, leagueId);
+    const ids = await createPlayers(tx, [
+      { name: 'Reopen 1' }, { name: 'Reopen 2' }, { name: 'Reopen 3' }, { name: 'Reopen 4' },
+    ]);
+
+    const tonight = await createNight(tx, leagueId, ids, { qualificationDistanceFt: 27, qualificationFrameCount: 2 });
+    for (const entryId of tonight.eventPlayerIds) {
+      await recordFrames(tx, tonight.eventId, entryId, [3, 3], 27);
+    }
+    const [before] = (await getStartingZoneSuggestions(tonight.eventId)).players;
+
+    await startBracketPlay(tonight.eventId);
+    await expect(confirmStartingZones(tonight.eventId, [confirmOf(before, 3)])).rejects.toMatchObject({ name: 'ConflictError' });
+
+    await reopenRegistrationDb(tx, tonight.eventId, { keepTeams: false, discardScores: true });
+    const reopened = await confirmStartingZones(tonight.eventId, [confirmOf(before, 3)]);
+    expect(reopened.players.find((p) => p.event_player_id === before.event_player_id)).toMatchObject({
+      current_zone: 3,
+      confirmed: true,
+      score_changed: false,
+    });
+    expect(await openPeriodOf(tx, leagueId, before.player_id)).toMatchObject({ zone: 3 });
+  }));
+
+  it('is all-or-nothing on batch conflicts and validates unknown zones, membership and completion', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [okId, staleId, incompleteId, otherId] = await createPlayers(tx, [
+        { name: 'A Ok' }, { name: 'B Stale' }, { name: 'C Incomplete' }, { name: 'D Other' },
+      ]);
+
+      const tonight = await createNight(tx, leagueId, [okId, staleId, incompleteId], {
+        qualificationDistanceFt: 27,
+        qualificationFrameCount: 2,
+      });
+      const otherNight = await createNight(tx, leagueId, [otherId], {
+        qualificationDistanceFt: 27,
+        qualificationFrameCount: 2,
+      });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3], 27);
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[1], [3, 3], 27);
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[2], [3], 27);
+      await recordFrames(tx, otherNight.eventId, otherNight.eventPlayerIds[0], [3, 3], 27);
+
+      const list = (await getStartingZoneSuggestions(tonight.eventId)).players;
+      const ok = list.find((p) => p.player_id === okId)!;
+      const stale = list.find((p) => p.player_id === staleId)!;
+      const incomplete = list.find((p) => p.player_id === incompleteId)!;
+      const [other] = (await getStartingZoneSuggestions(otherNight.eventId)).players;
+
+      // Batch with one stale revision rolls back the valid player too.
+      await expect(confirmStartingZones(tonight.eventId, [
+        confirmOf(ok, 3),
+        { ...confirmOf(stale, 3), revision: 'stale-revision' },
+      ])).rejects.toMatchObject({ name: 'ConflictError' });
+      expect(await openPeriodOf(tx, leagueId, okId)).toMatchObject({ zone: 2, started_by_user: null });
+      expect((await entryRowOf(tx, ok.event_player_id)).starting_zone_revision).toBeNull();
+
+      // Unknown zone -> 400 BadRequestError.
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(ok, 4)])).rejects.toMatchObject({ name: 'BadRequestError' });
+
+      // Entry from another event -> 409 ConflictError.
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(other, 3)])).rejects.toMatchObject({ name: 'ConflictError' });
+
+      // Incomplete player -> 409 ConflictError.
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(incomplete, 3)])).rejects.toMatchObject({ name: 'ConflictError' });
+    }));
+
+  it('prevents two organizers from silently overwriting each other (stale zone or stale confirmed flag)', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [samId, patId] = await createPlayers(tx, [{ name: 'Sam' }, { name: 'Pat' }]);
+
+      const tonight = await createNight(tx, leagueId, [samId, patId], {
+        qualificationDistanceFt: 27,
+        qualificationFrameCount: 2,
+      });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3], 27);
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[1], [2, 2], 27);
+
+      // Both admins read the same initial GET view (both players unconfirmed in Zone 2).
+      const staleView = (await getStartingZoneSuggestions(tonight.eventId)).players;
+      const samStale = staleView.find((p) => p.player_id === samId)!;
+      const patStale = staleView.find((p) => p.player_id === patId)!;
+
+      // Case 1: Admin A confirms Sam in Zone 3; Admin B's stale card (Zone 2, unconfirmed) tries Zone 2 -> 409.
+      const afterSam = await confirmStartingZones(tonight.eventId, [confirmOf(samStale, 3)]);
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(samStale, 2)])).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: `${samStale.player_name}’s starting zone was already updated. No zones were saved. Check the list again.`,
+      });
+      expect(await openPeriodOf(tx, leagueId, samId)).toMatchObject({ zone: 3 });
+
+      // Also stale zone when both already saw confirmed=true: Admin A moves Sam 3 -> 1, Admin B tries 3 -> 2 -> 409.
+      const samConfirmed = afterSam.players.find((p) => p.player_id === samId)!;
+      await confirmStartingZones(tonight.eventId, [confirmOf(samConfirmed, 1)]);
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(samConfirmed, 2)])).rejects.toMatchObject({
+        name: 'ConflictError',
+      });
+      expect(await openPeriodOf(tx, leagueId, samId)).toMatchObject({ zone: 1 });
+
+      // Case 2: Stale confirmed flag with the same zone: Admin A confirms Pat in Zone 2; Admin B tries Zone 3
+      // with expected_zone=2, expected_confirmed=false -> 409, Pat stays in Zone 2.
+      await confirmStartingZones(tonight.eventId, [confirmOf(patStale, 2)]);
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(patStale, 3)])).rejects.toMatchObject({
+        name: 'ConflictError',
+      });
+      expect(await openPeriodOf(tx, leagueId, patId)).toMatchObject({ zone: 2 });
+    }));
+
+  it('rejects a repeated identical POST after a lost response with 409', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [movedId, keptId] = await createPlayers(tx, [{ name: 'LostMove' }, { name: 'LostSame' }]);
+
+      const tonight = await createNight(tx, leagueId, [movedId, keptId], {
+        qualificationDistanceFt: 27,
+        qualificationFrameCount: 2,
+      });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3], 27);
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[1], [2, 2], 27);
+
+      const list = (await getStartingZoneSuggestions(tonight.eventId)).players;
+      const movePayload = [confirmOf(list.find((p) => p.player_id === movedId)!, 3)];
+      const samePayload = [confirmOf(list.find((p) => p.player_id === keptId)!, 2)];
+
+      await confirmStartingZones(tonight.eventId, movePayload);
+      await expect(confirmStartingZones(tonight.eventId, movePayload)).rejects.toMatchObject({ name: 'ConflictError' });
+
+      await confirmStartingZones(tonight.eventId, samePayload);
+      await expect(confirmStartingZones(tonight.eventId, samePayload)).rejects.toMatchObject({ name: 'ConflictError' });
+    }));
+
+  it('refuses confirming an unpaid entry with ConflictError and writes nothing', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [playerId] = await createPlayers(tx, [{ name: 'UnpaidConfirm' }]);
+
+      const tonight = await createNight(tx, leagueId, [playerId], {
+        qualificationDistanceFt: 27,
+        qualificationFrameCount: 2,
+      });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3], 27);
+      const [candidate] = (await getStartingZoneSuggestions(tonight.eventId)).players;
+
+      await tx.update(event_players).set({ payment_type: null }).where(eq(event_players.id, candidate.event_player_id));
+
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(candidate, 3)])).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: `${candidate.player_name} is no longer marked as paid. No zones were saved. Check the list again.`,
+      });
+      expect(await openPeriodOf(tx, leagueId, playerId)).toMatchObject({ zone: 2, started_by_user: null });
+      expect(await entryRowOf(tx, candidate.event_player_id)).toMatchObject({
+        zone: 2,
+        starting_zone_revision: null,
+      });
+    }));
+
+  it('refuses confirming a substituted-out entry with ConflictError and writes nothing', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [subOutId, subInId] = await createPlayers(tx, [{ name: 'SubOutConfirm' }, { name: 'SubInConfirm' }]);
+
+      const tonight = await createNight(tx, leagueId, [subOutId, subInId], {
+        qualificationDistanceFt: 27,
+        qualificationFrameCount: 2,
+      });
+      await recordFrames(tx, tonight.eventId, tonight.eventPlayerIds[0], [3, 3], 27);
+      const candidate = (await getStartingZoneSuggestions(tonight.eventId)).players
+        .find((p) => p.player_id === subOutId)!;
+
+      const [team] = await tx.insert(teams).values({ event_id: tonight.eventId }).returning();
+      await tx.insert(team_member_substitutions).values({
+        event_id: tonight.eventId,
+        team_id: team.id,
+        slot: 1,
+        out_player_id: subOutId,
+        out_event_player_id: tonight.eventPlayerIds[0],
+        in_event_player_id: tonight.eventPlayerIds[1],
+        reason: 'left_early',
+        created_by: adminId,
+      });
+
+      await expect(confirmStartingZones(tonight.eventId, [confirmOf(candidate, 3)])).rejects.toMatchObject({ name: 'ConflictError' });
+      expect(await openPeriodOf(tx, leagueId, subOutId)).toMatchObject({ zone: 2, started_by_user: null });
+      expect(await entryRowOf(tx, candidate.event_player_id)).toMatchObject({
+        zone: 2,
+        starting_zone_revision: null,
+      });
+    }));
+
+  it('restores a deletion copy made before event_players.starting_zone_revision existed', () =>
+    withRollback(db, async (tx) => {
+      mockAuth.pg = tx;
+      const { leagueId } = await seedLeague(tx);
+      await enableHandicaps(tx, leagueId);
+      const [playerId] = await createPlayers(tx, [{ name: 'RestoreCopy' }]);
+      const tonight = await createNight(tx, leagueId, [playerId], { qualificationDistanceFt: 27 });
+
+      await deleteEventTx(tx, tonight.eventId, adminId);
+      // The app's role can't edit a saved copy, so add one without the column, as an older app would have.
+      const [copy] = await tx.execute<{ id: number }>(sql`insert into putting_league.deletion_copies
+        (kind, target_id, deleted_by, label, rows)
+        select kind, target_id, deleted_by, label, rows #- '{event_players,0,starting_zone_revision}'
+        from putting_league.deletion_copies where target_id = ${tonight.eventId}
+        returning id`);
+
+      const { report } = await restoreCopyTx(tx, copy.id);
+      expect(report).toContain('event_players.starting_zone_revision is newer than this copy, restoring as NULL');
+      expect(await entryRowOf(tx, tonight.eventPlayerIds[0])).toMatchObject({
+        starting_zone_revision: null,
+      });
+    }));
+});
+
+describe('confirmStartingZones concurrency (both commit orders)', () => {
+  async function withCommittedNight(
+    playerCount: number,
+    fn: (seeded: SeededEvent) => Promise<void>
+  ) {
+    const { leagueId } = await seedLeague(db);
+    await enableHandicaps(db, leagueId);
+    const ids = await createPlayers(
+      db,
+      Array.from({ length: playerCount }, (_, i) => ({ name: `Race P${i + 1}` }))
+    );
+    const night = await createNight(db, leagueId, ids, {
+      qualificationDistanceFt: 27,
+      qualificationFrameCount: 2,
+    });
+    try {
+      await fn(night);
+    } finally {
+      await cleanupLeague(db, { leagueId, playerIds: ids });
+    }
+  }
+
+  it('refuses confirmation when a late 0 frame commits first', () => withCommittedNight(1, async (night) => {
+    const [entryId] = night.eventPlayerIds;
+    const [playerId] = night.playerIds;
+    await recordFrames(db, night.eventId, entryId, [3], 27);
+    mockAuth.pg = db;
+    const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+    let confirming!: Promise<PromiseSettledResult<unknown>[]>;
+    await db.transaction(async (tx) => {
+      await recordQualificationScoresDb(tx, { id: night.eventId }, 2, [{ eventPlayerId: entryId, puttsMade: 0 }], 27);
+      mockAuth.pg = db;
+      confirming = Promise.allSettled([confirmStartingZones(night.eventId, [confirmOf(before, 3)])]);
+      await waitForBlockedBy(tx);
+    });
+
+    expect(await confirming).toMatchObject([{ status: 'rejected', reason: { name: 'ConflictError' } }]);
+    expect(await openPeriodOf(db, night.leagueId, playerId)).toMatchObject({ zone: 2, started_by_user: null });
+    expect((await entryRowOf(db, entryId)).starting_zone_revision).toBeNull();
+  }));
+
+  it('makes a late 0 frame wait when confirmation commits first', () => withCommittedNight(2, async (night) => {
+    const [p1Entry, p2Entry] = night.eventPlayerIds;
+    await recordFrames(db, night.eventId, p1Entry, [3, 3], 27);
+    await recordFrames(db, night.eventId, p2Entry, [3], 27);
+    mockAuth.pg = db;
+    const p1 = (await getStartingZoneSuggestions(night.eventId)).players.find((p) => p.event_player_id === p1Entry)!;
+
+    let scoring!: Promise<PromiseSettledResult<unknown>[]>;
+    await db.transaction(async (tx) => {
+      mockAuth.pg = tx;
+      await confirmStartingZones(night.eventId, [confirmOf(p1, 3)]);
+      scoring = Promise.allSettled([
+        recordQualificationScoresDb(db, { id: night.eventId }, 2, [{ eventPlayerId: p2Entry, puttsMade: 0 }], 27),
+      ]);
+      await waitForBlockedBy(tx);
+    });
+
+    expect(await scoring).toMatchObject([{ status: 'fulfilled' }]);
+    mockAuth.pg = db;
+    const list = (await getStartingZoneSuggestions(night.eventId)).players;
+    expect(list.find((p) => p.event_player_id === p1Entry)).toMatchObject({ current_zone: 3, confirmed: true });
+    expect(list.find((p) => p.event_player_id === p2Entry)).toMatchObject({
+      frames_completed: 2,
+      putts_made: 3,
+      suggested_zone: 2,
+    });
+  }));
+
+  it('refuses confirmation when an admin score correction commits first', () => withCommittedNight(1, async (night) => {
+    const [entryId] = night.eventPlayerIds;
+    const [playerId] = night.playerIds;
+    await recordFrames(db, night.eventId, entryId, [3, 3], 27);
+    mockAuth.pg = db;
+    const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+    let confirming!: Promise<PromiseSettledResult<unknown>[]>;
+    await db.transaction(async (tx) => {
+      mockAuth.pg = tx;
+      await saveEntryQualification(night.eventId, entryId, [{ frameNumber: 2, puttsMade: 0, expectedPuttsMade: 3 }], 27);
+      mockAuth.pg = db;
+      confirming = Promise.allSettled([confirmStartingZones(night.eventId, [confirmOf(before, 3)])]);
+      await waitForBlockedBy(tx);
+    });
+
+    expect(await confirming).toMatchObject([{ status: 'rejected', reason: { name: 'ConflictError' } }]);
+    expect(await openPeriodOf(db, night.leagueId, playerId)).toMatchObject({ zone: 2, started_by_user: null });
+  }));
+
+  it('makes a score correction wait when confirmation commits first, then keeps zone and reports score_changed', () =>
+    withCommittedNight(1, async (night) => {
+      const [entryId] = night.eventPlayerIds;
+      await recordFrames(db, night.eventId, entryId, [3, 3], 27);
+      mockAuth.pg = db;
+      const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+      let correcting!: Promise<PromiseSettledResult<unknown>[]>;
+      await db.transaction(async (tx) => {
+        mockAuth.pg = tx;
+        await confirmStartingZones(night.eventId, [confirmOf(before, 3)]);
+        mockAuth.pg = db;
+        correcting = Promise.allSettled([
+          saveEntryQualification(night.eventId, entryId, [{ frameNumber: 2, puttsMade: 0, expectedPuttsMade: 3 }], 27),
+        ]);
+        await waitForBlockedBy(tx);
+      });
+
+      expect(await correcting).toMatchObject([{ status: 'fulfilled' }]);
+      mockAuth.pg = db;
+      const [after] = (await getStartingZoneSuggestions(night.eventId)).players;
+      expect(after).toMatchObject({
+        current_zone: 3,
+        suggested_zone: 2,
+        confirmed: true,
+        score_changed: true,
+      });
+    }));
+
+  it('refuses confirmation when payment is removed first', () => withCommittedNight(1, async (night) => {
+    const [entryId] = night.eventPlayerIds;
+    const [playerId] = night.playerIds;
+    await recordFrames(db, night.eventId, entryId, [3, 3], 27);
+    mockAuth.pg = db;
+    const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+    let confirming!: Promise<PromiseSettledResult<unknown>[]>;
+    await db.transaction(async (tx) => {
+      await updateEventPlayerPayment(tx, night.eventId, playerId, null);
+      confirming = Promise.allSettled([confirmStartingZones(night.eventId, [confirmOf(before, 3)])]);
+      await waitForBlockedBy(tx);
+    });
+
+    expect(await confirming).toMatchObject([{ status: 'rejected', reason: { name: 'ConflictError' } }]);
+    expect(await openPeriodOf(db, night.leagueId, playerId)).toMatchObject({ zone: 2, started_by_user: null });
+    expect((await entryRowOf(db, entryId)).starting_zone_revision).toBeNull();
+  }));
+
+  it('makes payment removal wait when confirmation commits first, leaving the zone confirmed', () =>
+    withCommittedNight(1, async (night) => {
+      const [entryId] = night.eventPlayerIds;
+      const [playerId] = night.playerIds;
+      await recordFrames(db, night.eventId, entryId, [3, 3], 27);
+      mockAuth.pg = db;
+      const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+      let unpaying!: Promise<PromiseSettledResult<unknown>[]>;
+      await db.transaction(async (tx) => {
+        mockAuth.pg = tx;
+        await confirmStartingZones(night.eventId, [confirmOf(before, 3)]);
+        unpaying = Promise.allSettled([updateEventPlayerPayment(db, night.eventId, playerId, null)]);
+        await waitForBlockedBy(tx);
+      });
+
+      expect(await unpaying).toMatchObject([{ status: 'fulfilled', value: { payment_type: null } }]);
+      expect(await openPeriodOf(db, night.leagueId, playerId)).toMatchObject({ zone: 3, started_by_user: adminId });
+      expect(await entryRowOf(db, entryId)).toMatchObject({
+        zone: 3,
+        payment_type: null,
+        starting_zone_revision: before.revision,
+      });
+    }));
+
+  it('refuses confirmation when bracket start commits first', () => withCommittedNight(4, async (night) => {
+    for (const id of night.eventPlayerIds) await recordFrames(db, night.eventId, id, [3, 3], 27);
+    mockAuth.pg = db;
+    const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+    let confirming!: Promise<PromiseSettledResult<unknown>[]>;
+    await db.transaction(async (tx) => {
+      mockAuth.pg = tx;
+      await startBracketPlay(night.eventId);
+      mockAuth.pg = db;
+      confirming = Promise.allSettled([confirmStartingZones(night.eventId, [confirmOf(before, 3)])]);
+      await waitForBlockedBy(tx);
+    });
+
+    expect(await confirming).toMatchObject([{ status: 'rejected', reason: { name: 'ConflictError' } }]);
+    expect(await openPeriodOf(db, night.leagueId, before.player_id)).toMatchObject({ zone: 2, started_by_user: null });
+  }));
+
+  it('makes bracket start wait when confirmation commits first, carrying the confirmed zone into the bracket', () =>
+    withCommittedNight(4, async (night) => {
+      for (const id of night.eventPlayerIds) await recordFrames(db, night.eventId, id, [3, 3], 27);
+      mockAuth.pg = db;
+      const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+      let starting!: Promise<PromiseSettledResult<unknown>[]>;
+      await db.transaction(async (tx) => {
+        mockAuth.pg = tx;
+        await confirmStartingZones(night.eventId, [confirmOf(before, 3)]);
+        mockAuth.pg = db;
+        starting = Promise.allSettled([startBracketPlay(night.eventId)]);
+        await waitForBlockedBy(tx);
+      });
+
+      expect(await starting).toMatchObject([{ status: 'fulfilled', value: { status: 'bracket' } }]);
+      expect(await entryRowOf(db, before.event_player_id)).toMatchObject({ zone: 3, putt_distance_ft: '33.00' });
+    }));
+
+  it('makes seedPlayerZones wait and skip as putted when confirmation commits first', () =>
+    withCommittedNight(1, async (night) => {
+      const [entryId] = night.eventPlayerIds;
+      const [playerId] = night.playerIds;
+      await recordFrames(db, night.eventId, entryId, [3, 3], 27);
+      mockAuth.pg = db;
+      const [before] = (await getStartingZoneSuggestions(night.eventId)).players;
+
+      let seeding!: Promise<PromiseSettledResult<unknown>[]>;
+      await db.transaction(async (tx) => {
+        mockAuth.pg = tx;
+        await confirmStartingZones(night.eventId, [confirmOf(before, 3)]);
+        mockAuth.pg = db;
+        seeding = Promise.allSettled([
+          seedPlayerZones(night.leagueId, [{ player_id: playerId, zone: 1 }], 'Late seed'),
+        ]);
+        await waitForBlockedBy(tx);
+      });
+
+      expect(await seeding).toMatchObject([
+        { status: 'fulfilled', value: { applied: 0, unchanged: 0, skipped: [{ player_id: playerId, reason: 'putted' }] } },
+      ]);
+      expect(await openPeriodOf(db, night.leagueId, playerId)).toMatchObject({ zone: 3, note: '6 of 6 from 27 ft' });
+    }));
+
+  it('serializes when seedPlayerZones commits first and refuses confirming a player seeded before qualifying', () =>
+    withCommittedNight(2, async (night) => {
+      const [seededEntry, freshEntry] = night.eventPlayerIds;
+      const [seededPlayer, freshPlayer] = night.playerIds;
+      await recordFrames(db, night.eventId, freshEntry, [3, 3], 27);
+      mockAuth.pg = db;
+      const fresh = (await getStartingZoneSuggestions(night.eventId)).players
+        .find((p) => p.event_player_id === freshEntry)!;
+
+      // Seed seededPlayer to Zone 3 (differs from default Zone 2 so started_by_user is set) while
+      // confirmStartingZones for freshPlayer waits on the shared league event locks.
+      let confirming!: Promise<PromiseSettledResult<unknown>[]>;
+      await db.transaction(async (tx) => {
+        mockAuth.pg = tx;
+        const seeded = await seedPlayerZones(night.leagueId, [{ player_id: seededPlayer, zone: 3 }], 'Seeded first');
+        expect(seeded).toEqual({ applied: 1, unchanged: 0, skipped: [] });
+        mockAuth.pg = db;
+        confirming = Promise.allSettled([confirmStartingZones(night.eventId, [confirmOf(fresh, 3)])]);
+        await waitForBlockedBy(tx);
+      });
+
+      expect(await confirming).toMatchObject([{ status: 'fulfilled' }]);
+      expect(await openPeriodOf(db, night.leagueId, freshPlayer)).toMatchObject({ zone: 3 });
+
+      // Now seededPlayer qualifies; confirmation must be refused because their zone was organizer-chosen.
+      await recordFrames(db, night.eventId, seededEntry, [1, 1], 27);
+      mockAuth.pg = db;
+      const listed = (await getStartingZoneSuggestions(night.eventId)).players;
+      expect(listed.map((p) => p.player_id)).toEqual([freshPlayer]);
+
+      const frames = await db.select().from(qualification_frames).where(eq(qualification_frames.event_player_id, seededEntry));
+      const { startingZoneRevision } = await import('@/lib/services/handicap/decision');
+      await expect(confirmStartingZones(night.eventId, [{
+        event_player_id: seededEntry,
+        zone: 1,
+        revision: startingZoneRevision(frames),
+        expected_zone: 3,
+        expected_confirmed: false,
+      }])).rejects.toMatchObject({ name: 'ConflictError' });
+      expect(await openPeriodOf(db, night.leagueId, seededPlayer)).toMatchObject({ zone: 3, note: 'Seeded first' });
+    }));
 });

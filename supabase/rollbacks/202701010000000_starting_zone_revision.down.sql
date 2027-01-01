@@ -1,0 +1,3 @@
+-- Do not drop putting_league.event_players.starting_zone_revision:
+-- deletion copies that contain a removed column cannot be restored, and running
+-- events need the column intact. Disable shared distances for new events instead.

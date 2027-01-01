@@ -61,3 +61,17 @@ export const entryHandicapSchema = z.object({
   exclude_from_handicap: z.boolean().optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 }).refine((patch) => Object.keys(patch).length > 0, { message: 'Nothing to update' });
+
+export const confirmStartingZonesSchema = z.object({
+  assignments: z.array(z.object({
+    event_player_id: z.uuid('Invalid event player ID'),
+    zone: z.number().int().min(1).max(MAX_ZONES),
+    revision: z.string().trim().min(1, 'Revision is required').max(128),
+    expected_zone: z.number().int().min(1).max(MAX_ZONES),
+    expected_confirmed: z.boolean(),
+  })).min(1, 'Choose at least one player').max(500)
+    .refine(
+      (rows) => new Set(rows.map((row) => row.event_player_id)).size === rows.length,
+      { message: 'A player is listed more than once' }
+    ),
+});

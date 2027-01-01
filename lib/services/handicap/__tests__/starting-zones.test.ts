@@ -153,21 +153,29 @@ describe('hasNoZoneRecord', () => {
     expect(hasNoZoneRecord({ period: basePeriod, has_zone_activity: false })).toBe(true);
   });
 
-  it('is false when the period has zone activity or was chosen by an organizer', () => {
+  it('is false when the period has zone activity or was chosen by an organizer elsewhere', () => {
     expect(hasNoZoneRecord({ period: basePeriod, has_zone_activity: true })).toBe(false);
+    expect(hasNoZoneRecord({ period: basePeriod, has_zone_activity: true }, { confirmedHere: true })).toBe(false);
     expect(hasNoZoneRecord({
       period: { ...basePeriod, started_by_user: '00000000-0000-4000-8000-000000000099' },
       has_zone_activity: false,
     })).toBe(false);
   });
 
+  it('is true for an organizer-chosen initial period when confirmed at this event', () => {
+    expect(hasNoZoneRecord({
+      period: { ...basePeriod, started_by_user: '00000000-0000-4000-8000-000000000099' },
+      has_zone_activity: false,
+    }, { confirmedHere: true })).toBe(true);
+  });
+
   it.each(['manual', 'auto_promote', 'auto_demote', 'admin_demote', 'correction'] as const)(
-    'is false for non-initial start_reason %s',
+    'is false for non-initial start_reason %s even when confirmedHere is true',
     (reason) => {
       expect(hasNoZoneRecord({
         period: { ...basePeriod, start_reason: reason },
         has_zone_activity: false,
-      })).toBe(false);
+      }, { confirmedHere: true })).toBe(false);
     }
   );
 });
