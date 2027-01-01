@@ -1,0 +1,2 @@
+-- Emergency rollback for 202701010000001_private_score_override.sql.
+-- SELECT on score_override_by and score_override_reason stays revoked: no client reads them, and granting them would publish admins' auth IDs.

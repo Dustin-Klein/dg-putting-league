@@ -181,7 +181,9 @@ SELECT is_empty(
   'every table has RLS enabled'
 );
 
-SELECT table_privs_are('putting_league', 'bracket_match', 'anon', ARRAY['SELECT']);
+-- Column-level since 202701010000001_private_score_override (override metadata is server-only).
+SELECT table_privs_are('putting_league', 'bracket_match', 'anon', ARRAY[]::text[]);
+SELECT table_privs_are('putting_league', 'bracket_match', 'authenticated', ARRAY[]::text[]);
 -- Column-level since 202611230000000_frame_zone_stamp (see frame_zone_stamp.test.sql).
 SELECT table_privs_are('putting_league', 'frame_results', 'anon', ARRAY[]::text[]);
 SELECT table_privs_are('putting_league', 'league_admins', 'authenticated', ARRAY['SELECT']);
@@ -240,6 +242,14 @@ SELECT column_privs_are('public', 'players', 'nickname', 'anon', ARRAY['SELECT']
 SELECT column_privs_are('putting_league', 'event_players', 'payment_type', 'anon', ARRAY[]::text[]);
 SELECT column_privs_are('putting_league', 'event_players', 'payment_type', 'authenticated', ARRAY[]::text[]);
 SELECT column_privs_are('putting_league', 'event_players', 'pool', 'authenticated', ARRAY['SELECT']);
+SELECT column_privs_are('putting_league', 'bracket_match', col, r, ARRAY[]::text[])
+FROM unnest(ARRAY['anon', 'authenticated']) AS r,
+     unnest(ARRAY['score_override_by', 'score_override_reason']) AS col;
+SELECT column_privs_are('putting_league', 'bracket_match', col, r, ARRAY['SELECT'])
+FROM unnest(ARRAY['anon', 'authenticated']) AS r,
+     unnest(ARRAY['id', 'stage_id', 'group_id', 'round_id', 'number', 'child_count', 'status',
+                  'opponent1', 'opponent2', 'lane_id', 'lane_assigned_at', 'event_id',
+                  'created_at', 'updated_at', 'score_override_1', 'score_override_2']) AS col;
 
 -- ---------------------------------------------------------------------------
 -- Behaviour as real client roles
@@ -291,6 +301,18 @@ SELECT throws_ok(
   '42501', NULL, 'anon cannot update bracket_match'
 );
 SELECT throws_ok(
+  $$ SELECT score_override_by FROM putting_league.bracket_match $$,
+  '42501', NULL, 'anon cannot read bracket_match.score_override_by'
+);
+SELECT throws_ok(
+  $$ SELECT score_override_reason FROM putting_league.bracket_match $$,
+  '42501', NULL, 'anon cannot read bracket_match.score_override_reason'
+);
+SELECT lives_ok(
+  $$ SELECT id, event_id, score_override_1, score_override_2 FROM putting_league.bracket_match LIMIT 1 $$,
+  'anon can still read public bracket_match columns'
+);
+SELECT throws_ok(
   $$ INSERT INTO putting_league.frame_results (match_frame_id, event_player_id, putts_made, points_earned)
      VALUES (gen_random_uuid(), gen_random_uuid(), 3, 4) $$,
   '42501', NULL, 'anon cannot insert frame_results'
@@ -322,6 +344,14 @@ SELECT throws_ok(
 SELECT throws_ok(
   $$ SELECT access_code FROM putting_league.events $$,
   '42501', NULL, 'even a league admin cannot read access codes directly'
+);
+SELECT throws_ok(
+  $$ SELECT score_override_by FROM putting_league.bracket_match $$,
+  '42501', NULL, 'even a league admin cannot read bracket_match.score_override_by directly'
+);
+SELECT throws_ok(
+  $$ SELECT score_override_reason FROM putting_league.bracket_match $$,
+  '42501', NULL, 'even a league admin cannot read bracket_match.score_override_reason directly'
 );
 SELECT throws_ok(
   $$ INSERT INTO putting_league.leagues (name) VALUES ('Sneaky') $$,
