@@ -118,8 +118,7 @@ export function validateTeamComposition(input: {
     throw new ConflictError(STALE_PREVIEW_MESSAGE);
   }
 
-  // Stable sort mirrors computeTeamPairings: ties retain the submitted team order.
-  return seedTeams(normalized.map((members) => buildTeamPairing(members as PlayerScore[])));
+  return seedTeams(normalized.map((members) => buildTeamPairing(members as PlayerScore[])), players);
 }
 
 /**
@@ -175,7 +174,7 @@ export function keptTeamPreview(input: {
   const keptPool = new Map(keptTeams.flatMap((team) => team.members.map((m) => [m.event_player_id, m.pool] as const)));
   const newcomers = scores
     .filter((score) => !keptPool.has(score.eventPlayerId))
-    .sort((a, b) => b.pfaScore - a.pfaScore);
+    .sort((a, b) => b.pfaScore - a.pfaScore || (a.qualificationRank ?? 0) - (b.qualificationRank ?? 0));
 
   const newcomerPool = new Map<string, 'A' | 'B' | null>();
   const newTeams: TeamPairing[] = [];
@@ -206,7 +205,7 @@ export function keptTeamPreview(input: {
   const keptPairings = keptTeams.map((team) =>
     buildTeamPairing([...team.members].sort((a, b) => a.slot - b.slot).map((m) => byId.get(m.event_player_id)!))
   );
-  const teamPairings = seedTeams([...keptPairings, ...newTeams]);
+  const teamPairings = seedTeams([...keptPairings, ...newTeams], scores);
   return {
     players: scores.map((score) => ({
       ...score,

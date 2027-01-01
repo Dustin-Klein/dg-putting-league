@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, count, eq, gte, inArray, isNull, notExists, sql, sum } from 'drizzle-orm';
 import type { Executor } from '@/lib/db/tx';
-import { event_players, events, leagues, frame_results, league_player_settings, players, qualification_frames, team_member_substitutions } from '@/lib/db/schema';
+import { event_players, events, leagues, frame_results, league_player_settings, players, team_member_substitutions } from '@/lib/db/schema';
 import { toIsoTimestamp, toNumber } from '@/lib/db/mappers';
 import { BadRequestError, InternalError, NotFoundError } from '@/lib/errors';
 import { chunks } from '@/lib/db/batch';
@@ -210,18 +210,6 @@ export async function updateEventPlayerPayment(
     .where(and(eq(event_players.event_id, eventId), eq(event_players.player_id, playerId)))
     .returning({ id: event_players.id, payment_type: event_players.payment_type });
   return row ? { id: row.id, payment_type: row.payment_type as PaymentType | null } : null;
-}
-
-/** Each event player's qualification total, in one grouped read. Players without frames are absent. */
-export async function getQualificationScores(ex: Executor, eventId: string): Promise<Map<string, number>> {
-  const rows = await ex.select({
-    event_player_id: qualification_frames.event_player_id,
-    total: sum(qualification_frames.points_earned),
-  })
-    .from(qualification_frames)
-    .where(eq(qualification_frames.event_id, eventId))
-    .groupBy(qualification_frames.event_player_id);
-  return new Map(rows.map((row) => [row.event_player_id, toNumber(row.total ?? 0)]));
 }
 
 /** Aggregate all recent frame history for each player, including hand-entered rows. */

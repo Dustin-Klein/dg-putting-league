@@ -17,6 +17,7 @@ export interface TeamEntrant {
   eventPlayerId: string;
   playerName: string;
   pfaScore: number;
+  qualificationRank?: number;
 }
 
 /**
@@ -74,11 +75,14 @@ export function buildTeamPairing(members: readonly TeamEntrant[]): TeamPairing {
 }
 
 /**
- * Seed by combined score, highest first. The sort is stable, so ties keep their
- * input order. Sorts and assigns in place, and returns the array.
+ * Qualification ranks are unique and teams never share a member, so the best
+ * member always resolves a tie. Past-average draws keep their input order on ties.
  */
-export function seedTeams(teams: TeamPairing[]): TeamPairing[] {
-  teams.sort((a, b) => b.combinedScore - a.combinedScore);
+export function seedTeams(teams: TeamPairing[], entrants: readonly TeamEntrant[]): TeamPairing[] {
+  const ranks = new Map(entrants.map((player) => [player.eventPlayerId, player.qualificationRank]));
+  const bestRank = (team: TeamPairing) =>
+    Math.min(...team.members.map((member) => ranks.get(member.eventPlayerId) ?? Number.MAX_SAFE_INTEGER));
+  teams.sort((a, b) => b.combinedScore - a.combinedScore || bestRank(a) - bestRank(b));
   teams.forEach((team, index) => {
     team.seed = index + 1;
   });

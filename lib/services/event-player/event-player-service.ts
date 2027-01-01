@@ -9,6 +9,9 @@ import { PaymentType } from '@/lib/types/player';
 import { EventWithDetails } from '@/lib/types/event';
 import { lockEvent, withTransaction, type Executor, type Tx } from '@/lib/db/tx';
 import * as eventPlayerRepo from '@/lib/repositories/event-player-repository.db';
+import { getQualificationFramesBulk } from '@/lib/repositories/qualification-repository.db';
+import { usesPools } from '@/lib/services/team/composition';
+import { rankQualification } from './ranking';
 import { insertPlayer } from '@/lib/repositories/player-repository.db';
 import { getEventBracketConfig, getNewEventPlayerIds, type EventBracketConfig } from '@/lib/repositories/event-repository.db';
 import { previewEntryZones, refreshEntrySnapshots } from '@/lib/services/handicap/snapshot';
@@ -34,6 +37,7 @@ export interface PlayerScore {
   pfaScore: number;
   scoringMethod: 'qualification' | 'pfa' | 'default';
   defaultPool: 'A' | 'B';
+  qualificationRank?: number;
 }
 
 /**
@@ -273,52 +277,26 @@ export async function computePlayerScoresDb(
     throw new BadRequestError('Players have already been assigned to pools');
   }
 
-  // Calculate scores for each player
-  let playersWithScores: Array<{
-    eventPlayerId: string;
-    playerId: string;
-    playerName: string;
-    score: number;
-    scoringMethod: 'qualification' | 'pfa' | 'default';
-    defaultPool: 'A' | 'B';
-  }>;
-
   if (event.qualification_round_enabled) {
-    const totals = await eventPlayerRepo.getQualificationScores(pg, eventId);
-    playersWithScores = players.map((eventPlayer) => ({
-      eventPlayerId: eventPlayer.id,
-      playerId: eventPlayer.player_id,
-      playerName: eventPlayer.player.full_name,
-      score: totals.get(eventPlayer.id) ?? 0,
-      scoringMethod: 'qualification' as const,
-      defaultPool: (eventPlayer.player.default_pool || 'B') as 'A' | 'B',
-    }));
-  } else {
-    const pfaScores = await computePfaScores(pg, players.map((ep) => ep.player_id), {
-      leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
-    });
-
-    playersWithScores = players.map((eventPlayer) => {
-      const { score, scoringMethod } = pfaScores.get(eventPlayer.player_id)!;
-      return {
-        eventPlayerId: eventPlayer.id,
-        playerId: eventPlayer.player_id,
-        playerName: eventPlayer.player.full_name,
-        score,
-        scoringMethod,
-        defaultPool: (eventPlayer.player.default_pool || 'B') as 'A' | 'B',
-      };
-    });
+    const frames = await getQualificationFramesBulk(pg, eventId, players.map((player) => player.id));
+    const pooled = usesPools({ teamSize: event.team_size, teamAssignment: event.team_assignment });
+    return rankQualification(players, frames, pooled);
   }
 
-  return playersWithScores.map((player) => ({
-    eventPlayerId: player.eventPlayerId,
-    playerId: player.playerId,
-    playerName: player.playerName,
-    pfaScore: player.score,
-    scoringMethod: player.scoringMethod,
-    defaultPool: player.defaultPool,
-  }));
+  const pfaScores = await computePfaScores(pg, players.map((ep) => ep.player_id), {
+    leagueId: event.league_id, puttDistanceFt: event.putt_distance_ft,
+  });
+  return players.map((entry) => {
+    const { score, scoringMethod } = pfaScores.get(entry.player_id)!;
+    return {
+      eventPlayerId: entry.id,
+      playerId: entry.player_id,
+      playerName: entry.player.full_name,
+      pfaScore: score,
+      scoringMethod,
+      defaultPool: entry.player.default_pool ?? 'B',
+    };
+  });
 }
 
 /**
@@ -326,6 +304,13 @@ export async function computePlayerScoresDb(
  * pools for unscored players. Sorted Pool A first, then by score.
  */
 export function assignPoolsFromScores(players: PlayerScore[]): PoolAssignment[] {
+  if (players.every((player) => player.qualificationRank !== undefined)) {
+    const cut = Math.ceil(players.length / 2);
+    return [...players]
+      .sort((a, b) => a.qualificationRank! - b.qualificationRank!)
+      .map((player, index) => ({ ...player, pool: index < cut ? 'A' : 'B' }));
+  }
+
   const computed = assignPools(players.map(p => ({
     score: p.pfaScore,
     scoringMethod: p.scoringMethod,
