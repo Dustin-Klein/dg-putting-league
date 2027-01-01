@@ -37,6 +37,7 @@ import {
   seedPlayerZones,
   setPlayerZone,
 } from '../zone-service';
+import { getStartingZoneSuggestions } from '../starting-zones';
 import { DEFAULT_HANDICAP_SETTINGS } from '@/lib/types/handicap';
 
 const LEAGUE = '00000000-0000-4000-8000-000000000001';
@@ -75,6 +76,7 @@ describe('handicap services refuse unauthorized callers before touching the data
     ['updateEventZoneDistances', () => updateEventZoneDistances(EVENT, [])],
     ['updateEntryHandicap', () => updateEntryHandicap(EVENT, PLAYER, { exclude_from_handicap: true })],
     ['moveEntryZone', () => moveEntryZone(EVENT, PLAYER, 3, 'note')],
+    ['getStartingZoneSuggestions', () => getStartingZoneSuggestions(EVENT)],
   ])('%s requires an event admin', async (_name, call) => {
     await expect(call()).rejects.toThrow(UnauthorizedError);
     expect(repoCalls()).toBe(0);
